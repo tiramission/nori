@@ -104,8 +104,8 @@ jobs:
           [System.IO.File]::WriteAllText($keyPath, $env:NORI_UPDATE_SIGNING_KEY.Trim(), (New-Object System.Text.UTF8Encoding($false)))
           # Export public certificate (DER .cer) from pfx without private key material.
           $certObj = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $env:MSIX_CERT_PASSWORD, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
-          New-Item -ItemType Directory -Force -Path (Join-Path $env:GITHUB_WORKSPACE "dist") | Out-Null
-          [System.IO.File]::WriteAllBytes((Join-Path $env:GITHUB_WORKSPACE "dist\Nori.cer"), $certObj.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          New-Item -ItemType Directory -Force -Path "C:\mt\dist" | Out-Null
+          [System.IO.File]::WriteAllBytes("C:\mt\dist\Nori.cer", $certObj.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
           "MSIX_PFX_PATH=$pfxPath" >> $env:GITHUB_ENV
           "UPDATE_KEY_FILE=$keyPath" >> $env:GITHUB_ENV
           Write-Output "Signing secrets materialized outside repo (lengths only: pfx=$((Get-Item $pfxPath).Length) bytes)"
@@ -126,7 +126,7 @@ jobs:
             -Build 1 `
             -OutDir "C:\mt\dist\windows" `
             -PfxPath $env:MSIX_PFX_PATH `
-            -CerPath (Join-Path $env:GITHUB_WORKSPACE "dist\Nori.cer") `
+            -CerPath "C:\mt\dist\Nori.cer" `
             -MsixPassword $env:MSIX_CERT_PASSWORD
           if ($LASTEXITCODE -ne 0) { throw "build-windows.ps1 failed" }
           # Copy built packages into release staging dir (clean, no _stage subdirectories).
