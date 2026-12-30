@@ -75,6 +75,13 @@ function Start-NoriTestProcess {
   foreach ($k in $EnvMap.Keys) {
     if ($null -ne $EnvMap[$k]) { $psi.EnvironmentVariables[$k] = [string]$EnvMap[$k] }
   }
+  # Belt-and-suspenders per-app isolated APPDATA/LOCALAPPDATA (portable mode uses sibling data/ anyway,
+  # and helper-restarted processes inherit these isolated env vars).
+  $hashSuffix = [System.Math]::Abs($psi.FileName.GetHashCode()).ToString("x")
+  $isoRoot = Join-Path $WorkDir ("isolated-env\" + $hashSuffix)
+  $psi.EnvironmentVariables["APPDATA"] = (Join-Path $isoRoot "Roaming")
+  $psi.EnvironmentVariables["LOCALAPPDATA"] = (Join-Path $isoRoot "Local")
+  New-Item -ItemType Directory -Force -Path $psi.EnvironmentVariables["APPDATA"], $psi.EnvironmentVariables["LOCALAPPDATA"] | Out-Null
   $p = [System.Diagnostics.Process]::Start($psi)
   return $p
 }
@@ -244,7 +251,14 @@ function New-EnvMap([string]$manifestUrl, [string]$markerPath, [string]$errPath)
 }
 
 try {
-  $serverProc = Start-Process -FilePath "node" -ArgumentList @("`"$serverScript`"", "`"$httpDir`"", "$Port") -WindowStyle Hidden -PassThru
+  $srvPsi = [System.Diagnostics.ProcessStartInfo]::new()
+  $srvPsi.FileName = "node"
+  $srvPsi.UseShellExecute = $false
+  $srvPsi.CreateNoWindow = $true
+  [void]$srvPsi.ArgumentList.Add("`"$serverScript`"")
+  [void]$srvPsi.ArgumentList.Add("`"$httpDir`"")
+  [void]$srvPsi.ArgumentList.Add("$Port")
+  $serverProc = [System.Diagnostics.Process]::Start($srvPsi)
   # Verify HTTP server is up.
   $null = Wait-ForCondition { (Invoke-WebRequest -Uri "http://127.0.0.1:$Port/latest.json" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } 15 "local HTTP server ready"
 
@@ -279,11 +293,10 @@ try {
       (Test-Path -LiteralPath (Join-Path $appDir "portable.flag")) -and
       ((Get-Sha256Hex (Join-Path $appDir "data\e2e-sentinel.txt")) -eq $meta.sentinelSha) -and
       ((Get-Sha256Hex (Join-Path $appDir "data\config.json")) -eq $meta.configSha) -and
-      ((Get-Sha256Hex (Join-Path $appDir "Nori.exe")) -ne $meta.exeSha -or $Version011 -eq $Version010) -and
       (-not (Test-Path -LiteralPath $err))
     )
-    # Note: Nori.exe binary may be byte-identical across --app-version builds (version read from nsh/app.json);
-    # verify version via nsh/app.json + app_version read by restarted process marker (already m011.version == 0.1.1).
+    # Nori.exe runner binary can be byte-identical across --app-version builds (version lives in nsh/app.json);
+    # verify swapped payload via app.json version + restarted process marker reporting 0.1.1.
     $appJsonVer = (Get-Content -LiteralPath (Join-Path $appDir "nsh\app.json") -Raw | ConvertFrom-Json).version
     $assertOk = $assertOk -and ($appJsonVer -eq $Version011)
     Add-Result "portable-0.1.0-to-0.1.1" $assertOk "marker.version=$($m011.version), app.json=$appJsonVer, done.ok=$($done.ok), portable.flag kept, data/ byte-identical, marker PID $($m011.pid) exited cleanly"
@@ -380,10 +393,11 @@ try {
     $null = Wait-ForCondition { (Get-ChildNoriProcesses $appDir).Count -eq 0 } 20 "rolled-back process to exit after marker"
 
     $exeRestored = (Get-Sha256Hex (Join-Path $appDir "Nori.exe")) -eq $meta.exeSha
+    $appJsonRestored = ((Get-Content -LiteralPath (Join-Path $appDir "nsh\app.json") -Raw | ConvertFrom-Json).version -eq $Version010)
     $sentinelOk = (Get-Sha256Hex (Join-Path $appDir "data\e2e-sentinel.txt")) -eq $meta.sentinelSha
     $flagOk = Test-Path -LiteralPath (Join-Path $appDir "portable.flag")
-    $ok = ($done.message -like "*回滚*" -or $done.message -like "*Simulated*") -and $exeRestored -and $sentinelOk -and $flagOk
-    Add-Result "rollback-on-copy-failure" $ok "done.message='$($done.message)', version=$($mRollback.version), exeRestored=$exeRestored, dataKept=$sentinelOk"
+    $ok = ($done.message -like "*回滚*" -or $done.message -like "*Simulated*") -and $exeRestored -and $appJsonRestored -and $sentinelOk -and $flagOk
+    Add-Result "rollback-on-copy-failure" $ok "done.message='$($done.message)', version=$($mRollback.version), appJson=$Version010`:$appJsonRestored, exeRestored=$exeRestored, dataKept=$sentinelOk"
   } catch {
     Add-Result "rollback-on-copy-failure" $false $_.Exception.Message
   }
