@@ -54,6 +54,21 @@ jobs:
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
           exit 0
 
+      - name: ConPTY transport matrix diagnostic (informational)
+        shell: pwsh
+        working-directory: C:\mt
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = "Continue"
+          $env:NSH_RUSTC_CACHE = "0"
+          $env:APPDATA = "C:\mt-test-appdata"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
+          if (Test-Path -LiteralPath "C:\Program Files\LLVM\bin\libclang.dll") {
+            $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
+          }
+          cargo run --manifest-path ext/nori-native/Cargo.toml --example conpty_diag
+          exit 0
+
       - name: Rust format, clippy (-D warnings) and unit tests
         shell: pwsh
         working-directory: C:\mt
