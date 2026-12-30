@@ -49,18 +49,45 @@ if ([string]::IsNullOrEmpty($Password)) {
   $Password = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', 'A').Replace('/', 'B')
 }
 
-$cert = New-SelfSignedCertificate `
-  -Type CodeSigningCert `
-  -Subject $publisher `
-  -FriendlyName "Nori MSIX Self-Signed Code Signing" `
-  -KeyAlgorithm RSA `
-  -KeyLength 3072 `
-  -HashAlgorithm SHA256 `
-  -CertStoreLocation "Cert:\CurrentUser\My" `
-  -KeyExportPolicy Exportable `
-  -NotBefore (Get-Date).AddDays(-2) `
-  -NotAfter (Get-Date).AddYears(3) `
-  -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={critical}{text}ca=false")
+# Prefer New-SelfSignedCertificate; fall back to pure .NET RSA CAPI provider when CNG returns
+# 0x80090017 (NTE_PROV_TYPE_NOT_DEF) inside restricted user profiles / sandboxes.
+$cert = $null
+try {
+  $cert = New-SelfSignedCertificate `
+    -Type CodeSigningCert `
+    -Subject $publisher `
+    -FriendlyName "Nori MSIX Self-Signed Code Signing" `
+    -KeyAlgorithm RSA `
+    -KeyLength 3072 `
+    -HashAlgorithm SHA256 `
+    -CertStoreLocation "Cert:\CurrentUser\My" `
+    -KeyExportPolicy Exportable `
+    -NotBefore (Get-Date).AddDays(-2) `
+    -NotAfter (Get-Date).AddYears(3) `
+    -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={critical}{text}ca=false") `
+    -ErrorAction Stop
+} catch {
+  Write-Output "New-SelfSignedCertificate unavailable ($($_.Exception.Message)); using .NET CertificateRequest with RSA CAPI provider."
+}
+
+if ($null -eq $cert) {
+  $cp = New-Object System.Security.Cryptography.CspParameters(24) # PROV_RSA_AES
+  $cp.KeyNumber = 1 # AT_SIGNATURE
+  $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider(3072, $cp)
+  try {
+    $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new($publisher, $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension($false, $false, 0, $true)))
+    $eku = New-Object System.Security.Cryptography.OidCollection
+    [void]$eku.Add((New-Object System.Security.Cryptography.Oid("1.3.6.1.5.5.7.3.3")))
+    $req.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension($eku, $false)))
+    $cert = $req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-2), [DateTimeOffset]::UtcNow.AddYears(3))
+  } finally {
+    $rsa.Dispose()
+  }
+  $store = New-Object System.Security.Cryptography.X509Certificates.X509Store("My", "CurrentUser")
+  $store.Open("ReadWrite")
+  try { $store.Add($cert) } finally { $store.Close() }
+}
 
 $secure = ConvertTo-SecureString -String $Password -Force -AsPlainText
 Export-PfxCertificate -Cert $cert -FilePath $pfxPath -Password $secure -Force | Out-Null

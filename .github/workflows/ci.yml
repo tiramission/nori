@@ -87,11 +87,12 @@ jobs:
           $ErrorActionPreference = "Stop"
           $env:NSH_RUSTC_CACHE = "0"
           nsh check --format json | Out-File -FilePath nsh-check.json -Encoding utf8
+          $nshExit = $LASTEXITCODE
           $raw = Get-Content nsh-check.json -Raw
           Write-Output $raw
           $doc = $raw | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $doc.ok -or $doc.errors -gt 0) {
-            throw "nsh check reported errors (exit $LASTEXITCODE, errors=$($doc.errors))"
+          if ($nshExit -ne 0 -or -not $doc.ok -or $doc.errors -ne 0 -or $doc.warnings -ne 0) {
+            throw "nsh check reported issues (exit $nshExit, errors=$($doc.errors), warnings=$($doc.warnings))"
           }
 
       - name: nsh build (Native Win32 runner)

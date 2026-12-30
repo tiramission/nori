@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 function Download-Verified([string]$name) {
   $dst = Join-Path $work $name
   $shaFile = Join-Path $work ($name + ".sha256")
-  Write-Output "Downloading $base/$name"
+  Write-Host "Downloading $base/$name"
   & curl.exe -fL --retry 4 --retry-all-errors --connect-timeout 20 -o $dst "$base/$name"
   if ($LASTEXITCODE -ne 0) { throw "Failed to download $name" }
   & curl.exe -fL --retry 4 --retry-all-errors --connect-timeout 20 -o $shaFile "$base/$name.sha256"
@@ -38,7 +38,7 @@ function Download-Verified([string]$name) {
   $expected = $m.Value.ToLowerInvariant()
   $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $dst).Hash.ToLowerInvariant()
   if ($actual -ne $expected) { throw "SHA256 mismatch for ${name}: expected $expected, got $actual" }
-  Write-Output "SHA256 verified for $name ($actual)"
+  Write-Host "SHA256 verified for $name ($actual)"
   return $dst
 }
 
