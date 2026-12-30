@@ -119,7 +119,7 @@ fn run_one_impl(
         si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
         si.lpAttributeList = list;
         if use_std_handles {
-            si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES.0;
+            si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
             si.StartupInfo.hStdInput = HANDLE(std_val as *mut core::ffi::c_void);
             si.StartupInfo.hStdOutput = HANDLE(std_val as *mut core::ffi::c_void);
             si.StartupInfo.hStdError = HANDLE(std_val as *mut core::ffi::c_void);
