@@ -176,6 +176,8 @@ pub struct SessionShared {
     /// PipeFallback has no console line editor: echo user input into the grid locally
     /// while sitting at a shell line prompt (like a tty in cooked ECHO mode).
     pub pipe_local_echo: bool,
+    /// Bounded first-chunk raw byte capture (<=8KB) for transport diagnostics.
+    pub raw_head: Vec<u8>,
 }
 
 pub struct LiveSession {
@@ -282,6 +284,7 @@ fn spawn_live_session(
         output_bytes: 0,
         started_ms: now_ms(),
         pipe_local_echo: false,
+        raw_head: Vec::new(),
     }));
     let closed = Arc::new(AtomicBool::new(false));
 
@@ -391,6 +394,10 @@ fn reader_loop(
             {
                 let mut s = lock(&state);
                 s.output_bytes += n as u64;
+                if s.raw_head.len() < 8192 {
+                    let take = (8192 - s.raw_head.len()).min(chunk.len());
+                    s.raw_head.extend_from_slice(&chunk[..take]);
+                }
                 parser.feed(&utf8, &mut s.grid);
                 if pty.transport_kind() != "conpty" {
                     s.pipe_local_echo = !s.grid.using_alt && {
@@ -1714,6 +1721,49 @@ mod tests {
         false
     }
 
+    #[cfg(windows)]
+    static CONPTY_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[cfg(windows)]
+    fn session_debug_dump(id: u32) -> String {
+        let Some(s) = get_session(id) else {
+            return "session gone".into();
+        };
+        let st = lock(&s.state);
+        let raw: String = st
+            .raw_head
+            .iter()
+            .take(1200)
+            .flat_map(|b| std::ascii::escape_default(*b))
+            .map(char::from)
+            .collect();
+        let mut grid_lines: Vec<String> = Vec::new();
+        for i in 0..st.grid.total_lines() {
+            if let Some(r) = st.grid.row_at_abs(i) {
+                let t = r.text_raw();
+                if !t.trim().is_empty() {
+                    grid_lines.push(format!("{i}: {}", t.trim_end()));
+                }
+            }
+        }
+        if grid_lines.len() > 20 {
+            grid_lines = grid_lines.split_off(grid_lines.len() - 20);
+        }
+        format!(
+            "transport={} fallback_reason={:?} running={} pty_running={} exit={:?} output_bytes={} cursor=({}, {}) raw_head=[{}] non_empty_grid=[{}]",
+            s.pty.transport_kind(),
+            pty::conpty_fallback_reason(),
+            st.running,
+            s.pty.is_running(),
+            st.exit_code,
+            st.output_bytes,
+            st.grid.cy,
+            st.grid.cx,
+            raw,
+            grid_lines.join(" | ")
+        )
+    }
+
     #[test]
     fn color_and_font_helpers_resolve_flags_correctly() {
         let pal = palette::by_id("nori-aurora").unwrap();
@@ -1736,6 +1786,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn conpty_spawns_cmd_executes_commands_and_exit_code_cleanly() {
+        let _guard = CONPTY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let profile = Profile {
             id: "test-cmd".into(),
             name: "cmd Test".into(),
@@ -1754,13 +1805,24 @@ mod tests {
             &tmp,
             "auto",
         )
-        .unwrap();
+        .expect("create cmd session should succeed");
+        if pty::require_real_conpty() {
+            assert_eq!(
+                get_session(sid).unwrap().pty.transport_kind(),
+                "conpty",
+                "NORI_REQUIRE_REAL_CONPTY=1 session must be real ConPTY"
+            );
+        }
 
         let ok = wait_for(12000, || {
-            let m: Value = serde_json::from_str(&meta_json(sid)).unwrap();
-            m["cursorRow"].as_u64().unwrap_or(0) >= 1 || m["outputBytes"].as_u64().unwrap_or(0) > 10
+            let s = get_session(sid).unwrap();
+            s.pty.is_running() && lock(&s.state).output_bytes > 0
         });
-        assert!(ok, "cmd prompt should appear in PTY output");
+        assert!(
+            ok,
+            "cmd prompt should produce PTY bytes: {}",
+            session_debug_dump(sid)
+        );
 
         // Keep cmd on its native codepage (no chcp 65001 pipe-reader bugs on redirected stdin):
         // verify deterministic ASCII command execution + resize + exit code + restart here,
@@ -1778,7 +1840,8 @@ mod tests {
         });
         assert!(
             saw_echo,
-            "cmd ASCII command output should appear cleanly; tail:\n{}",
+            "cmd ASCII command output should appear cleanly; {} tail:\n{}",
+            session_debug_dump(sid),
             {
                 let full = buffer_text(sid);
                 let lines: Vec<&str> = full.lines().collect();
@@ -1801,7 +1864,11 @@ mod tests {
             let m: Value = serde_json::from_str(&meta_json(sid)).unwrap();
             !m["running"].as_bool().unwrap_or(true)
         });
-        assert!(exited, "cmd exit 7 must mark session not running");
+        assert!(
+            exited,
+            "cmd exit 7 must mark session not running: {}",
+            session_debug_dump(sid)
+        );
         let m: Value = serde_json::from_str(&meta_json(sid)).unwrap();
         assert_eq!(m["exitCode"].as_i64(), Some(7), "exit code 7 preserved");
 
@@ -1821,6 +1888,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn conpty_pwsh_color_and_interrupt_and_child_tracking() {
+        let _guard = CONPTY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let Some(pwsh) = find_pwsh() else {
             eprintln!("pwsh not found; skipping pwsh-specific test");
             return;
@@ -1856,7 +1924,8 @@ mod tests {
                         .unwrap_or(false)
                 })
             }),
-            "pwsh prompt should render before sending keys"
+            "pwsh prompt should render before sending keys: {}",
+            session_debug_dump(sid)
         );
 
         // Never type raw ESC bytes into PSReadLine (ESC clears line editing); build ESC via [char]27.
@@ -1911,7 +1980,8 @@ mod tests {
                         .unwrap_or(false)
                 })
             }),
-            "pwsh CJK output missing in grid"
+            "pwsh CJK output missing in grid: {}",
+            session_debug_dump(sid)
         );
 
         // Multi-line paste guard holds paste until confirmed.
@@ -1944,7 +2014,8 @@ mod tests {
         assert!(write_key(sid, "c", "KeyC", true, false, false, false));
         assert!(
             wait_for(6000, || !has_child_live(sid)),
-            "Ctrl+C should terminate sleeping child"
+            "Ctrl+C should terminate sleeping child: {}",
+            session_debug_dump(sid)
         );
         if pty::require_real_conpty() {
             let m: Value = serde_json::from_str(&meta_json(sid)).unwrap();

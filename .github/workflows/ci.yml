@@ -61,6 +61,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $env:NSH_RUSTC_CACHE = "0"
           $env:APPDATA = "C:\mt-test-appdata"
+          $env:NORI_REQUIRE_REAL_CONPTY = "1"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
           if (Test-Path -LiteralPath "C:\Program Files\LLVM\bin\libclang.dll") {
             $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"

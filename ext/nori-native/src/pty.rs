@@ -36,8 +36,9 @@ use windows::Win32::System::Pipes::{CreatePipe, PeekNamedPipe};
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DeleteProcThreadAttributeList,
     EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, InitializeProcThreadAttributeList,
-    OpenProcess, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION, PROCESS_TERMINATE,
-    STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute,
+    OpenProcess, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+    PROCESS_INFORMATION, PROCESS_TERMINATE, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess,
+    UpdateProcThreadAttribute,
 };
 #[cfg(windows)]
 use windows::core::PCWSTR;
@@ -508,6 +509,47 @@ impl ConPty {
             si.StartupInfo.hStdOutput = h_out_write;
             si.StartupInfo.hStdError = h_out_write;
 
+            // Pass EXTENDED_STARTUPINFO_PRESENT consistently with STARTUPINFOEXW and restrict
+            // inheritance via PROC_THREAD_ATTRIBUTE_HANDLE_LIST to only our two pipe ends so
+            // concurrent child processes never inherit each other's pipes (EOF/cross-talk).
+            let cleanup_pipes = || {
+                close_raw_handle(h_in_read);
+                close_raw_handle(h_in_write);
+                close_raw_handle(h_out_read);
+                close_raw_handle(h_out_write);
+            };
+            let mut attr_size: usize = 0;
+            let _ = InitializeProcThreadAttributeList(None, 1, None, &mut attr_size);
+            if attr_size == 0 {
+                cleanup_pipes();
+                return Err("InitializeProcThreadAttributeList size query failed (pipe)".into());
+            }
+            let words = attr_size.div_ceil(std::mem::size_of::<usize>());
+            let mut attr_buf = vec![0usize; words.max(16)];
+            let list = windows::Win32::System::Threading::LPPROC_THREAD_ATTRIBUTE_LIST(
+                attr_buf.as_mut_ptr() as *mut core::ffi::c_void,
+            );
+            if InitializeProcThreadAttributeList(Some(list), 1, None, &mut attr_size).is_err() {
+                cleanup_pipes();
+                return Err("InitializeProcThreadAttributeList init failed (pipe)".into());
+            }
+            let handle_list: Vec<HANDLE> = vec![h_in_read, h_out_write];
+            if UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                Some(handle_list.as_ptr() as *const core::ffi::c_void),
+                handle_list.len() * std::mem::size_of::<HANDLE>(),
+                None,
+                None,
+            )
+            .is_err()
+            {
+                DeleteProcThreadAttributeList(list);
+                cleanup_pipes();
+                return Err("UpdateProcThreadAttribute(HANDLE_LIST) failed".into());
+            }
+
             let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
             let created = CreateProcessW(
                 PCWSTR::null(),
@@ -515,12 +557,14 @@ impl ConPty {
                 None,
                 None,
                 true,
-                CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
                 Some(env_wide.as_ptr() as *const core::ffi::c_void),
                 cwd_pcwstr,
                 &si.StartupInfo as *const _,
                 &mut pi as *mut _,
             );
+            DeleteProcThreadAttributeList(list);
+            drop(attr_buf);
 
             // Parent closes the child's pipe ends immediately so EOF works.
             close_raw_handle(h_in_read);
@@ -860,17 +904,8 @@ mod tests {
     fn pipe_fallback_transport_spawns_cmd_and_preserves_exit_code() {
         let mut extra = BTreeMap::new();
         extra.insert("NORI_TEST_FLAG".to_string(), "42".to_string());
-        let prev = std::env::var("NORI_REQUIRE_REAL_CONPTY").ok();
-        unsafe {
-            std::env::remove_var("NORI_REQUIRE_REAL_CONPTY");
-        }
-        // Direct fallback unit test (works regardless of host ConPTY health).
+        // Direct fallback unit test (works regardless of host ConPTY health and does not mutate global env).
         let pair = ConPty::spawn_pipe_fallback("cmd.exe", &[], None, &extra, 80, 24);
-        if let Some(prev) = prev {
-            unsafe {
-                std::env::set_var("NORI_REQUIRE_REAL_CONPTY", prev);
-            }
-        }
         let (pty, h_out) = pair.expect("pipe fallback spawn should succeed");
         assert_eq!(pty.transport(), PtyTransport::PipeFallback);
         assert_eq!(pty.transport_kind(), "pipe-fallback");

@@ -247,7 +247,25 @@ try {
 
   if (-not $OnlyPortable -and -not $SkipMsix) {
     Write-Output "=== nsh package --target windows --format msix ==="
-    $stageMsix = Join-Path $OutDir "_stage_msix"
+    # NSH invokes bare `signtool` for --format msix --sign; ensure Windows SDK x64 bin dir is on process-local PATH.
+    $oldPath = $env:PATH
+    try {
+      $hasSignTool = $false
+      if (Get-Command signtool.exe -ErrorAction SilentlyContinue) { $hasSignTool = $true }
+      if (-not $hasSignTool) {
+        $sdkBinRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+        $sdkBins = @()
+        if (Test-Path -LiteralPath $sdkBinRoot) {
+          $sdkBins = Get-ChildItem -LiteralPath $sdkBinRoot -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending
+        }
+        $foundDir = $null
+        foreach ($d in $sdkBins) {
+          $cand = Join-Path $d.FullName "x64\signtool.exe"
+          if (Test-Path -LiteralPath $cand) { $foundDir = Split-Path -Parent $cand; break }
+        }
+        if ($foundDir) { $env:PATH = "$foundDir;$env:PATH" }
+      }
+      $stageMsix = Join-Path $OutDir "_stage_msix"
     New-Item -ItemType Directory -Force -Path $stageMsix | Out-Null
     $msixArgs = @("package", "--target", "windows", "--format", "msix", "--app-version", $Version, "--build", "$Build", "--id", $AppId, "--icon", (Join-Path $RepoRoot "assets\icon.svg"), "-o", $stageMsix)
     if ($PfxPath) {
@@ -280,6 +298,9 @@ try {
     } elseif ($PfxPath -and $envMsixPwd) {
       $certObj = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $PfxPath).Path, $envMsixPwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
       [System.IO.File]::WriteAllBytes($cerOut, $certObj.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+    }
+    } finally {
+      $env:PATH = $oldPath
     }
   }
 } finally {
