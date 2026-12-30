@@ -23,8 +23,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const RELEASE_PUBLIC_KEY_B64: &str = include_str!("../../../keys/release.pub");
 pub const PRIMARY_MANIFEST_URL: &str =
-    "https://github.com/tiramission/myterm-nsh/releases/latest/download/latest.json";
-pub const MIRROR_MANIFEST_URL: &str = "https://tiramission.github.io/myterm-nsh/latest.json";
+    "https://github.com/tiramission/nori/releases/latest/download/latest.json";
+pub const MIRROR_MANIFEST_URL: &str = "https://tiramission.github.io/nori/latest.json";
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -342,7 +342,7 @@ fn http_agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout(Duration::from_secs(180))
-        .user_agent("Nori-Updater/0.1 (https://github.com/tiramission/myterm-nsh)")
+        .user_agent("Nori-Updater/0.1 (https://github.com/tiramission/nori)")
         .build()
 }
 

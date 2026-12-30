@@ -23,9 +23,9 @@ interface BridgeReply {
 
 let seq = 0;
 let app: App | null = null;
-const SHOT_DIR = "C:\\dev\\myterm-nsh\\docs\\screenshots";
+const SHOT_DIR = "C:\\dev\\nori\\docs\\screenshots";
 const BRIDGE_DIR = `${homedir().replace(/\\/g, "/")}/.nori-test-bridge`;
-const FIX_DIR = "C:\\dev\\myterm-nsh\\tests\\fixtures";
+const FIX_DIR = "C:\\dev\\nori\\tests\\fixtures";
 
 async function bridge(_a: App, action: string, args: Record<string, unknown> = {}, timeoutMs = 25000): Promise<any> {
   const id = `s${++seq}-${Date.now().toString(36)}`;
@@ -278,7 +278,7 @@ test("shot 03: full-screen ANSI TUI alternate screen, key navigation, restore ma
           id: "nori-tui-demo",
           name: "Nori TUI Demo",
           command: "powershell.exe",
-          args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\dev\\myterm-nsh\\tests\\fixtures\\nori-tui-demo.ps1"],
+          args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\dev\\nori\\tests\\fixtures\\nori-tui-demo.ps1"],
           cwd: null,
           env: {},
           encoding: "utf8",
@@ -349,7 +349,7 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
     "Write-Output '多行粘贴保护演示：未经确认前内容不会送入终端'",
     "未经确认前内容不会送入终端"
   );
-  const pasteText = "Set-Location C:\\dev\\myterm-nsh\r\nWrite-Output '第一行：检查工作区 ✓'\r\nWrite-Output '第二行：部署准备就绪'";
+  const pasteText = "Set-Location C:\\dev\\nori\r\nWrite-Output '第一行：检查工作区 ✓'\r\nWrite-Output '第二行：部署准备就绪'";
   await bridge(a, "paste", { sessionId: sid, text: pasteText });
   await a.waitFor("id:paste-guard-banner", { timeout: 5000 });
   await a.wait(500);

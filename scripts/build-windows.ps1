@@ -161,7 +161,7 @@ if ($Build -le 0) { $Build = if ($nshJson.build) { [int]$nshJson.build } else { 
 $Product = [string]$nshJson.name
 if (-not $Product) { $Product = "Nori" }
 $AppId = [string]$nshJson.id
-if (-not $AppId) { $AppId = "io.github.tiramission.mytermnsh" }
+if (-not $AppId) { $AppId = "io.github.tiramission.nori" }
 $publisherName = $nshJson.windows.publisherDisplayName
 if (-not $publisherName) { $publisherName = $Product }
 

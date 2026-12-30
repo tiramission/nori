@@ -8,10 +8,10 @@
 
 TypeScript (TSX) workbench shell · Rust terminal core · ConPTY with automatic pipe fallback · Built-in self-update
 
-[简体中文](README.zh-CN.md) · [Website](https://tiramission.github.io/myterm-nsh/) · [中文文档](https://tiramission.github.io/myterm-nsh/zh/) · [Releases](https://github.com/tiramission/myterm-nsh/releases/latest)
+[简体中文](README.zh-CN.md) · [Website](https://tiramission.github.io/nori/) · [中文文档](https://tiramission.github.io/nori/zh/) · [Releases](https://github.com/tiramission/nori/releases/latest)
 
-[![CI](https://github.com/tiramission/myterm-nsh/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/myterm-nsh/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/tiramission/myterm-nsh)](https://github.com/tiramission/myterm-nsh/releases/latest)
+[![CI](https://github.com/tiramission/nori/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/nori/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/tiramission/nori)](https://github.com/tiramission/nori/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -20,7 +20,7 @@ TypeScript (TSX) workbench shell · Rust terminal core · ConPTY with automatic 
 
 ## Screenshots
 
-All images below are genuine runtime captures of the Windows native host (Win32 + Direct2D/DirectWrite), saved in `docs/screenshots/` and shared verbatim with the [official website](https://tiramission.github.io/myterm-nsh/).
+All images below are genuine runtime captures of the Windows native host (Win32 + Direct2D/DirectWrite), saved in `docs/screenshots/` and shared verbatim with the [official website](https://tiramission.github.io/nori/).
 
 ![Nori dark workspace](docs/screenshots/01-hero-dark.png)
 
@@ -57,13 +57,13 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 
 ## Download & Install (Windows x64)
 
-Get the latest packages from [GitHub Releases](https://github.com/tiramission/myterm-nsh/releases/latest):
+Get the latest packages from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.1.0-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.1.0-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.1.0-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.1.1-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.1.1-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.1.1-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -74,14 +74,16 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.1.0-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.1-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.1.0-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.1-windows-x86_64.msix
   ```
+
+> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.1`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
 
   Nori itself **never** imports certificates into your trust store. To remove the trust later: `Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`.
 
@@ -100,7 +102,7 @@ Uninstalling the Inno package leaves `%APPDATA%\Nori` intact by default (an inte
 
 Nori ships a real, signed self-update pipeline implemented in Rust (`updater.rs`) with TSX progress/notification UI:
 
-1. **Check sources**: primary `https://github.com/tiramission/myterm-nsh/releases/latest/download/latest.json`; automatic fallback to the mirror `https://tiramission.github.io/myterm-nsh/latest.json` if GitHub is unreachable.
+1. **Check sources**: primary `https://github.com/tiramission/nori/releases/latest/download/latest.json`; automatic fallback to the mirror `https://tiramission.github.io/nori/latest.json` if GitHub is unreachable.
 2. **Verification**: `latest.json` must carry a valid detached **Ed25519** signature (`latest.json.sig`) matching the public key embedded in the binary (`keys/release.pub`). Downloads are additionally checked against per-asset **Ed25519 signatures**, **SHA-256** and **byte size**. Any mismatch aborts before touching application files.
 3. **Per-channel apply**:
    - **Portable zip**: downloads and verifies in background, then a hidden helper script waits for exit, backs up old files to a temporary directory, swaps in the new build while **preserving `portable.flag` and the entire `data\` directory**, verifies post-swap hashes, rolls back on failure, and restarts `Nori.exe`.
@@ -120,8 +122,8 @@ Prerequisites (all public, no private prebuilt libraries):
 
 ```powershell
 # Clone to a SHORT path (NSH Rust build scripts emit -L paths; deep paths exceed cmdline limits)
-git clone https://github.com/tiramission/myterm-nsh.git C:\dev\myterm-nsh
-Set-Location C:\dev\myterm-nsh
+git clone https://github.com/tiramission/nori.git C:\dev\nori
+Set-Location C:\dev\nori
 
 # Type check TSX + generated native module bindings (0 errors, 0 warnings)
 nsh check
@@ -148,8 +150,8 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.1.0 -Build 1 `
-  -OutDir C:\dev\myterm-nsh\dist\windows `
+  -Version 0.1.1 -Build 1 `
+  -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
   -MsixPassword (Get-Content $env:USERPROFILE\.nsh-keys\msix\cert-password.txt -Raw).Trim()
@@ -188,7 +190,7 @@ ext/nori-native/              Rust nshm extension (crate nori-native)
   src/updater.rs              Manifest verification, SHA256, downloader, swap/rollback & Inno/MSIX flows
 scripts/                      Packaging, cert/key/manifest signing, CI NSH installer, link checker, E2E tests
 .github/workflows/            ci.yml, release.yml, pages.yml
-website/                      VitePress bilingual (English + 简体中文) site (base /myterm-nsh/)
+website/                      VitePress bilingual (English + 简体中文) site (base /nori/)
 docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/, local verification notes
 ```
 
@@ -197,7 +199,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`, `windows-latest`): installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification (never `install.ps1` or `nsh upgrade`), copies the tree to short path `C:\mt`, runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests (`NORI_REQUIRE_REAL_CONPTY=1`), `nsh check` (0 errors / 0 warnings), `nsh build`, and `nsh test App.test.tsx` on real ConPTY. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*`): validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and release notes from `CHANGELOG.md`, publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.1.0
+## Honest limitations in v0.1.1
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **Window opacity**: NSH 0.12.0's Win32 host does not expose a public layered-window alpha API; Settings shows window opacity fixed at 100% rather than shipping a broken slider.

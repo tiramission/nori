@@ -214,7 +214,7 @@ fn build_env_block(extra: &BTreeMap<String, String>) -> Vec<u16> {
         ("COLORTERM", "truecolor"),
         ("TERM", "xterm-256color"),
         ("TERM_PROGRAM", "Nori"),
-        ("TERM_PROGRAM_VERSION", "0.1.0"),
+        ("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION")),
     ];
     for (k, v) in defaults {
         let key = k.to_string();

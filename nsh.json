@@ -1,7 +1,7 @@
 {
   "name": "Nori",
-  "id": "io.github.tiramission.mytermnsh",
-  "version": "0.1.0",
+  "id": "io.github.tiramission.nori",
+  "version": "0.1.1",
   "build": 1,
   "entry": "App.tsx",
   "icon": "assets/icon.svg",
@@ -26,7 +26,7 @@
     "closeOnPress": false
   },
   "windows": {
-    "identityName": "io.github.tiramission.mytermnsh",
+    "identityName": "io.github.tiramission.nori",
     "publisher": "CN=Nori",
     "publisherDisplayName": "Nori"
   }

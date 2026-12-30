@@ -18,7 +18,7 @@ for (const a of process.argv.slice(2)) {
   if (m) args[m[1]] = m[2];
 }
 
-const version = args.version || "0.1.0";
+const version = args.version || "0.1.1";
 const tag = args.tag || `v${version}`;
 const outPath = path.resolve(args.out || path.join(repoRoot, "dist", "release-notes.md"));
 
@@ -80,7 +80,7 @@ Get-FileHash -Algorithm SHA256 .\\Nori-${version}-setup.exe
 # Compare with SHA256SUMS.txt from this release.
 \`\`\`
 
-**Full Changelog**: https://github.com/tiramission/myterm-nsh/compare/v${version}...v${version} (tag \`${tag}\`)
+${version === "0.1.1" ? `### Upgrade note (MSIX package identity)\n\nStarting with \`0.1.1\`, Nori's App ID / MSIX identity is \`io.github.tiramission.nori\` (previously \`io.github.tiramission.mytermnsh\`). If you installed the \`0.1.0\` MSIX package, run \`Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage\` once before installing the \`0.1.1\` MSIX. Your \`%APPDATA%\\\\Nori\` settings are preserved. Portable \`.zip\` and Inno \`setup.exe\` in-place self-updates work across repositories via GitHub's automatic redirects (and future versions read the new \`nori\` endpoints directly).\n\n` : ""}**Full Changelog**: ${version === "0.1.1" ? `https://github.com/tiramission/nori/compare/v0.1.0...${tag}` : `https://github.com/tiramission/nori/releases/tag/${tag}`}
 `;
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });

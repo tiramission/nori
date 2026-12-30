@@ -14,10 +14,10 @@ hero:
   actions:
     - theme: brand
       text: Download for Windows
-      link: https://github.com/tiramission/myterm-nsh/releases/latest/download/Nori-setup.exe
+      link: https://github.com/tiramission/nori/releases/latest/download/Nori-setup.exe
     - theme: alt
       text: Portable (.zip)
-      link: https://github.com/tiramission/myterm-nsh/releases/latest/download/Nori-portable.zip
+      link: https://github.com/tiramission/nori/releases/latest/download/Nori-portable.zip
     - theme: alt
       text: Documentation
       link: /guide/getting-started.html

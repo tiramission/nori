@@ -7,9 +7,9 @@ Nori implements **real in-app self-update**, not just a link to a download page.
 ### Update sources and mirror fallback
 
 1. **Primary source (GitHub Releases):**
-   `https://github.com/tiramission/myterm-nsh/releases/latest/download/latest.json`
+   `https://github.com/tiramission/nori/releases/latest/download/latest.json`
 2. **Mirror source (GitHub Pages):**
-   `https://tiramission.github.io/myterm-nsh/latest.json`
+   `https://tiramission.github.io/nori/latest.json`
 
 If fetching or parsing from the primary URL fails (for example on networks where `github.com` is unreachable but `*.github.io` works), Nori automatically retries against the mirror URL. Detached signature files (`latest.json.sig`) are fetched from the same host that supplied the manifest.
 

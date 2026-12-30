@@ -223,7 +223,7 @@ export function AboutView() {
               }}
             />
             <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 6 }}>
-              项目地址：https://github.com/tiramission/myterm-nsh · 官网：https://tiramission.github.io/myterm-nsh/
+              项目地址：https://github.com/tiramission/nori · 官网：https://tiramission.github.io/nori/
             </Text>
           </Card>
 

@@ -46,4 +46,4 @@ Nori 是开源项目，没有购买商业 EV/OV 代码签名证书，新版本�
 
 ### 日志在哪里？怎么提交 Bug 反馈？
 
-日志写入本地文本文件：标准模式在 `%LOCALAPPDATA%\Nori\logs`，便携模式在 `<exe目录>\data\logs`。打开顶部栏的 **关于** 页面，点击 **复制诊断信息**——它会把产品版本、构建信息、系统信息、传输通道（conpty 或 pipe-fallback）、路径、字体配置和会话元数据复制到剪贴板。带着这份信息到 [tiramission/myterm-nsh](https://github.com/tiramission/myterm-nsh/issues) 提 Issue 即可。Nori 不会自动上传任何内容。
+日志写入本地文本文件：标准模式在 `%LOCALAPPDATA%\Nori\logs`，便携模式在 `<exe目录>\data\logs`。打开顶部栏的 **关于** 页面，点击 **复制诊断信息**——它会把产品版本、构建信息、系统信息、传输通道（conpty 或 pipe-fallback）、路径、字体配置和会话元数据复制到剪贴板。带着这份信息到 [tiramission/nori](https://github.com/tiramission/nori/issues) 提 Issue 即可。Nori 不会自动上传任何内容。

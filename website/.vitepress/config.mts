@@ -1,10 +1,10 @@
 import { defineConfig } from 'vitepress'
 import type { DefaultTheme } from 'vitepress/theme'
 
-const base = '/myterm-nsh/'
-const siteUrl = 'https://tiramission.github.io/myterm-nsh/'
-const repoUrl = 'https://github.com/tiramission/myterm-nsh'
-const releaseUrl = `${repoUrl}/releases/tag/v0.1.0`
+const base = '/nori/'
+const siteUrl = 'https://tiramission.github.io/nori/'
+const repoUrl = 'https://github.com/tiramission/nori'
+const releaseUrl = `${repoUrl}/releases/latest`
 
 const sharedSidebarLinks = (lang: 'en' | 'zh'): DefaultTheme.SidebarItem[] => {
   const p = lang === 'zh' ? '/zh/guide/' : '/guide/'
@@ -41,14 +41,14 @@ const enNav: DefaultTheme.NavItem[] = [
   { text: 'Docs', link: '/guide/getting-started.html', activeMatch: '^/guide/' },
   { text: 'Download', link: releaseUrl },
   { text: 'Changelog', link: `${repoUrl}/blob/main/CHANGELOG.md` },
-  { text: 'v0.1.0', link: releaseUrl },
+  { text: 'v0.1.1', link: releaseUrl },
 ]
 
 const zhNav: DefaultTheme.NavItem[] = [
   { text: '文档', link: '/zh/guide/getting-started.html', activeMatch: '^/zh/guide/' },
   { text: '下载', link: releaseUrl },
   { text: '更新日志', link: `${repoUrl}/blob/main/CHANGELOG.md` },
-  { text: 'v0.1.0', link: releaseUrl },
+  { text: 'v0.1.1', link: releaseUrl },
 ]
 
 export default defineConfig({

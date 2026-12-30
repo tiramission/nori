@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Only the latest stable release published on [GitHub Releases](https://github.com/tiramission/myterm-nsh/releases) receives security fixes.
+Only the latest stable release published on [GitHub Releases](https://github.com/tiramission/nori/releases) receives security fixes.
 
 | Version | Supported |
 | ------- | --------- |
@@ -12,7 +12,7 @@ Only the latest stable release published on [GitHub Releases](https://github.com
 
 Please **do not** open public GitHub Issues for security vulnerabilities.
 
-Report vulnerabilities privately using [GitHub Private Vulnerability Reporting](https://github.com/tiramission/myterm-nsh/security/advisories/new) on this repository (Security → Advisories → Report a vulnerability).
+Report vulnerabilities privately using [GitHub Private Vulnerability Reporting](https://github.com/tiramission/nori/security/advisories/new) on this repository (Security → Advisories → Report a vulnerability).
 
 Include:
 - Affected version and package type (Inno installer, portable `.zip`, MSIX).

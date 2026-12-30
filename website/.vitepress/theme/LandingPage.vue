@@ -5,9 +5,9 @@ import { useData, withBase } from 'vitepress';
 const { lang } = useData();
 const isZh = computed(() => (lang.value || '').startsWith('zh'));
 
-const downloadBase = 'https://github.com/tiramission/myterm-nsh/releases/latest/download';
-const repoUrl = 'https://github.com/tiramission/myterm-nsh';
-const releaseUrl = `${repoUrl}/releases/tag/v0.1.0`;
+const downloadBase = 'https://github.com/tiramission/nori/releases/latest/download';
+const repoUrl = 'https://github.com/tiramission/nori';
+const releaseUrl = `${repoUrl}/releases/latest`;
 
 const shots = computed(() => [
   {
@@ -99,7 +99,7 @@ const keys = computed(() =>
 <template>
   <div class="nori-landing">
     <section class="nori-section" aria-labelledby="nori-dl-title">
-      <h2 id="nori-dl-title">{{ isZh ? '下载 Nori 0.1.0' : 'Download Nori 0.1.0' }}</h2>
+      <h2 id="nori-dl-title">{{ isZh ? '下载 Nori 0.1.1' : 'Download Nori 0.1.1' }}</h2>
       <p class="nori-sub">
         {{ isZh
           ? 'Windows 10 (1809+) / Windows 11 x64 · 免管理员安装可选 · 绿色包解压即用'
@@ -243,7 +243,7 @@ const keys = computed(() =>
           {{ isZh ? '阅读快速开始文档 →' : 'Read the Quick Start →' }}
         </a>
         <a style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;border:1px solid var(--vp-c-divider);font-weight:600" :href="releaseUrl">
-          GitHub Releases (v0.1.0)
+          GitHub Releases (v0.1.1)
         </a>
       </div>
     </section>

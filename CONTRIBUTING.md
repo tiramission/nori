@@ -21,7 +21,7 @@ Thanks for your interest in Nori! Nori is an independent open-source Windows nat
 
 ## Short Path & Build Discipline
 
-NSH compiles native Rust runners into deep `target\debug\build\...` trees. Build in a short root path such as `C:\dev\myterm-nsh` (or `C:\mt` in CI) to avoid Windows' 32,767-character command-line limit.
+NSH compiles native Rust runners into deep `target\debug\build\...` trees. Build in a short root path such as `C:\dev\nori` (or `C:\mt` in CI) to avoid Windows' 32,767-character command-line limit.
 
 Never run multiple concurrent `cargo` / `nsh` builds in the same working copy — they serialize on target directory locks and look hung. For Rust-only work, use `ext/nori-native`'s standalone Cargo target directory.
 

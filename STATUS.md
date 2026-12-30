@@ -2,11 +2,11 @@
 
 Last updated: 2026-12-31
 
-This file tracks milestone progress and verified acceptance evidence for Nori 0.1.0.
+This file tracks milestone progress and verified acceptance evidence for Nori 0.1.1 (repository `tiramission/nori`, App ID `io.github.tiramission.nori`, website `https://tiramission.github.io/nori/`, local path `C:\dev\nori`).
 
 ## Milestone Progress
 
-- [x] **Phase 0 — Foundation, brand, architecture & native probe**: Independent brand (Nori, aurora prompt logo `assets/icon.svg`), `nsh.json` real ID `io.github.tiramission.mytermnsh` (`0.1.0`, build `1`), Native-only Win32 + Direct2D configuration, minimal capabilities, `docs/ARCHITECTURE.md`, ADRs 001–021 in `docs/DECISIONS.md`.
+- [x] **Phase 0 — Foundation, brand, architecture & native probe**: Independent brand (Nori, aurora prompt logo `assets/icon.svg`), `nsh.json` real ID `io.github.tiramission.nori` (`0.1.1`, build `1`), Native-only Win32 + Direct2D configuration, minimal capabilities, `docs/ARCHITECTURE.md`, ADRs 001–021 in `docs/DECISIONS.md`.
 - [x] **Phase 1 — Rust terminal core (`ext/nori-native`)**: ConPTY + pipe-fallback transport (handle-list-isolated `CreateProcessW` stdio, ConPTY `STARTF_USESTDHANDLES` initialization), VT/ANSI parser (truecolor/256, cursor modes, alt screen, DECSTBM, insert/delete/scroll lines, bracketed paste, OSC 0/2/7/52/8, mouse modes), screen grid + 50k scrollback, CJK wide-char & combining marks, UTF-8/GBK/auto streaming decoder, keyboard/mouse encoding, split tree state machine, config persistence & `portable.flag` path resolution, structured logging, self-update (Ed25519 + SHA256 + portable backup/rollback + Inno/MSIX channels), 100k-line throughput batching.
 - [x] **Phase 2 — TSX workbench shell**: Tab bar, recursive split panes with draggable dividers, command palette, scrollback search bar, right-click menu, multi-line paste guard banner, settings center (font/theme/cursor/profile/scrollback/keybindings/Explorer context menu), About & update UI, welcome card, session restore, error boundary.
 - [x] **Code & automated tests**:
@@ -23,7 +23,7 @@ This file tracks milestone progress and verified acceptance evidence for Nori 0.
   2. Standard mode (`portable=False`): config in roaming `Nori`, logs in local `Nori\logs`;
   3. `/VERYSILENT` uninstall removes binary, Start Menu, uninstall entry and HKCU context-menu keys cleanly;
   4. Portable zip (`portable.flag`): `portable=True`, `dataDir` strictly `<exe-dir>\data`, zero `%APPDATA%` writes, 0 leftover processes after exit;
-  5. MSIX unpack: `Name=io.github.tiramission.mytermnsh`, `Publisher=CN=Nori`, `Version=0.1.0.0`, `Nori.exe` and 5 image assets present;
+  5. MSIX unpack: `Name=io.github.tiramission.nori`, `Publisher=CN=Nori`, `Version=0.1.1.0`, `Nori.exe` and 5 image assets present;
   6. MSIX self-signed signature: `Get-AuthenticodeSignature` Thumbprint matches `496C979AA52EFE7804B83E9EDCFF459978F77774` (`CN=Nori`), `signtool` chain error expected (untrusted self-signed root); **zero certificates imported into any Windows trust store**, no `Add-AppxPackage` performed on the local machine.
 - [x] **Self-update local end-to-end** (`scripts/test-update-e2e.ps1` against `127.0.0.1` HTTP server hosting freshly built 0.1.0 and 0.1.1 packages, `TOTAL=5 FAILED=0`, exit 0):
   1. `portable-0.1.0-to-0.1.1`: signed manifest verified, download + asset signature + SHA256 verified, swap + restart into 0.1.1, `portable.flag` and `data/` preserved byte-for-byte;
@@ -32,11 +32,11 @@ This file tracks milestone progress and verified acceptance evidence for Nori 0.
   4. `rollback-on-copy-failure`: forced swap failure rolls back from backup and restores working 0.1.0 with `data/` intact;
   5. `mirror-fallback-positive`: primary manifest URL failing → automatic fallback to mirror URL succeeds.
   - Fixes uncovered & landed by E2E (ADR-021): RFC 8410 12-byte SPKI DER prefix in `scripts/make-manifest.mjs`; removed `Get-FileHash` cmdlet dependency in the PowerShell 5.1 helper in favor of pure .NET `SHA256` hashing + explicit `PSModulePath` hygiene so helpers work when launched from PowerShell 7/VS Code.
-- [x] **GitHub configuration**: Public repository `tiramission/myterm-nsh`, description, homepage `https://tiramission.github.io/myterm-nsh/`, topics (`terminal`, `terminal-emulator`, `windows`, `conpty`, `nsh`, `rust`, `tsx`, `native`) configured. Pages `build_type: workflow`. Actions Secrets configured: `NORI_UPDATE_SIGNING_KEY`, `MSIX_CERT_PFX_BASE64`, `MSIX_CERT_PASSWORD` (private key kept outside the repo at `C:\Users\jaign\.nsh-keys\`, never committed).
+- [x] **GitHub configuration**: Public repository `tiramission/nori`, description, homepage `https://tiramission.github.io/nori/`, topics (`terminal`, `terminal-emulator`, `windows`, `conpty`, `nsh`, `rust`, `tsx`, `native`) configured. Pages `build_type: workflow`. Actions Secrets configured: `NORI_UPDATE_SIGNING_KEY`, `MSIX_CERT_PFX_BASE64`, `MSIX_CERT_PASSWORD` (private key kept outside the repo at `C:\Users\jaign\.nsh-keys\`, never committed).
 
 ## Post-push / Release Verification
 
-- GitHub Actions `CI` on the latest `main` commit and the formal non-draft `v0.1.0` GitHub Release (`Nori-0.1.0-setup.exe`, `Nori-setup.exe`, `Nori-0.1.0-windows-x86_64.zip`, `Nori-portable.zip`, `Nori-0.1.0-windows-x86_64.msix`, `Nori.msix`, `Nori.cer`, `latest.json`, `latest.json.sig`, `SHA256SUMS.txt`) are verified via `gh run` / `gh release view` after pushing this file; signed `latest.json` is also mirrored to `https://tiramission.github.io/myterm-nsh/latest.json` by the Pages deployment triggered after release.
+- GitHub Actions `CI` on the latest `main` commit and the formal non-draft `v0.1.1` GitHub Release (`Nori-0.1.1-setup.exe`, `Nori-setup.exe`, `Nori-0.1.1-windows-x86_64.zip`, `Nori-portable.zip`, `Nori-0.1.1-windows-x86_64.msix`, `Nori.msix`, `Nori.cer`, `latest.json`, `latest.json.sig`, `SHA256SUMS.txt`) are verified via `gh run` / `gh release view` after pushing this file; signed `latest.json` is also mirrored to `https://tiramission.github.io/nori/latest.json` by the Pages deployment triggered after release.
 
 ## Known Limitations (documented openly)
 

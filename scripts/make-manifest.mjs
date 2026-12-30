@@ -44,7 +44,7 @@ const flags = parseArgs(process.argv.slice(2));
 
 function extractChangelogNotes(changelogPath, version) {
   if (!changelogPath || !fs.existsSync(changelogPath)) {
-    return `Nori ${version}\n\nSee https://github.com/tiramission/myterm-nsh/releases/tag/v${version}`;
+    return `Nori ${version}\n\nSee https://github.com/tiramission/nori/releases/tag/v${version}`;
   }
   const text = fs.readFileSync(changelogPath, "utf8");
   const re = new RegExp(`(^|\\n)##\\s+\\[?${version.replace(/\./g, "\\.")}\\]?[^\\n]*\\n([\\s\\S]*?)(?=\\n##\\s+\\[|$)`);
@@ -133,7 +133,7 @@ function main() {
   const version = flags.version || (tag ? tag.replace(/^v/, "") : "");
   if (!version || !tag) throw new Error("Either --version or --tag is required.");
 
-  const baseUrl = (flags["base-url"] || `https://github.com/tiramission/myterm-nsh/releases/download/${tag}`).replace(/\/+$/, "");
+  const baseUrl = (flags["base-url"] || `https://github.com/tiramission/nori/releases/download/${tag}`).replace(/\/+$/, "");
   const assetsDir = path.resolve(flags["assets-dir"] || path.join(repoRoot, "dist", "windows"));
   const outDir = path.resolve(flags["out-dir"] || assetsDir);
   fs.mkdirSync(outDir, { recursive: true });

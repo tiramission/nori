@@ -8,10 +8,10 @@
 
 TSX 工作台外壳 · Rust 终端核心 · ConPTY 自动回退管道 · 内建签名自更新
 
-[English](README.md) · [中文官网](https://tiramission.github.io/myterm-nsh/zh/) · [English Website](https://tiramission.github.io/myterm-nsh/) · [正式版本](https://github.com/tiramission/myterm-nsh/releases/latest)
+[English](README.md) · [中文官网](https://tiramission.github.io/nori/zh/) · [English Website](https://tiramission.github.io/nori/) · [正式版本](https://github.com/tiramission/nori/releases/latest)
 
-[![CI](https://github.com/tiramission/myterm-nsh/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/myterm-nsh/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/tiramission/myterm-nsh)](https://github.com/tiramission/myterm-nsh/releases/latest)
+[![CI](https://github.com/tiramission/nori/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/nori/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/tiramission/nori)](https://github.com/tiramission/nori/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -20,7 +20,7 @@ TSX 工作台外壳 · Rust 终端核心 · ConPTY 自动回退管道 · 内建�
 
 ## 实机截图
 
-以下图片全部来自 Windows 原生宿主（Win32 + Direct2D/DirectWrite）的真实运行截屏，保存在 `docs/screenshots/`，并与[官网](https://tiramission.github.io/myterm-nsh/zh/)完全同源。
+以下图片全部来自 Windows 原生宿主（Win32 + Direct2D/DirectWrite）的真实运行截屏，保存在 `docs/screenshots/`，并与[官网](https://tiramission.github.io/nori/zh/)完全同源。
 
 ![Nori 深色主界面](docs/screenshots/01-hero-dark.png)
 
@@ -57,13 +57,13 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/myterm-nsh/releases/latest) 下载最新版本：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.1.0-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.1.0-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.1.0-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.1.1-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.1.1-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.1.1-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -74,14 +74,16 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.1.0-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.1-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.1.0-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.1-windows-x86_64.msix
   ```
+
+> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.1`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
 
   Nori 自身**绝不**擅自导入证书或修改系统信任库。如需撤销信任：`Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`。
 
@@ -100,7 +102,7 @@ Inno 卸载默认保留 `%APPDATA%\Nori` 用户配置（非静默卸载弹窗询
 
 由 Rust 模块 `updater.rs` 实现，TSX 负责进度条与更新横幅：
 
-1. **检查源**：主源 `https://github.com/tiramission/myterm-nsh/releases/latest/download/latest.json`，主源不可达时自动回退官网镜像 `https://tiramission.github.io/myterm-nsh/latest.json`（`.sig` 同步镜像）。
+1. **检查源**：主源 `https://github.com/tiramission/nori/releases/latest/download/latest.json`，主源不可达时自动回退官网镜像 `https://tiramission.github.io/nori/latest.json`（`.sig` 同步镜像）。
 2. **签名校验**：`latest.json` 必须通过内嵌公钥（`keys/release.pub`）的 **Ed25519** 分离签名（`latest.json.sig`）验签；下载完成后还逐资产校验 **Ed25519 资产签名**、**SHA-256** 与字节大小。任一不符立即拒绝，原文件不动。
 3. **分渠道执行**：
    - **绿色 zip**：后台下载验签后，由隐藏窗口辅助脚本等待旧进程退出 → 备份旧文件到临时目录 → 替换文件但**完整保留 `portable.flag` 与整个 `data\` 目录** → 校验新文件哈希 → 失败自动回滚备份并重启旧版。
@@ -120,8 +122,8 @@ Inno 卸载默认保留 `%APPDATA%\Nori` 用户配置（非静默卸载弹窗询
 
 ```powershell
 # 务必克隆到短路径（深层路径会触发 Windows 32767 字符命令行上限）
-git clone https://github.com/tiramission/myterm-nsh.git C:\dev\myterm-nsh
-Set-Location C:\dev\myterm-nsh
+git clone https://github.com/tiramission/nori.git C:\dev\nori
+Set-Location C:\dev\nori
 
 # TSX 与原生绑定类型检查（0 error, 0 warning）
 nsh check
@@ -147,8 +149,8 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.1.0 -Build 1 `
-  -OutDir C:\dev\myterm-nsh\dist\windows `
+  -Version 0.1.1 -Build 1 `
+  -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
   -MsixPassword (Get-Content $env:USERPROFILE\.nsh-keys\msix\cert-password.txt -Raw).Trim()
@@ -186,7 +188,7 @@ ext/nori-native/              Rust nshm 扩展（crate nori-native）
   src/updater.rs              清单验签、SHA256、下载器、替换/回滚与 Inno/MSIX 流程
 scripts/                      打包、证书/密钥/清单签名、CI 版 NSH 安装、死链检查、E2E 测试
 .github/workflows/            ci.yml、release.yml、pages.yml
-website/                      VitePress 中英文双语官网（base `/myterm-nsh/`）
+website/                      VitePress 中英文双语官网（base `/nori/`）
 docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screenshots/、验收记录
 ```
 
@@ -195,7 +197,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`，`windows-latest`）：从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256（不执行 `install.ps1` 或 `nsh upgrade`），复制到短路径 `C:\mt`，运行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试（`NORI_REQUIRE_REAL_CONPTY=1`）、`nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag）：校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与 CHANGELOG 发布正文，发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.1.0 已知限制（如实披露）
+## v0.1.1 已知限制（如实披露）
 
 - **无商业代码签名证书**：安装版有 SmartScreen 提示；MSIX 为自签名，需要用户显式导入 `TrustedPeople`。
 - **窗口不透明度**：NSH 0.12.0 Win32 宿主未开放公开分层窗口 alpha 接口，设置页将窗口不透明度固定显示为 100%，不提供无效滑块。

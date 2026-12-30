@@ -447,7 +447,10 @@ impl Term {
 
     /// Native engine version identifier for diagnostics.
     pub fn nativeEngineInfo() -> String {
-        "nori-native 0.1.0 (NSH 0.12.0 native win32 Direct2D/DirectWrite)".to_string()
+        format!(
+            "nori-native {} (NSH 0.12.0 native win32 Direct2D/DirectWrite)",
+            env!("CARGO_PKG_VERSION")
+        )
     }
 
     /// Writes UTF-8 text atomically (temp file + rename) for local test automation.

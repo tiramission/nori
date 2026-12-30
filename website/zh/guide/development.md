@@ -1,6 +1,6 @@
 # 开发与贡献指南
 
-欢迎各种规模的贡献：附带诊断信息的 Bug 反馈、文档勘误、配色主题、VT 边界用例测试或核心引擎优化。也欢迎阅读 GitHub 上的 [`CONTRIBUTING.md`](https://github.com/tiramission/myterm-nsh/blob/main/CONTRIBUTING.md)。
+欢迎各种规模的贡献：附带诊断信息的 Bug 反馈、文档勘误、配色主题、VT 边界用例测试或核心引擎优化。也欢迎阅读 GitHub 上的 [`CONTRIBUTING.md`](https://github.com/tiramission/nori/blob/main/CONTRIBUTING.md)。
 
 ## 架构总览
 
@@ -51,11 +51,11 @@ Nori 是从零编写的 NSH **Native** 应用，严格遵守 **“TSX 管壳，R
 
 ### Windows 短路径硬性要求
 
-请把项目放在**短路径**下，例如 `C:\dev\myterm-nsh` 或 `C:\mt`。NSH 的 native crate 构建会为每个依赖生成 `target/debug/build/<crate>/<hash>/out` 目录并拼入大量 `-L` 参数，路径太深会让链接器命令行突破 Windows 32,767 字符上限，报 `nsh rustc-cache: failed to run rustc ... (os error 2)`。
+请把项目放在**短路径**下，例如 `C:\dev\nori` 或 `C:\mt`。NSH 的 native crate 构建会为每个依赖生成 `target/debug/build/<crate>/<hash>/out` 目录并拼入大量 `-L` 参数，路径太深会让链接器命令行突破 Windows 32,767 字符上限，报 `nsh rustc-cache: failed to run rustc ... (os error 2)`。
 
 ## 常用开发命令
 
-在仓库根目录（`C:\dev\myterm-nsh`）执行：
+在仓库根目录（`C:\dev\nori`）执行：
 
 ```powershell
 # 1. Rust 单元测试（56 个：VT 解析、宽字符、编码、回滚、分屏、配置、便携路径、
@@ -94,13 +94,13 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 一键构建安装版 + 绿色便携版 + MSIX：
 
 ```powershell
-.\scripts\build-windows.ps1 -OutDir "C:\dev\myterm-nsh\dist\windows"
+.\scripts\build-windows.ps1 -OutDir "C:\dev\nori\dist\windows"
 ```
 
 只构建便携包（自更新 E2E 测试用，速度快很多）：
 
 ```powershell
-.\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\myterm-nsh\dist\windows"
+.\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
 运行本地 `127.0.0.1` HTTP 自更新端到端测试（`0.1.0 → 0.1.1` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
@@ -112,7 +112,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 ## 目录结构
 
 ```
-C:\dev\myterm-nsh
+C:\dev\nori
 ├── App.tsx                     # 根 TSX 组件
 ├── App.test.tsx                # 无头原生端到端测试（9 个场景）
 ├── nsh.json                    # NSH 应用清单（id、version、capabilities、windows）
@@ -124,7 +124,7 @@ C:\dev\myterm-nsh
 ├── scripts/                    # 构建、打包、签名清单、证书与 E2E 测试脚本
 ├── docs/                       # ARCHITECTURE.md、DECISIONS.md (ADR)、STATUS.md、screenshots/
 ├── .github/workflows/          # ci.yml、release.yml、pages.yml
-└── website/                    # VitePress 中英文双语官网（base /myterm-nsh/）
+└── website/                    # VitePress 中英文双语官网（base /nori/）
 ```
 
 ## 沙箱权限（Capabilities）
@@ -148,4 +148,4 @@ C:\dev\myterm-nsh
 - **CI（`.github/workflows/ci.yml`）：** 每次 push 到 `main` 或 PR 时在 `windows-latest` 运行：用 `scripts/install-nsh.ps1` 下载并校验 SHA256 后安装官方 NSH 0.12.0 与 `windows-linker`（绝不调用 `install.ps1` 或 `nsh upgrade`），复制代码到短路径 `C:\mt`，执行 `cargo fmt --check`、`clippy -D warnings`、`cargo test`、严格真实 ConPTY 测试、`nsh check`（断言 0 error）、`nsh build` 和 `nsh test App.test.tsx`。CI 走 crates.io 和 npmjs 官方源，不配置国内镜像。
 - **Release（`.github/workflows/release.yml`）：** 推送 `v*` tag 触发，先核对 tag 版本与 `nsh.json` 及 `ext/nori-native/Cargo.toml` 版本一致，然后构建三包、用 Secrets 里的 `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` 给 MSIX 签名、用 `NORI_UPDATE_SIGNING_KEY` 生成 `latest.json` 和 `latest.json.sig`、生成 `SHA256SUMS.txt`，提取 CHANGELOG 对应段落并发布**非 draft、非 prerelease** 正式 Release（含带版本号资产和固定名别名资产）。Release 发布会触发 `pages.yml` 把 `latest.json` 和 `.sig` 镜像部署到官网根目录。
 
-更多设计取舍与架构决策记录见仓库 [`docs/DECISIONS.md`](https://github.com/tiramission/myterm-nsh/blob/main/docs/DECISIONS.md)。
+更多设计取舍与架构决策记录见仓库 [`docs/DECISIONS.md`](https://github.com/tiramission/nori/blob/main/docs/DECISIONS.md)。

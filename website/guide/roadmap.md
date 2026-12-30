@@ -15,6 +15,12 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Ed25519-signed `latest.json` + per-asset SHA256/signature self-update with GitHub Pages mirror fallback and safe per-channel update/rollback.
 - Bilingual English & Simplified Chinese documentation site on GitHub Pages.
 
+## v0.1.1 — Brand & identity unified as Nori (2026-12-31)
+
+- Repository renamed to `tiramission/nori`, official site moved to `https://tiramission.github.io/nori/` (`/nori/` base).
+- App ID / MSIX identity unified to `io.github.tiramission.nori`; updater endpoints, release tooling, About links and local dev path all use `nori`.
+- `TERM_PROGRAM_VERSION` and engine version diagnostics now derive from the Cargo package version.
+
 ## Near-term — v0.2.x
 
 - **ConPTY reliability & input polish:**

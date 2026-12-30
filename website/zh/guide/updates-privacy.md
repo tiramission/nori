@@ -7,9 +7,9 @@ Nori 实现的是**真正可用的应用内自更新**，而不是只放几个�
 ### 更新源与镜像回退
 
 1. **主源（GitHub Releases）：**
-   `https://github.com/tiramission/myterm-nsh/releases/latest/download/latest.json`
+   `https://github.com/tiramission/nori/releases/latest/download/latest.json`
 2. **镜像源（GitHub Pages 静态镜像）：**
-   `https://tiramission.github.io/myterm-nsh/latest.json`
+   `https://tiramission.github.io/nori/latest.json`
 
 如果从主源拉取或解析清单失败（例如某些国内网络访问 `github.com` 不稳定，但 `*.github.io` 可访问），Nori 会自动回退到镜像 URL。分离签名文件 `latest.json.sig` 会从与清单同一个主机地址获取。
 

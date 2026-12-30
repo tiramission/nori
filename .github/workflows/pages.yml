@@ -43,7 +43,7 @@ jobs:
           set -euo pipefail
           mkdir -p website/public
           for f in latest.json latest.json.sig; do
-            if curl -fsSL --retry 3 --max-time 20 "https://github.com/tiramission/myterm-nsh/releases/latest/download/$f" -o "website/public/$f.tmp"; then
+            if curl -fsSL --retry 3 --max-time 20 "https://github.com/tiramission/nori/releases/latest/download/$f" -o "website/public/$f.tmp"; then
               mv "website/public/$f.tmp" "website/public/$f"
               echo "Mirrored $f from latest release"
             else

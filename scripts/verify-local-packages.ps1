@@ -25,7 +25,7 @@
 param(
   [string]$PackagesDir = "",
   [string]$WorkDir = "C:\dev\nori-pkg-test",
-  [string]$Version = "0.1.0",
+  [string]$Version = "0.1.1",
   [string]$ExpectedCertThumbprint = "496C979AA52EFE7804B83E9EDCFF459978F77774"
 )
 
@@ -205,7 +205,7 @@ try {
   $ver4 = $idVer -match '^\d+\.\d+\.\d+\.\d+$'
   $exeInPkg = Test-Path -LiteralPath $msixExePath
   $imgs = @(Get-ChildItem -LiteralPath $unpackDir -Recurse -Include *.png, *.ico, *.svg -File -ErrorAction SilentlyContinue).Count
-  Add-Check "msix-unpack-manifest-and-assets" (($mkRc -eq 0) -and (Test-Path $manifestPath) -and ($idName -eq "io.github.tiramission.mytermnsh") -and ($idPub -eq "CN=Nori") -and $ver4 -and $exeInPkg -and ($imgs -gt 0)) "makeappxExit=$mkRc, Name=$idName, Publisher=$idPub, Version=$idVer, exePresent=$exeInPkg, imageAssets=$imgs"
+  Add-Check "msix-unpack-manifest-and-assets" (($mkRc -eq 0) -and (Test-Path $manifestPath) -and ($idName -eq "io.github.tiramission.nori") -and ($idPub -eq "CN=Nori") -and $ver4 -and $exeInPkg -and ($imgs -gt 0)) "makeappxExit=$mkRc, Name=$idName, Publisher=$idPub, Version=$idVer, exePresent=$exeInPkg, imageAssets=$imgs"
 
   $sig = Get-AuthenticodeSignature -LiteralPath $msixPath
   $thumb = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { "" }

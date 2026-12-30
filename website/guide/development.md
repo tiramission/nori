@@ -1,6 +1,6 @@
 # Development & Contributing
 
-Contributions of every size — bug reports with diagnostics, documentation fixes, theme palettes, VT edge-case tests, or core engine improvements — are welcome. Please read the [Contributing guide](https://github.com/tiramission/myterm-nsh/blob/main/CONTRIBUTING.md) on GitHub as well.
+Contributions of every size — bug reports with diagnostics, documentation fixes, theme palettes, VT edge-case tests, or core engine improvements — are welcome. Please read the [Contributing guide](https://github.com/tiramission/nori/blob/main/CONTRIBUTING.md) on GitHub as well.
 
 ## Architecture overview
 
@@ -54,11 +54,11 @@ Verified toolchain:
 
 ### Important Windows path-length rule
 
-Use a **short local path** such as `C:\dev\myterm-nsh` or `C:\mt`. NSH's native crate build emits many `target/debug/build/<crate>/<hash>/out` `-L` flags; deeply nested project paths push the linker command line past Windows' 32,767-character `CreateProcess` limit and cause `nsh rustc-cache: failed to run rustc ... (os error 2)`.
+Use a **short local path** such as `C:\dev\nori` or `C:\mt`. NSH's native crate build emits many `target/debug/build/<crate>/<hash>/out` `-L` flags; deeply nested project paths push the linker command line past Windows' 32,767-character `CreateProcess` limit and cause `nsh rustc-cache: failed to run rustc ... (os error 2)`.
 
 ## Common commands
 
-Run from the repository root (`C:\dev\myterm-nsh`):
+Run from the repository root (`C:\dev\nori`):
 
 ```powershell
 # 1. Fast Rust unit tests (55+ tests: VT parser, grid, wide chars, encoding, scrollback,
@@ -98,13 +98,13 @@ Generate a development self-signed certificate into your user certificate store 
 Build all three packages (Inno Setup `.exe` + portable `.zip` + MSIX `.msix`):
 
 ```powershell
-.\scripts\build-windows.ps1 -OutDir "C:\dev\myterm-nsh\dist\windows"
+.\scripts\build-windows.ps1 -OutDir "C:\dev\nori\dist\windows"
 ```
 
 Or portable only (much faster for updater E2E):
 
 ```powershell
-.\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\myterm-nsh\dist\windows"
+.\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
 To run the local `127.0.0.1` HTTP self-update end-to-end test (`0.1.0 → 0.1.1` positive update preserving `data/`, plus tampered zip, forged signature, copy-failure rollback and mirror fallback negative tests):
@@ -116,7 +116,7 @@ To run the local `127.0.0.1` HTTP self-update end-to-end test (`0.1.0 → 0.1.1`
 ## Project layout
 
 ```
-C:\dev\myterm-nsh
+C:\dev\nori
 ├── App.tsx                     # Root TSX component
 ├── App.test.tsx                # Headless native E2E test suite (9 scenarios)
 ├── nsh.json                    # NSH app manifest (id, version, capabilities, windows)
@@ -129,7 +129,7 @@ C:\dev\myterm-nsh
 ├── scripts/                    # Build, packaging, manifest signing, cert & E2E scripts
 ├── docs/                       # ARCHITECTURE.md, DECISIONS.md (ADRs), STATUS.md, screenshots/
 ├── .github/workflows/          # ci.yml, release.yml, pages.yml
-└── website/                    # VitePress bilingual site (base /myterm-nsh/)
+└── website/                    # VitePress bilingual site (base /nori/)
 ```
 
 ## Sandboxing & capabilities
@@ -153,4 +153,4 @@ Production file I/O, network downloads, registry `HKCU` keys and process spawnin
 - **CI (`.github/workflows/ci.yml`):** on every push to `main` and PR, runs on `windows-latest`: installs fixed NSH 0.12.0 + `windows-linker` via `scripts/install-nsh.ps1` (verifies SHA256 of official release archives — never runs `install.ps1` or `nsh upgrade`), copies repo to short path `C:\mt`, runs `cargo fmt --check`, `clippy -D warnings`, `cargo test`, strict real-ConPTY tests, `nsh check` (asserts 0 errors), `nsh build`, and `nsh test App.test.tsx`. No Chinese mirrors are configured in CI so crates.io and npmjs official registries are used directly.
 - **Release (`.github/workflows/release.yml`):** pushing `v*` tag verifies tag version matches `nsh.json` and `ext/nori-native/Cargo.toml`, builds all three packages, signs MSIX using `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` secrets, generates `latest.json` / `latest.json.sig` with `NORI_UPDATE_SIGNING_KEY` and `SHA256SUMS.txt`, extracts changelog notes and publishes a non-draft Release with both versioned and stable alias assets. Publishing the Release triggers `pages.yml` to mirror `latest.json` and redeploy GitHub Pages.
 
-For design trade-offs and past architectural decisions, see [`docs/DECISIONS.md`](https://github.com/tiramission/myterm-nsh/blob/main/docs/DECISIONS.md).
+For design trade-offs and past architectural decisions, see [`docs/DECISIONS.md`](https://github.com/tiramission/nori/blob/main/docs/DECISIONS.md).

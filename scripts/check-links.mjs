@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Offline link/asset/anchor validator for the built VitePress site.
 // Scans every HTML file under website/.vitepress/dist, resolves root-relative
-// (/myterm-nsh/...) and relative links, verifies target files exist and anchors match.
+// (/nori/...) and relative links, verifies target files exist and anchors match.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(here, '..', 'website', '.vitepress', 'dist');
-const base = '/myterm-nsh/';
+const base = '/nori/';
 
 if (!fs.existsSync(distDir)) {
   console.error(`dist directory not found: ${distDir}`);

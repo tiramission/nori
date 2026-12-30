@@ -679,8 +679,8 @@ mod tests {
         assert_eq!(g.cwd, "C:\\Users\\jaign\\My Projects");
 
         // ConPTY native OSC 9;9 cwd report
-        p.feed_str("\x1b]9;9;C:\\dev\\myterm-nsh\x1b\\", &mut g);
-        assert_eq!(g.cwd, "C:\\dev\\myterm-nsh");
+        p.feed_str("\x1b]9;9;C:\\dev\\nori\x1b\\", &mut g);
+        assert_eq!(g.cwd, "C:\\dev\\nori");
 
         // OSC 52 base64 clipboard write
         p.feed_str("\x1b]52;c;aGVsbG8gd29ybGQ=\x07", &mut g);

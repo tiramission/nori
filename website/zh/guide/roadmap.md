@@ -15,6 +15,12 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - Ed25519 签名 `latest.json` + 资产级 SHA256/签名自更新，GitHub Pages 镜像回退与分渠道安全更新/回滚。
 - GitHub Pages 中英文全量双语官网与文档中心。
 
+## v0.1.1 — 品牌与标识全面统一为 Nori（2026-12-31）
+
+- GitHub 仓库更名为 `tiramission/nori`，官网迁移至 `https://tiramission.github.io/nori/`（base `/nori/`）。
+- 应用 / MSIX 包标识统一为 `io.github.tiramission.nori`；自更新源、发布脚本、关于页链接与本地开发路径全部统一为 `nori`。
+- `TERM_PROGRAM_VERSION` 与引擎诊断版本号改为直接读取 Cargo 包版本，杜绝版本号漂移。
+
 ## 近期计划 — v0.2.x
 
 - **ConPTY 可靠性与输入细节：**

@@ -37,4 +37,4 @@ If you installed via the Inno Setup installer, right-click any folder in Explore
 
 ### Where are logs and how do I report a bug?
 
-Logs are written as local text files in `%LOCALAPPDATA%\Nori\logs` (Standard Mode) or `<exe-dir>\data\logs` (Portable Mode). Open **关于 (About)** in the top bar and click **复制诊断信息 (Copy diagnostics)** — it copies app version, build, OS, transport channel, paths, font settings and session metadata to your clipboard. Open an issue at [tiramission/myterm-nsh](https://github.com/tiramission/myterm-nsh/issues) with that info. Nothing is uploaded automatically.
+Logs are written as local text files in `%LOCALAPPDATA%\Nori\logs` (Standard Mode) or `<exe-dir>\data\logs` (Portable Mode). Open **关于 (About)** in the top bar and click **复制诊断信息 (Copy diagnostics)** — it copies app version, build, OS, transport channel, paths, font settings and session metadata to your clipboard. Open an issue at [tiramission/nori](https://github.com/tiramission/nori/issues) with that info. Nothing is uploaded automatically.

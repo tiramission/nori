@@ -158,7 +158,7 @@ jobs:
           node "C:\mt\scripts\make-manifest.mjs" `
             "--version=$ver" `
             "--tag=$tag" `
-            "--base-url=https://github.com/tiramission/myterm-nsh/releases/download/$tag" `
+            "--base-url=https://github.com/tiramission/nori/releases/download/$tag" `
             "--assets-dir=$pub" `
             "--out-dir=$pub" `
             "--key-file=$env:UPDATE_KEY_FILE" `
@@ -188,7 +188,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: tiramission/myterm-nsh
+          GH_REPO: tiramission/nori
         run: |
           $ErrorActionPreference = "Stop"
           $tag = $env:RELEASE_TAG
@@ -213,7 +213,7 @@ jobs:
           gh release view $tag --repo $env:GH_REPO --json tagName,isDraft,isPrerelease,url,assets
 
           # GITHUB_TOKEN events do not trigger other workflows automatically; explicitly dispatch Pages
-          # so https://tiramission.github.io/myterm-nsh/latest.json(.sig) mirrors the new release immediately.
+          # so https://tiramission.github.io/nori/latest.json(.sig) mirrors the new release immediately.
           if (-not $isPrerelease) {
             Start-Sleep -Seconds 5
             gh api -X POST "repos/$($env:GH_REPO)/actions/workflows/pages.yml/dispatches" -f ref="main"
