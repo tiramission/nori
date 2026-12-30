@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nori-native",
+      "version": "0.1.0",
+      "path": "ext/nori-native",
+      "module": "nori-native"
+    }
+  ]
+}

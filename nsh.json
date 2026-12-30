@@ -1,0 +1,26 @@
+{
+  "name": "Nori",
+  "id": "io.github.tiramission.mytermnsh",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "icon": "assets/icon.svg",
+  "dependencies": {
+    "nori-native": {
+      "path": "ext/nori-native"
+    }
+  },
+  "window": {
+    "title": "Nori",
+    "defaultSize": { "width": 1240, "height": 780 },
+    "minSize": { "width": 480, "height": 340 },
+    "titleBar": { "style": "hidden", "height": 40, "controls": "app" },
+    "restoreBounds": false,
+    "closeOnPress": false
+  },
+  "windows": {
+    "identityName": "io.github.tiramission.mytermnsh",
+    "publisher": "CN=Nori",
+    "publisherDisplayName": "Nori"
+  }
+}
