@@ -38,15 +38,28 @@ pub struct TerminalSurfaceProps {
     pub focused: Prop<bool>,
 }
 
+fn primary_family(family: &str) -> &str {
+    family
+        .split(',')
+        .next()
+        .unwrap_or("Consolas")
+        .trim()
+        .trim_matches('"')
+        .trim_matches('\'')
+        .trim()
+}
+
 fn font_css(family: &str, size: f32, flags: u16) -> String {
-    let mut s = String::with_capacity(family.len() + 28);
+    let fam = primary_family(family);
+    let fam = if fam.is_empty() { "Consolas" } else { fam };
+    let mut s = String::with_capacity(fam.len() + 28);
     if flags & FLAG_ITALIC != 0 {
         s.push_str("italic ");
     }
     if flags & FLAG_BOLD != 0 {
         s.push_str("bold ");
     }
-    s.push_str(&format!("{size}px {family}"));
+    s.push_str(&format!("{size}px {fam}"));
     s
 }
 
@@ -107,12 +120,14 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             }
         }
     });
-    view()
-        .w_full()
-        .h_full()
-        .overflow_hidden()
-        .child(canvas(move || -> Painter {
+    let canvas_w = signal(0.0_f32);
+    let canvas_h = signal(0.0_f32);
+    view().w_full().h_full().overflow_hidden().child(
+        canvas(move || -> Painter {
             tick.get(); // reactive subscription to redraw ticks
+            // Track canvas layout size so recording runs once size is known and on resize.
+            let _cw = canvas_w.get();
+            let _ch = canvas_h.get();
             let cfg = engine::app_config();
             let fs_prop = props.font_size.get();
             let fs = if fs_prop > 0.5 {
@@ -140,11 +155,13 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             engine::set_cell_metrics(cell_w, line_h, baseline);
 
             let pal = engine::resolved_palette();
+            let vw = _cw.max(1.0);
+            let vh = _ch.max(1.0);
             let mut p = Painter::new()
                 .text_align(CanvasTextAlign::Left)
                 .text_baseline(CanvasTextBaseline::Alphabetic)
                 .fill_color(rgb(palette::hex_to_u32(&pal.terminal.background)))
-                .fill_rect(0.0, 0.0, 32768.0, 32768.0);
+                .fill_rect(0.0, 0.0, vw, vh);
 
             let Some(frame) = engine::snapshot(sid) else {
                 // Session gone: paint empty surface background.
@@ -245,8 +262,21 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                     }
                 }
 
-                // 4) Text runs: group adjacent single-width cells with identical style;
-                //    draw wide/combining clusters individually at exact `col * cell_w`.
+                // Precompute 4 font variants and only emit .font/.fill_color when state changes.
+                let fonts = [
+                    font_css(&family, fs, 0),
+                    font_css(&family, fs, FLAG_BOLD),
+                    font_css(&family, fs, FLAG_ITALIC),
+                    font_css(&family, fs, FLAG_BOLD | FLAG_ITALIC),
+                ];
+                let font_idx = |flags: u16| -> usize {
+                    (if flags & FLAG_BOLD != 0 { 1 } else { 0 })
+                        | (if flags & FLAG_ITALIC != 0 { 2 } else { 0 })
+                };
+                let mut last_font = usize::MAX;
+                let mut last_fg = u32::MAX;
+
+                // 4) Text runs (single loop per row, after bg/highlight passes).
                 let mut run_col = 0usize;
                 while run_col < cols {
                     let c0 = &row.cells[run_col];
@@ -281,23 +311,31 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                             end += 1;
                         }
                         if !blink_hidden && flags0 & FLAG_INVISIBLE == 0 {
-                            let css = font_css(&family, fs, flags0);
-                            p = p.font(&css).fill_color(rgb(fg0)).fill_text(
-                                &txt,
-                                start as f32 * cell_w,
-                                y + baseline,
-                            );
+                            let fi = font_idx(flags0);
+                            if last_font != fi {
+                                p = p.font(&fonts[fi]);
+                                last_font = fi;
+                            }
+                            if last_fg != fg0 {
+                                p = p.fill_color(rgb(fg0));
+                                last_fg = fg0;
+                            }
+                            p = p.fill_text(&txt, start as f32 * cell_w, y + baseline);
                         }
                         run_col = end;
                     } else {
                         // Wide char (CJK/emoji) or multi-codepoint grapheme cluster.
                         if !blink_hidden && (flags0 & FLAG_INVISIBLE == 0) {
-                            let css = font_css(&family, fs, flags0);
-                            p = p.font(&css).fill_color(rgb(fg0)).fill_text(
-                                &c0.ch,
-                                run_col as f32 * cell_w,
-                                y + baseline,
-                            );
+                            let fi = font_idx(flags0);
+                            if last_font != fi {
+                                p = p.font(&fonts[fi]);
+                                last_font = fi;
+                            }
+                            if last_fg != fg0 {
+                                p = p.fill_color(rgb(fg0));
+                                last_fg = fg0;
+                            }
+                            p = p.fill_text(&c0.ch, run_col as f32 * cell_w, y + baseline);
                         }
                         let adv = (c0.width as usize).max(1);
                         run_col += adv;
@@ -414,7 +452,14 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             }
 
             p
-        }))
+        })
+        .w_full()
+        .h_full()
+        .on_layout(move |frame: &Bounds<Points>| {
+            canvas_w.set(frame.size.width.0);
+            canvas_h.set(frame.size.height.0);
+        }),
+    )
 }
 
 fn draw_hollow_cursor(p: Painter, x: f32, y: f32, w: f32, h: f32, color: u32) -> Painter {

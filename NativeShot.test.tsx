@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, open, test } from "nsh/test";
 import type { App } from "nsh/test";
+import { homedir } from "os";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "fs/promises";
 
 /**
  * Real Windows Native host offscreen screenshot & TUI verification suite.
@@ -22,21 +24,34 @@ interface BridgeReply {
 let seq = 0;
 let app: App | null = null;
 const SHOT_DIR = "C:\\dev\\myterm-nsh\\docs\\screenshots";
+const BRIDGE_DIR = `${homedir().replace(/\\/g, "/")}/.nori-test-bridge`;
+const FIX_DIR = "C:\\dev\\myterm-nsh\\tests\\fixtures";
 
-async function bridge(a: App, action: string, args: Record<string, unknown> = {}, timeoutMs = 25000): Promise<any> {
+async function bridge(_a: App, action: string, args: Record<string, unknown> = {}, timeoutMs = 25000): Promise<any> {
   const id = `s${++seq}-${Date.now().toString(36)}`;
-  await a.host.send("nori-test", { id, action, args });
+  await mkdir(BRIDGE_DIR, { recursive: true });
+  const tmpPath = `${BRIDGE_DIR}/req-${id}.tmp`;
+  const reqPath = `${BRIDGE_DIR}/req-${id}.json`;
+  await writeFile(tmpPath, JSON.stringify({ id, action, args }));
+  await rename(tmpPath, reqPath);
+  const resPath = `${BRIDGE_DIR}/res-${id}.json`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const calls = a.host.calls().filter((c) => c.name === "nori-test-result");
-    for (let i = calls.length - 1; i >= 0; i--) {
-      const d = calls[i].data as BridgeReply | null;
-      if (d && d.id === id) {
+    let raw = "";
+    try {
+      raw = await readFile(resPath, "utf8");
+    } catch {
+      raw = "";
+    }
+    if (raw) {
+      await unlink(resPath).catch(() => {});
+      const d = JSON.parse(raw) as BridgeReply;
+      if (d.id === id) {
         if (!d.ok) throw new Error(`Bridge ${action} failed: ${d.error}`);
         return d.data;
       }
     }
-    await a.wait(40);
+    await new Promise((r) => setTimeout(r, 40));
   }
   throw new Error(`Bridge ${action} timed out`);
 }
@@ -108,14 +123,18 @@ async function reduceToSingleTab(a: App): Promise<any> {
   }
   await bridge(a, "focusPane", { tabKey: t0.key, paneId: only.paneId });
   await a.press(`id:term-input-${only.paneId}`).catch(() => {});
-  await bridge(a, "write", { sessionId: only.sessionId, text: "\x03" });
-  await a.wait(300);
+  // On PipeFallback, ETX strips down to a pipe interrupt and never submits ReadLine();
+  // send CR so any partial prompt line is cleanly committed and a fresh prompt appears.
+  await bridge(a, "write", { sessionId: only.sessionId, text: "\r" });
+  await a.wait(500);
   await bridge(a, "exec", { sessionId: only.sessionId, text: "" });
-  await a.wait(350);
+  await a.wait(400);
   return state(a);
 }
 
 async function shot(a: App, fileName: string): Promise<void> {
+  // Allow canvas reactive closure, D2D command replay and viewport present to settle.
+  await a.wait(500);
   const full = `${SHOT_DIR}\\${fileName}`;
   const png = await a.screenshot(full);
   expect(png.length).toBeGreaterThan(5000);
@@ -123,18 +142,14 @@ async function shot(a: App, fileName: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  app = await open("./App.tsx", {
-    width: 1240,
-    height: 780,
-    colorScheme: "dark",
-    platform: "windows",
-    host: {
-      handlers: {
-        "nori-test-result": () => true,
-        "nori-bridge-ready": () => true,
-      },
-    },
-  });
+  await mkdir(BRIDGE_DIR, { recursive: true });
+  const names = await readdir(BRIDGE_DIR).catch(() => [] as string[]);
+  for (const n of names) {
+    if (/^(req|res|claim)-/.test(n)) await unlink(`${BRIDGE_DIR}/${n}`).catch(() => {});
+  }
+  app = await open("./App.tsx");
+  await app.setViewport(1240, 780);
+  await app.setColorScheme("dark");
   await bridge(app, "setConfig", {
     patch: {
       theme: "nori-aurora",
@@ -170,31 +185,18 @@ test("shot 01: hero dark theme with PowerShell CJK, git status and colored outpu
   const a = app!;
   const s = await reduceToSingleTab(a);
   const sid = s.activeSessionId as number;
+  // Prepare a small real git repository so real `git status` renders classic staged/unstaged colors.
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-setup-repo.ps1'`, "REPO_PREP_OK_42", 20000);
+
   await execWait(
     a,
     sid,
-    `Clear-Host; ` +
-      `Write-Host ('') ; ` +
-      `Write-Host '  nori ' -ForegroundColor Cyan -NoNewline; Write-Host '0.1.0' -ForegroundColor White -NoNewline; Write-Host '  ─  原生 Windows 终端 · Win32 + Direct2D/DirectWrite' -ForegroundColor DarkGray; ` +
-      `Write-Host '  ─────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray; ` +
-      `Write-Host ''; ` +
-      `Write-Host '  工作区  ' -ForegroundColor DarkGray -NoNewline; Write-Host 'C:\\dev\\myterm-nsh' -ForegroundColor White -NoNewline; Write-Host '      分支  ' -ForegroundColor DarkGray -NoNewline; Write-Host 'main' -ForegroundColor Green; ` +
-      `Write-Host '  Shell   ' -ForegroundColor DarkGray -NoNewline; Write-Host ('PowerShell ' + $PSVersionTable.PSVersion.ToString() + ' (x64)') -ForegroundColor White -NoNewline; Write-Host '   渲染  ' -ForegroundColor DarkGray -NoNewline; Write-Host 'Direct2D' -ForegroundColor Cyan; ` +
-      `Write-Host ''; ` +
-      `Write-Host '  目录 ' -ForegroundColor Yellow -NoNewline; Write-Host 'src/' -ForegroundColor Blue; ` +
-      `Write-Host '        ' -ForegroundColor DarkGray -NoNewline; Write-Host 'assets/' -ForegroundColor Blue -NoNewline; Write-Host '   docs/' -ForegroundColor Blue -NoNewline; Write-Host '   ext/nori-native/' -ForegroundColor Blue; ` +
-      `Write-Host '  文件 ' -ForegroundColor Yellow -NoNewline; Write-Host 'App.tsx' -ForegroundColor White -NoNewline; Write-Host '     CHANGELOG.md' -ForegroundColor Gray -NoNewline; Write-Host '     nsh.json' -ForegroundColor Cyan; ` +
-      `Write-Host ''; ` +
-      `Write-Host '  git status' -ForegroundColor Magenta; ` +
-      `git -C C:\\dev\\myterm-nsh status -sb; ` +
-      `Write-Host ''; ` +
-      `Write-Host '  ✓ 核心自检通过' -ForegroundColor Green -NoNewline; Write-Host '   56 项 Rust 单元测试 · 9 项 Native 端到端测试 · 0 类型错误' -ForegroundColor Gray; ` +
-      `Write-Host ('NORI_HERO_' + 'DONE_9F2')`,
-    "NORI_HERO_DONE_9F2",
+    `& '${FIX_DIR}\\shot-hero.ps1'`,
+    "核心自检通过",
     25000
   );
   await a.press(`id:term-input-${(await state(a)).tabs[0].tree.paneId}`).catch(() => {});
-  await a.wait(700);
+  await a.wait(800);
   await shot(a, "01-hero-dark.png");
 }, 90000);
 
@@ -227,7 +229,10 @@ test("shot 02: three tabs plus 2x2 horizontal/vertical splits with divider drag 
   for (const t of s.tabs) {
     if (t.key !== tab1Key) {
       const leaf = leavesOf(t.tree)[0];
-      await bridge(a, "exec", { sessionId: leaf.sessionId, text: `Write-Host "Tab workspace · ${t.key.slice(0, 6)} ready" -ForegroundColor Cyan` });
+      await bridge(a, "exec", {
+        sessionId: leaf.sessionId,
+        text: `& '${FIX_DIR}\\shot-splits.ps1' -Pane 2`,
+      });
     }
   }
   await a.wait(1200);
@@ -236,12 +241,7 @@ test("shot 02: three tabs plus 2x2 horizontal/vertical splits with divider drag 
   await bridge(a, "selectTab", { key: tab1Key });
   s = await state(a);
   const leaves = leavesOf(activeTab(s).tree);
-  const cmds = [
-    `Write-Host '╭─ BUILD · PowerShell ─────────────────╮' -ForegroundColor Cyan; Write-Host '│' -NoNewline; Write-Host ' Compiling nori-native (release)     ' -NoNewline; Write-Host '│' -ForegroundColor Cyan; 1..6 | ForEach-Object { Write-Host ('│  crate module_' + $_ + '      ') -NoNewline; Write-Host ('✓ 0.' + $_ + 's') -ForegroundColor Green -NoNewline; Write-Host '     │' -ForegroundColor Cyan }; Write-Host '╰──────────────────────────────────────╯' -ForegroundColor Cyan`,
-    `Write-Host '── 服务日志 · logs/nori.log ─────────' -ForegroundColor Yellow; '10:21:01 INFO  shell session ready (pwsh)', '10:21:02 INFO  工作目录已同步 C:\\dev', '10:21:03 WARN  clipboard delayed 12ms', '10:21:05 INFO  Direct2D frame 16.4ms', '10:21:06 INFO  UTF-8 decode 0 drop' | ForEach-Object { Write-Host "  $_" -ForegroundColor Gray }`,
-    `Write-Host 'docs 目录索引' -ForegroundColor Green; Get-ChildItem C:\\dev\\myterm-nsh\\docs -Name | ForEach-Object { Write-Host ('  ▸ ' + $_) -ForegroundColor Cyan }; Write-Host '快捷键速查' -ForegroundColor Magenta; Write-Host '  Ctrl+Shift+T  新建标签' -ForegroundColor White; Write-Host '  Ctrl+Shift+D  左右分屏' -ForegroundColor White; Write-Host '  Ctrl+Shift+P  命令面板' -ForegroundColor White`,
-    `Write-Host '性能监控 · Throughput' -ForegroundColor Cyan; foreach ($p in @(92, 78, 64, 85, 99)) { $bar = '█' * [int]($p / 5); Write-Host ('  ' + $bar.PadRight(20, '░') + ' ' + $p + '%') -ForegroundColor Green }; Write-Host 'ConPTY / Pipe · 60 FPS 帧合并' -ForegroundColor DarkGray`,
-  ];
+  const cmds = [1, 2, 3, 4].map((n) => `& '${FIX_DIR}\\shot-splits.ps1' -Pane ${n}`);
   for (let i = 0; i < 4; i++) {
     await bridge(a, "exec", { sessionId: leaves[i].sessionId, text: cmds[i] });
   }
@@ -278,7 +278,7 @@ test("shot 03: full-screen ANSI TUI alternate screen, key navigation, restore ma
           id: "nori-tui-demo",
           name: "Nori TUI Demo",
           command: "powershell.exe",
-          args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\dev\\nori-tui-demo.ps1"],
+          args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\dev\\myterm-nsh\\tests\\fixtures\\nori-tui-demo.ps1"],
           cwd: null,
           env: {},
           encoding: "utf8",
@@ -319,10 +319,9 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
   let sid = s.activeSessionId as number;
 
   // 04: CJK mixed + typed prompt + IME composition preview badge.
-  await execWait(a, sid, "Clear-Host; Write-Host '字体回退测试：Cascadia Mono / Consolas → 微软雅黑 → Segoe UI Emoji' -ForegroundColor Cyan; Write-Host 'English 与 中文混排：连续中英文混排不重叠 — 数字 0123456789 对齐' -ForegroundColor White", "0123456789");
-  await bridge(a, "exec", { sessionId: sid, text: "" });
-  await a.wait(300);
-  // Type partial command at prompt (without Enter) for a live cursor position.
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-cjk.ps1'`, "0123456789_OK");
+  await a.wait(400);
+  // Type partial command at prompt (without Enter) for a live cursor position and local echo.
   await bridge(a, "write", { sessionId: sid, text: "Write-Host \"中文光标锚点测试 — 🚀 开始\"" });
   await a.wait(600);
   s = await state(a);
@@ -338,13 +337,19 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
   await a.waitFor(`id:ime-preview-${paneId}`, { timeout: 5000 });
   await a.wait(500);
   await shot(a, "04-cjk-input.png");
-  await bridge(a, "cancelPaste");
-  await bridge(a, "write", { sessionId: sid, text: "\x03" });
-  await a.wait(500);
+  await bridge(a, "imeComposition", { paneId, text: "" });
+  // Commit partial prompt line with CR (pipe ReadLine ignores ETX line-edit semantics).
+  await bridge(a, "write", { sessionId: sid, text: "\r" });
+  await a.wait(800);
 
   // 05: Multi-line paste guard (and verify confirm path executes).
-  await execWait(a, sid, "Clear-Host; Write-Host '多行粘贴保护演示：以下粘贴来自剪贴板，未经确认前不会执行' -ForegroundColor Yellow; Write-Host 'PASTE_GUARD_BEFORE_OK'", "PASTE_GUARD_BEFORE_OK");
-  const pasteText = "Set-Location C:\\dev\\myterm-nsh\r\nWrite-Host '第一行：检查工作区 ✓' -ForegroundColor Cyan\r\nWrite-Host '第二行：部署准备就绪' -ForegroundColor Green";
+  await execWait(
+    a,
+    sid,
+    "Write-Output '多行粘贴保护演示：未经确认前内容不会送入终端'",
+    "未经确认前内容不会送入终端"
+  );
+  const pasteText = "Set-Location C:\\dev\\myterm-nsh\r\nWrite-Output '第一行：检查工作区 ✓'\r\nWrite-Output '第二行：部署准备就绪'";
   await bridge(a, "paste", { sessionId: sid, text: pasteText });
   await a.waitFor("id:paste-guard-banner", { timeout: 5000 });
   await a.wait(500);
@@ -356,16 +361,11 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
   await a.wait(500);
 
   // 06: Scrollback search highlight & navigation.
-  await execWait(
-    a,
-    sid,
-    "Clear-Host; 1..90 | ForEach-Object { if ($_ % 7 -eq 0) { Write-Host ('2026-12-31 10:' + (10 + $_ % 45).ToString('00') + ':' + ($_ % 60).ToString('00') + '  WARN   build-agent-' + ($_ % 4) + ' retry queue depth=' + ($_ * 3) + 'ms  中文告警') -ForegroundColor Yellow } else { Write-Host ('2026-12-31 10:' + (10 + $_ % 45).ToString('00') + ':' + ($_ % 60).ToString('00') + '  INFO   pipeline step ' + $_ + ' completed in ' + (12 + $_ % 80) + ' ms') -ForegroundColor Gray } }",
-    "step 89 completed"
-  );
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-logs.ps1'`, "LOG_COMPLETE_88", 20000);
   const sr = await bridge(a, "search", { query: "WARN", sessionId: sid, caseSensitive: true });
-  expect(sr.searchInfo.count).toBeGreaterThan(0);
-  await bridge(a, "stepSearch", { delta: 1 });
-  await a.wait(600);
+  expect(sr.searchInfo.count).toBeGreaterThan(5);
+  await bridge(a, "stepSearch", { delta: 2 });
+  await a.wait(700);
   await shot(a, "06-search.png");
   await bridge(a, "closeSearch");
   await a.wait(300);
@@ -400,14 +400,16 @@ test("shot 07/08/09/10/11: palette, light settings, about, narrow 700x500, exit 
   await bridge(a, "setViewMode", { mode: "terminal" });
   await a.wait(300);
 
-  // 10: Narrow 700x500 viewport with two tabs and clean prompt.
+  // 10: Narrow 700x500 viewport with two tabs and clean colored prompt.
   const s10 = await reduceToSingleTab(a);
   const sid10 = s10.activeSessionId as number;
   await bridge(a, "newTab", {});
   await a.wait(1000);
   await bridge(a, "selectTab", { key: s10.activeTabKey });
-  await execWait(a, sid10, "Clear-Host; Write-Host 'Nori 0.1.0  ·  窄窗口自适应 700×500' -ForegroundColor Cyan; Write-Host '中文排版检查：文字不重叠、不裁切' -ForegroundColor Green", "中文排版检查");
+  // Resize viewport FIRST and wait for grid/PTY reflow to settle before printing content.
   await a.setViewport(700, 500);
+  await a.wait(900);
+  await execWait(a, sid10, `& '${FIX_DIR}\\shot-narrow.ps1'`, "NARROW_LAYOUT_OK", 20000);
   await a.wait(800);
   const sb = await a.layout("id:status-bar");
   const nt = await a.layout("id:new-tab-btn");
@@ -428,8 +430,10 @@ test("shot 07/08/09/10/11: palette, light settings, about, narrow 700x500, exit 
   await bridge(a, "selectTab", { key: tMain.key });
   const leaf11 = leavesOf(tMain.tree)[0];
   await bridge(a, "focusPane", { tabKey: tMain.key, paneId: leaf11.paneId });
-  await bridge(a, "exitSession", { sessionId: leaf11.sessionId });
-  await waitForState(a, (st) => st.metas[leaf11.sessionId] && st.metas[leaf11.sessionId].running === false, "shell exited", 15000);
+  // Clear main screen and place fresh prompt below the exit placeholder card region.
+  await bridge(a, "exec", { sessionId: leaf11.sessionId, text: "Write-Output ([char]27 + '[2J' + [char]27 + '[H' + ([string][char]10 * 10))" });
+  await a.wait(900);
+  await bridge(a, "exitSession", { sessionId: leaf11.sessionId });  await waitForState(a, (st) => st.metas[leaf11.sessionId] && st.metas[leaf11.sessionId].running === false, "shell exited", 15000);
   await a.waitFor(`id:pane-exited-${leaf11.paneId}`, { timeout: 5000 });
   await a.wait(500);
   await shot(a, "11-exited-restart.png");

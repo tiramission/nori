@@ -931,7 +931,15 @@ mod tests {
                 }
             }
         });
-        std::thread::sleep(Duration::from_millis(1400));
+        // Cold runners compile the Add-Type helper on first launch (can take 3-8s):
+        // poll up to 15s for the banner instead of assuming a fixed sleep.
+        let banner_deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < banner_deadline {
+            if out.lock().unwrap().contains("pipe session") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         // Empty Enter must be a clean no-op, not Invoke-Expression binding error.
         let _ = pty.write(b"\r");
         std::thread::sleep(Duration::from_millis(800));

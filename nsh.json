@@ -8,6 +8,8 @@
   "capabilities": {
     "windows": { "kinds": ["normal"], "max": 4 },
     "clipboard": true,
+    "homeDir": true,
+    "fs": { "read": ["${homeDir}/.nori-test-bridge"], "write": ["${homeDir}/.nori-test-bridge"] },
     "host": ["nori-*"]
   },
   "dependencies": {

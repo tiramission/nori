@@ -419,7 +419,7 @@ export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) 
                 ? "退出 Nori 并终止运行中的任务？"
                 : "关闭正在运行前台进程的终端？"}
             </Text>
-            <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 10, lineHeight: 1.6 }}>
+            <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 10, lineHeight: 19 }}>
               当前仍有前台子进程（如编译、脚本或服务）正在运行，直接关闭会终止这些进程及其子进程。
             </Text>
             <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 20 }}>
@@ -497,7 +497,7 @@ export function WelcomeBanner() {
               <Text style={{ fontSize: 12, color: U().accent, fontWeight: "600" }}>知道了</Text>
             </View>
           </View>
-          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6, lineHeight: 1.6 }}>
+          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6, lineHeight: 17 }}>
             所有核心功能即刻可用。试试这些高效操作：
           </Text>
           <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6 }}>

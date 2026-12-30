@@ -129,17 +129,19 @@ C:\dev\myterm-nsh
 
 ## 沙箱权限（Capabilities）
 
-`nsh.json` 给 JS/TSX 侧声明了最小权限：
+`nsh.json` 给 JS/TSX 侧声明了受严格约束的最小权限：
 
 ```json
 {
   "windows": { "kinds": ["normal"], "max": 4 },
   "clipboard": true,
+  "homeDir": true,
+  "fs": { "read": ["${homeDir}/.nori-test-bridge"], "write": ["${homeDir}/.nori-test-bridge"] },
   "host": ["nori-*"]
 }
 ```
 
-文件读写、网络下载、注册表 `HKCU` 操作和子进程拉起全部在 Rust 原生扩展里执行，JS 沙箱本身不需要广泛权限。测试桥 `installTestBridge()` 只在 `host.available()` 为真（即 NSH 测试宿主环境）时监听 `host.on("nori-test", ...)`；正常用户直接双击启动的应用里测试桥不激活任何行为。
+生产环境的文件读写、网络下载、注册表 `HKCU` 操作和子进程拉起全部在 Rust 原生扩展里执行，JS 沙箱**没有任何网络权限**。唯一窄化的文件目录授权 `${homeDir}/.nori-test-bridge` 专用于跨进程测试桥：无头模式 `App.test.tsx` 使用 `host.on("nori-test", ...)`；而在 `nsh test --target windows --headless` 下运行的 `NativeShot.test.tsx` 通过该目录里的原子 JSON 请求/响应文件驱动离屏 Direct2D 应用（平台 target 不支持 `host.handlers`）。正常双击启动时没有任何外部请求写入该目录，桥处于空闲状态。
 
 ## CI 与发布流水线
 

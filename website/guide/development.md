@@ -140,11 +140,13 @@ C:\dev\myterm-nsh
 {
   "windows": { "kinds": ["normal"], "max": 4 },
   "clipboard": true,
+  "homeDir": true,
+  "fs": { "read": ["${homeDir}/.nori-test-bridge"], "write": ["${homeDir}/.nori-test-bridge"] },
   "host": ["nori-*"]
 }
 ```
 
-File I/O, network downloads, registry `HKCU` keys and process spawning all happen inside the native Rust extension, not inside the JS sandbox. For automated tests, `installTestBridge()` listens on `host.on("nori-test", ...)` only when `host.available()` is true (i.e. under the NSH test harness). Production builds launched normally without a test host have an inert bridge.
+Production file I/O, network downloads, registry `HKCU` keys and process spawning happen inside the native Rust extension, not inside the JS sandbox (JS/TSX has **no** network capability). The single narrow filesystem grant `${homeDir}/.nori-test-bridge` exists solely for the cross-process test bridge: headless `App.test.tsx` uses `host.on("nori-test", ...)`, while `NativeShot.test.tsx` running under `nsh test --target windows --headless` uses atomic JSON request/reply files in that directory to drive the offscreen Direct2D app (`host.handlers` is not available on platform targets). A production launch never sends requests to the bridge.
 
 ## CI and release process
 

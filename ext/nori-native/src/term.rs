@@ -449,4 +449,49 @@ impl Term {
     pub fn nativeEngineInfo() -> String {
         "nori-native 0.1.0 (NSH 0.12.0 native win32 Direct2D/DirectWrite)".to_string()
     }
+
+    /// Writes UTF-8 text atomically (temp file + rename) for local test automation.
+    pub fn bridgeFileWrite(path: String, content: String) -> Result<bool, String> {
+        let p = std::path::PathBuf::from(&path);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let tmp = p.with_extension("part");
+        std::fs::write(&tmp, content.as_bytes()).map_err(|e| e.to_string())?;
+        if std::fs::rename(&tmp, &p).is_err() {
+            if p.exists() {
+                std::fs::remove_file(&p).map_err(|e| e.to_string())?;
+            }
+            std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+        }
+        Ok(true)
+    }
+
+    /// Reads UTF-8 text; returns "" when missing or unreadable.
+    pub fn bridgeFileRead(path: String) -> String {
+        std::fs::read_to_string(&path).unwrap_or_default()
+    }
+
+    /// Lists sorted file names in a directory as a JSON array ([] if missing).
+    pub fn bridgeDirList(path: String) -> String {
+        let mut names: Vec<String> = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&path) {
+            for entry in rd.flatten() {
+                if let Ok(n) = entry.file_name().into_string() {
+                    names.push(n);
+                }
+            }
+        }
+        names.sort();
+        serde_json::to_string(&names).unwrap_or_else(|_| "[]".into())
+    }
+
+    /// Deletes a file, ignoring missing-file errors.
+    pub fn bridgeFileDelete(path: String) -> bool {
+        match std::fs::remove_file(&path) {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+            Err(_) => false,
+        }
+    }
 }

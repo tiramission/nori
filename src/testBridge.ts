@@ -1,4 +1,6 @@
 import { host } from "nsh";
+import { homedir } from "os";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "fs/promises";
 import { Term } from "nori-native";
 import {
   acceptCloseConfirm,
@@ -226,9 +228,57 @@ function handle(msg: BridgeMsg): unknown {
   }
 }
 
+const FILE_BRIDGE_DIR = `${homedir().replace(/\\/g, "/")}/.nori-test-bridge`;
+
+function startFileBridge(): void {
+  let polling = false;
+  const poll = async (): Promise<void> => {
+    if (polling) return;
+    polling = true;
+    try {
+      const names = await readdir(FILE_BRIDGE_DIR).catch(() => [] as string[]);
+      for (const name of names) {
+        const m = /^req-([A-Za-z0-9_-]+)\.json$/.exec(name);
+        if (!m) continue;
+        const id = m[1];
+        const reqPath = `${FILE_BRIDGE_DIR}/${name}`;
+        let raw = "";
+        try {
+          raw = await readFile(reqPath, "utf8");
+        } catch {
+          continue;
+        }
+        await unlink(reqPath).catch(() => {});
+        let reply: Record<string, unknown>;
+        try {
+          const msg = JSON.parse(raw) as BridgeMsg;
+          const data = handle(msg);
+          reply = { id, ok: true, data };
+        } catch (err) {
+          reply = { id, ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+        const tmpPath = `${FILE_BRIDGE_DIR}/res-${id}.tmp`;
+        try {
+          await writeFile(tmpPath, JSON.stringify(reply));
+          await rename(tmpPath, `${FILE_BRIDGE_DIR}/res-${id}.json`);
+        } catch {
+          // ignore transient write failure
+        }
+      }
+    } finally {
+      polling = false;
+    }
+  };
+  void mkdir(FILE_BRIDGE_DIR, { recursive: true }).catch(() => {});
+  setInterval(() => {
+    void poll();
+  }, 25);
+}
+
 export function installTestBridge(): void {
   if (installed) return;
   installed = true;
+  startFileBridge();
   try {
     if (!host.available()) return;
     host.on("nori-test", (raw: unknown) => {
@@ -249,6 +299,6 @@ export function installTestBridge(): void {
     });
     void host.call("nori-bridge-ready", { ok: true, version: Term.appVersion() }, { timeout: 5000 }).catch(() => {});
   } catch {
-    // Host bridge is optional outside test runner.
+    // Host event bridge is only available under the headless test host.
   }
 }
