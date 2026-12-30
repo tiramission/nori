@@ -47,6 +47,7 @@ jobs:
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
           Write-Output "Validated release tag $tag -> version $ver"
+          exit 0
 
       - name: Cache Cargo and NSH compiler caches
         uses: actions/cache@v4
@@ -62,7 +63,10 @@ jobs:
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          exit 0
 
       - name: Copy to short path C:\mt and build NSH
         shell: pwsh
@@ -79,6 +83,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "nsh check failed" }
           nsh build
           if ($LASTEXITCODE -ne 0) { throw "nsh build failed" }
+          exit 0
 
       - name: Materialize MSIX signing certificate and release signing key (secrets)
         shell: pwsh
@@ -104,6 +109,7 @@ jobs:
           "MSIX_PFX_PATH=$pfxPath" >> $env:GITHUB_ENV
           "UPDATE_KEY_FILE=$keyPath" >> $env:GITHUB_ENV
           Write-Output "Signing secrets materialized outside repo (lengths only: pfx=$((Get-Item $pfxPath).Length) bytes)"
+          exit 0
 
       - name: Build Inno setup, portable zip, and signed MSIX
         shell: pwsh
@@ -140,6 +146,7 @@ jobs:
           }
           Copy-Item -LiteralPath "C:\mt\dist\Nori.cer" -Destination (Join-Path $pub "Nori.cer") -Force
           "PUBLISH_DIR=$pub" >> $env:GITHUB_ENV
+          exit 0
 
       - name: Sign latest.json manifest and write SHA256SUMS.txt
         shell: pwsh
@@ -167,6 +174,7 @@ jobs:
           [System.IO.File]::WriteAllLines((Join-Path $pub "SHA256SUMS.txt"), $sums, (New-Object System.Text.UTF8Encoding($false)))
           Write-Output "Artifacts staged for upload:"
           Get-ChildItem -LiteralPath $pub -File | ForEach-Object { "  $($_.Name) ($($_.Length) bytes)" }
+          exit 0
 
       - name: Generate release notes from CHANGELOG
         shell: pwsh
@@ -174,6 +182,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           node "C:\mt\scripts\make-release-notes.mjs" "--version=$env:RELEASE_VERSION" "--tag=$env:RELEASE_TAG" "--out=$env:PUBLISH_DIR\RELEASE_BODY.md"
           if ($LASTEXITCODE -ne 0) { throw "make-release-notes.mjs failed" }
+          exit 0
 
       - name: Publish GitHub Release and upload assets
         shell: pwsh
@@ -210,6 +219,7 @@ jobs:
             gh api -X POST "repos/$($env:GH_REPO)/actions/workflows/pages.yml/dispatches" -f ref="main"
             if ($LASTEXITCODE -ne 0) { Write-Warning "Failed to dispatch pages.yml; release event fallback may still apply." }
           }
+          exit 0
 
       - name: Clean up temporary signing material
         if: always()
@@ -218,3 +228,4 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "nori-secrets")) {
             Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP "nori-secrets") -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
           }
+          exit 0

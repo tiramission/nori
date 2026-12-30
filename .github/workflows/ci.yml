@@ -37,7 +37,10 @@ jobs:
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          exit 0
 
       - name: Locate short working path C:\mt
         shell: pwsh
@@ -49,6 +52,7 @@ jobs:
           robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
           if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
 
       - name: Rust format, clippy (-D warnings) and unit tests
         shell: pwsh
@@ -68,6 +72,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed" }
           cargo test --manifest-path ext/nori-native/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          exit 0
 
       - name: Strict real ConPTY smoke tests (NORI_REQUIRE_REAL_CONPTY=1)
         shell: pwsh
@@ -79,6 +84,7 @@ jobs:
           $env:NORI_REQUIRE_REAL_CONPTY = "1"
           cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { throw "strict ConPTY smoke tests failed" }
+          exit 0
 
       - name: nsh check (TypeScript 7 + native types)
         shell: pwsh
@@ -94,6 +100,7 @@ jobs:
           if ($nshExit -ne 0 -or -not $doc.ok -or $doc.errors -ne 0 -or $doc.warnings -ne 0) {
             throw "nsh check reported issues (exit $nshExit, errors=$($doc.errors), warnings=$($doc.warnings))"
           }
+          exit 0
 
       - name: nsh build (Native Win32 runner)
         shell: pwsh
@@ -103,6 +110,7 @@ jobs:
           $env:NSH_RUSTC_CACHE = "0"
           nsh build
           if ($LASTEXITCODE -ne 0) { throw "nsh build failed with exit code $LASTEXITCODE" }
+          exit 0
 
       - name: nsh test (headless UI + PTY suite on real ConPTY)
         shell: pwsh
@@ -114,3 +122,4 @@ jobs:
           $env:NORI_REQUIRE_REAL_CONPTY = "1"
           nsh test App.test.tsx --reporter default
           if ($LASTEXITCODE -ne 0) { throw "nsh test failed with exit code $LASTEXITCODE" }
+          exit 0
