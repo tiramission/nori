@@ -13,7 +13,7 @@ import type {
   TreeNode,
   UpdateInfo,
 } from "./types";
-import { canonicalKeystroke, clamp, collectLeaves, findLeaf, shortCwd } from "./types";
+import { canonicalKeystroke, clamp, collectLeaves, findLeaf, normalizeKeystrokeString, shortCwd } from "./types";
 
 function safeParse<T>(text: string, fallback: T): T {
   try {
@@ -270,6 +270,18 @@ export function stepTab(delta: number): void {
   const idx = list.findIndex((t) => t.key === curKey);
   const nextIdx = ((idx < 0 ? 0 : idx) + delta + list.length) % list.length;
   selectTab(list[nextIdx].key);
+}
+
+export function updateTabTreeSilent(tabKey: string, tree: TreeNode): void {
+  const leaves = collectLeaves(tree);
+  if (leaves.length === 0) return;
+  tabs.update((list) =>
+    list.map((t) => {
+      if (t.key !== tabKey) return t;
+      const fp = leaves.some((l) => l.paneId === t.activePaneId) ? t.activePaneId : leaves[0].paneId;
+      return { ...t, tree, activePaneId: fp };
+    })
+  );
 }
 
 export function updateTabTree(tabKey: string, tree: TreeNode, focusPaneId?: string): void {
@@ -593,6 +605,38 @@ export function confirmPendingPaste(): void {
   focusNonce.update((n) => n + 1);
 }
 
+export function cancelPendingPaste(): void {
+  const p = pasteGuard();
+  pasteGuard.set(null);
+  if (p) {
+    try {
+      Term.cancelPaste(p.sessionId);
+    } catch {
+      // best-effort cleanup
+    }
+  }
+}
+
+export function cancelAllPendingPastes(): void {
+  pasteGuard.set(null);
+  try {
+    const ids = JSON.parse(Term.sessionIdsJson()) as number[];
+    for (const id of ids) {
+      try {
+        Term.cancelPaste(Number(id));
+      } catch {
+        // ignore individual cleanup failures
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function setImeComposition(paneId: string | null, text: string): void {
+  imeState.set(paneId && text ? { paneId, text } : null);
+}
+
 export function exportCurrentBuffer(): void {
   const sid = activeSessionId();
   if (sid === null) return;
@@ -624,8 +668,8 @@ export function toggleFullscreen(): void {
     const w = WindowGetRef();
     if (w) {
       const st = w.state();
-      const next = st?.mode === "fullscreen" ? "windowed" : "fullscreen";
-      w.setMode(next as "windowed" | "fullscreen");
+      const next = st?.mode === "fullScreen" ? "normal" : "fullScreen";
+      w.setMode(next);
     }
   } catch {
     // Ignore on hosts where window mode is managed externally.
@@ -695,6 +739,22 @@ export function formatShortcutEvent(e: { key: string; code: string; modifiers: {
   return ks;
 }
 
+export function isAppShortcutEvent(e: {
+  key: string;
+  code: string;
+  modifiers: { control: boolean; alt: boolean; shift: boolean; platform: boolean; altGraph?: boolean };
+}): boolean {
+  if (e.modifiers.altGraph && !e.modifiers.control) return false;
+  const ks = normalizeKeystrokeString(canonicalKeystroke(e));
+  if (!ks || ks.endsWith("+control") || ks.endsWith("+shift") || ks.endsWith("+alt")) return false;
+  const kb = config().keybindings || {};
+  for (const k of Object.keys(kb)) {
+    const target = kb[k];
+    if (target && normalizeKeystrokeString(target) === ks) return true;
+  }
+  return false;
+}
+
 export const KEYBINDING_LABELS: Record<string, string> = {
   newTab: "新建标签页",
   closePane: "关闭当前分屏面板",
@@ -739,6 +799,11 @@ export function commandItems(): CommandItem[] {
     { id: "check-updates", title: "检查更新", subtitle: "从 Release 签名清单检查新版本", keywords: "update check upgrade 检查更新", group: "应用" },
     { id: "theme:system", title: "配色主题：跟随系统", subtitle: "根据 Windows 浅色/深色设置自动切换 Nori 主题", keywords: "theme system auto 主题 跟随系统", group: "主题" },
     { id: "welcome-toggle", title: "显示/隐藏欢迎提示条", subtitle: "切换非阻断式快速上手指引", keywords: "welcome help 欢迎 提示", group: "应用" },
+    { id: "zoom-in", title: "增大字号", subtitle: "放大终端字体（快捷键可在设置中调整）", keywords: "zoom in font bigger 字号 放大", shortcut: shortcutDisplay(kb.zoomIn), group: "外观" },
+    { id: "zoom-out", title: "减小字号", subtitle: "缩小终端字体", keywords: "zoom out font smaller 字号 缩小", shortcut: shortcutDisplay(kb.zoomOut), group: "外观" },
+    { id: "zoom-reset", title: "恢复默认字号", subtitle: "将字体大小重置为 14", keywords: "zoom reset font 字号 重置", shortcut: shortcutDisplay(kb.zoomReset), group: "外观" },
+    { id: "toggle-fullscreen", title: "切换全屏模式", subtitle: "进入或退出 Windows 原生全屏", keywords: "fullscreen full screen 全屏", shortcut: shortcutDisplay(kb.toggleFullscreen), group: "视图" },
+    { id: "explorer-menu-toggle", title: "切换资源管理器右键菜单", subtitle: "在 HKCU 下注册或移除“在此处打开 Nori”（便携模式不可用）", keywords: "context menu explorer 右键 资源管理器", group: "系统" },
   ];
   for (const p of allPalettes()) {
     items.push({
@@ -883,6 +948,9 @@ export function runCommand(id: string): void {
     case "welcome-toggle":
       savePatch({ welcomeDismissed: !config().welcomeDismissed });
       break;
+    case "explorer-menu-toggle":
+      toggleExplorerMenu();
+      break;
     case "zoom-in":
       zoomFont(1);
       break;
@@ -921,6 +989,56 @@ export function runCommand(id: string): void {
       break;
   }
   if (id === "command-palette") openCommandPalette();
+}
+
+export function cancelCloseConfirm(): void {
+  confirmClose.set(null);
+}
+
+export function openSettings(tab?: string): void {
+  if (tab) settingsTab.set(tab);
+  viewMode.set("settings");
+}
+
+export function closeSettings(): void {
+  viewMode.set("terminal");
+  focusNonce.update((n) => n + 1);
+}
+
+export function openAbout(): void {
+  viewMode.set("about");
+  refreshUpdateState();
+}
+
+export function closeAbout(): void {
+  viewMode.set("terminal");
+  focusNonce.update((n) => n + 1);
+}
+
+export function dispatchAction(action: string): void {
+  switch (action) {
+    case "newTab": newTab(); break;
+    case "closePane": requestClosePane(); break;
+    case "closeTab": requestCloseTab(); break;
+    case "splitRight": splitPane("row"); break;
+    case "splitDown": splitPane("column"); break;
+    case "commandPalette": openCommandPalette(); break;
+    case "search": openSearchBar(); break;
+    case "copy": copySelection(); break;
+    case "paste": void pasteClipboard(); break;
+    case "nextTab": stepTab(1); break;
+    case "prevTab": stepTab(-1); break;
+    case "focusLeft": focusDirection("left"); break;
+    case "focusRight": focusDirection("right"); break;
+    case "focusUp": focusDirection("up"); break;
+    case "focusDown": focusDirection("down"); break;
+    case "settings": openSettings(); break;
+    case "zoomIn": zoomFont(1); break;
+    case "zoomOut": zoomFont(-1); break;
+    case "zoomReset": savePatch({ fontSize: 14 }); break;
+    case "toggleFullscreen": toggleFullscreen(); break;
+    default: break;
+  }
 }
 
 export function openCommandPalette(): void {

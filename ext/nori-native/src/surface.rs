@@ -74,6 +74,7 @@ fn compute_metrics(family: &str, fs: f32, line_mult: f32) -> (f32, f32, f32) {
     }
 }
 
+/// Native terminal canvas rendering the VT screen grid with NSH Painter.
 #[component]
 pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
     let tick = signal(0u64);

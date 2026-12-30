@@ -5,6 +5,11 @@
   "build": 1,
   "entry": "App.tsx",
   "icon": "assets/icon.svg",
+  "capabilities": {
+    "windows": { "kinds": ["normal"], "max": 4 },
+    "clipboard": true,
+    "host": ["nori-*"]
+  },
   "dependencies": {
     "nori-native": {
       "path": "ext/nori-native"

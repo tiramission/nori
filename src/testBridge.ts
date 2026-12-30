@@ -1,0 +1,254 @@
+import { host } from "nsh";
+import { Term } from "nori-native";
+import {
+  acceptCloseConfirm,
+  cancelCloseConfirm,
+  cancelAllPendingPastes,
+  setImeComposition,
+  activeTabKey,
+  activeSessionId,
+  applySearch,
+  closeSearchBar,
+  commandOpen,
+  commandQuery,
+  config,
+  confirmClose,
+  confirmPendingPaste,
+  dispatchAction,
+  focusPane,
+  metas,
+  newTab,
+  openCommandPalette,
+  pasteGuard,
+  pasteTextToSession,
+  refreshMetas,
+  reloadConfigDisk,
+  resetConfigDefaults,
+  requestClosePane,
+  requestCloseTab,
+  restartPane,
+  runCommand,
+  savePatch,
+  searchCase,
+  searchInfo,
+  searchOpen,
+  searchQuery,
+  selectTab,
+  splitPane,
+  stepSearch,
+  tabs,
+  updateState,
+  viewMode,
+  closePaneNow,
+  closeTabNow,
+} from "./store";
+
+interface BridgeMsg {
+  id?: string;
+  action?: string;
+  args?: Record<string, unknown>;
+}
+
+let installed = false;
+
+function snapshot() {
+  refreshMetas();
+  return {
+    ok: true,
+    version: Term.appVersion(),
+    build: Term.buildNumber(),
+    portable: Term.isPortable(),
+    msix: Term.isMsix(),
+    dataDir: Term.dataDir(),
+    logsDir: Term.logsDir(),
+    activeTabKey: activeTabKey(),
+    activeSessionId: activeSessionId(),
+    tabs: tabs(),
+    metas: metas(),
+    config: config(),
+    viewMode: viewMode(),
+    searchOpen: searchOpen(),
+    searchQuery: searchQuery(),
+    searchInfo: searchInfo(),
+    commandOpen: commandOpen(),
+    commandQuery: commandQuery(),
+    pasteGuard: pasteGuard(),
+    confirmClose: confirmClose(),
+    updateState: updateState(),
+    engine: Term.nativeEngineInfo(),
+    transport: Term.transportInfoJson(),
+  };
+}
+
+function handle(msg: BridgeMsg): unknown {
+  const a = msg.action ?? "";
+  const p = msg.args ?? {};
+  const num = (k: string, def = 0) => (p[k] !== undefined && p[k] !== null ? Number(p[k]) : def);
+  const str = (k: string, def = "") => (p[k] !== undefined && p[k] !== null ? String(p[k]) : def);
+
+  switch (a) {
+    case "state":
+    case "ping":
+      return snapshot();
+    case "bufferText": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      return { sessionId: sid, text: Term.bufferText(sid) };
+    }
+    case "write": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      const ok = Term.writeInput(sid, str("text"));
+      return { written: ok, sessionId: sid };
+    }
+    case "exec": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      const ok = Term.writeInput(sid, str("text") + "\r");
+      return { written: ok, sessionId: sid };
+    }
+    case "paste":
+      pasteTextToSession(num("sessionId", activeSessionId() ?? 0), str("text"));
+      return snapshot();
+    case "confirmPaste":
+      confirmPendingPaste();
+      return snapshot();
+    case "cancelPaste":
+      cancelAllPendingPastes();
+      setImeComposition(null, "");
+      return snapshot();
+    case "imeComposition":
+      setImeComposition(p.paneId ? str("paneId") : null, str("text"));
+      return snapshot();
+    case "runCommand":
+      runCommand(str("id"));
+      return snapshot();
+    case "action":
+      dispatchAction(str("name"));
+      return snapshot();
+    case "newTab": {
+      const t = newTab(p.profileId ? str("profileId") : undefined, p.cwd ? str("cwd") : undefined);
+      return { tabKey: t.key, sessionId: (t.tree as { sessionId?: number }).sessionId ?? null, snapshot: snapshot() };
+    }
+    case "split":
+      splitPane(str("dir", "row") === "column" ? "column" : "row", p.profileId ? str("profileId") : undefined);
+      return snapshot();
+    case "selectTab":
+      selectTab(str("key"));
+      return snapshot();
+    case "focusPane":
+      focusPane(str("tabKey"), str("paneId"));
+      return snapshot();
+    case "closePane":
+      closePaneNow(str("tabKey"), str("paneId"));
+      return snapshot();
+    case "closeTab":
+      closeTabNow(str("tabKey"));
+      return snapshot();
+    case "requestClosePane":
+      requestClosePane(p.tabKey ? str("tabKey") : undefined, p.paneId ? str("paneId") : undefined);
+      return snapshot();
+    case "requestCloseTab":
+      requestCloseTab(p.tabKey ? str("tabKey") : undefined);
+      return snapshot();
+    case "cancelClose":
+      cancelCloseConfirm();
+      return snapshot();
+    case "acceptClose": {
+      acceptCloseConfirm();
+      return snapshot();
+    }
+    case "setConfig": {
+      const patch = (p.patch ?? {}) as Record<string, unknown>;
+      const ok = savePatch(patch);
+      return { ok, config: config(), saved: JSON.parse(Term.loadConfigStateJson()).config };
+    }
+    case "saveFullConfig": {
+      Term.saveConfig(str("json"));
+      reloadConfigDisk();
+      return { config: config() };
+    }
+    case "rawConfigState":
+      return JSON.parse(Term.loadConfigStateJson());
+    case "reloadConfig":
+      reloadConfigDisk();
+      return { config: config() };
+    case "resetConfig":
+      resetConfigDefaults();
+      return { config: config() };
+    case "restart":
+      restartPane(num("sessionId"));
+      return snapshot();
+    case "exitSession": {
+      const sid = num("sessionId");
+      Term.writeInput(sid, "exit\r");
+      return { sessionId: sid };
+    }
+    case "search":
+      searchQuery.set(str("query"));
+      if (p.caseSensitive !== undefined) searchCase.set(Boolean(p.caseSensitive));
+      searchOpen.set(true);
+      applySearch(num("sessionId", activeSessionId() ?? 0) || undefined);
+      return { searchInfo: searchInfo(), query: searchQuery() };
+    case "stepSearch":
+      stepSearch(num("delta", 1));
+      return { searchInfo: searchInfo() };
+    case "closeSearch":
+      closeSearchBar();
+      return snapshot();
+    case "setViewMode":
+      viewMode.set(str("mode", "terminal") as "terminal" | "settings" | "about");
+      return snapshot();
+    case "openPalette":
+      openCommandPalette();
+      return snapshot();
+    case "closePalette":
+      commandOpen.set(false);
+      commandQuery.set("");
+      return snapshot();
+    case "setPaletteQuery":
+      commandQuery.set(str("query"));
+      return snapshot();
+    case "imePosition": {
+      const okPos = Term.setImeCursorPos(num("x", 120), num("y", 200), num("w", 8.4), num("h", 18));
+      return { positioned: okPos, positions: Term.imePositionsJson() };
+    }
+    case "exportBuffer": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      const path = Term.exportBuffer(sid, str("destPath"));
+      return { path, bytes: path.length };
+    }
+    case "setExplorerMenu":
+      Term.setExplorerMenu(Boolean(p.enabled));
+      return { enabled: Term.explorerMenuEnabled() };
+    case "closeAllSessions":
+      Term.closeAllSessions();
+      return { closed: true };
+    default:
+      throw new Error(`Unknown nori-test action: ${a}`);
+  }
+}
+
+export function installTestBridge(): void {
+  if (installed) return;
+  installed = true;
+  try {
+    if (!host.available()) return;
+    host.on("nori-test", (raw: unknown) => {
+      const msg = (raw && typeof raw === "object" ? raw : {}) as BridgeMsg;
+      const id = msg.id ?? String(Date.now());
+      try {
+        const data = handle(msg);
+        void host.call("nori-test-result", { id, ok: true, data }, { timeout: 15000 }).catch(() => {});
+      } catch (err) {
+        void host
+          .call(
+            "nori-test-result",
+            { id, ok: false, error: err instanceof Error ? err.message : String(err) },
+            { timeout: 15000 }
+          )
+          .catch(() => {});
+      }
+    });
+    void host.call("nori-bridge-ready", { ok: true, version: Term.appVersion() }, { timeout: 5000 }).catch(() => {});
+  } catch {
+    // Host bridge is optional outside test runner.
+  }
+}

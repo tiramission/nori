@@ -1,0 +1,40 @@
+# FAQ
+
+### Does Nori use a web view or Electron?
+
+No. Nori uses **NSH 0.12.0's Native backend exclusively**: real Win32 windows, native NSH UI views and native `TerminalSurface` custom component painting via **Direct2D/DirectWrite** (Painter API). There is no Electron, no Chromium Embedded Framework and no webview2 app shell. TSX components run on embedded QuickJS with `signal`/`computed`/`effect` reactivity and cross into Rust `nshm` only for batched snapshots and commands — never character-by-character per frame.
+
+### Why does my status bar say `pipe-fallback` instead of `conpty`?
+
+Nori tries Windows ConPTY (`CreatePseudoConsole`) first. On healthy Windows 10/11 machines it uses ConPTY. On some virtual machines, sandboxes, or kernels with a broken `condrv` driver, `CreatePseudoConsole` fails with `0x80070006` (invalid handle). Rather than failing to start a shell at all, Nori logs a warning and automatically spawns your shell over redirected pipes (`pipe-fallback`) with an embedded interactive PowerShell loop (for `pwsh`/`powershell`) so commands, ANSI colors, UTF-8 Chinese text and `Ctrl+C` still work. Status bar displays `pipe-fallback` honestly whenever this happens.
+
+On healthy `conpty` transport, Nori also avoids legacy-encoding mojibake by always decoding the ConPTY VT byte stream as UTF-8 (ConPTY converts Windows console UTF-16 into UTF-8 by design, even when a child `cmd.exe` runs under CP936).
+
+### Why did `ipconfig` or `ping` output look garbled?
+
+- In `pipe-fallback` transport with profile encoding set to `utf8` (the default for the `powershell-7` profile), native GBK tools that bypass PowerShell string conversion can emit raw GBK bytes. Switch that profile's encoding to `auto` or `gbk` in **Settings → Profiles**, or run `chcp 65001` inside `cmd`.
+- On `conpty` transport, byte streams are always UTF-8 by Windows contract, so Chinese `ipconfig`/`ping` output is decoded as UTF-8 and renders cleanly.
+
+### Why did multi-line paste insert text without running the last line on real ConPTY?
+
+That's standard terminal safety and bracketed-paste behavior: in PSReadLine/readline with bracketed paste enabled, pasted newlines enter the editor's multi-line buffer so you can review what you're about to run and press **Enter** yourself. Nori intentionally does **not** append an Enter on ConPTY so pastes never execute blindly. When `pasteConfirmMultiline` is enabled, Nori still asks for confirmation before sending the text at all. On pipe fallback (`ReadLine()` loop without line editor), pastes are newline-terminated so every line completes cleanly.
+
+### MSIX won't install — "This app package's publisher certificate could not be verified" (`0x800B0109` / CERT_E_UNTRUSTEDROOT)
+
+You must import the release's `Nori.cer` into **TrustedPeople** for your current user before installing the `.msix` (or double-clicking `Nori.cer` → Install Certificate → Current User → Place all certificates in → **Trusted People**). Without that step Windows does not trust self-signed certificates for MSIX sideloading. Do **not** import it into **Trusted Root Certification Authorities (Root)**. Full commands are on the [Installation & Uninstall](./installation.html) page.
+
+### Windows SmartScreen says "Windows protected your PC"
+
+Nori is an open-source project without a paid commercial EV/OV code-signing certificate, so new releases do not have SmartScreen reputation built up yet. Verify the SHA256 checksum against `SHA256SUMS.txt` on the release page, then click **More info → Run anyway**. Nori will never ask you to disable Windows Defender or SmartScreen globally.
+
+### Does Nori support window background opacity?
+
+No — and it won't pretend to. NSH 0.12's Win32 native host does not expose layered window alpha compositing for app windows. Nori fixes opacity at `1` (100% opaque) and shows a clear note in Settings instead of a non-functional slider.
+
+### How do I open Nori from Windows File Explorer?
+
+If you installed via the Inno Setup installer, right-click any folder in Explorer (or inside an open folder's background) and choose **Open in Nori**. If you use Portable Mode or turned off registry integration, enable **Windows 资源管理器右键菜单 (Explorer context menu)** in **Settings** — Standard mode writes only `HKCU` keys and never requires admin elevation. Portable mode intentionally never touches the registry.
+
+### Where are logs and how do I report a bug?
+
+Logs are written as local text files in `%LOCALAPPDATA%\Nori\logs` (Standard Mode) or `<exe-dir>\data\logs` (Portable Mode). Open **关于 (About)** in the top bar and click **复制诊断信息 (Copy diagnostics)** — it copies app version, build, OS, transport channel, paths, font settings and session metadata to your clipboard. Open an issue at [tiramission/myterm-nsh](https://github.com/tiramission/myterm-nsh/issues) with that info. Nothing is uploaded automatically.

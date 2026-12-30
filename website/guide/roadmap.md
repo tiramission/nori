@@ -1,0 +1,45 @@
+# Roadmap
+
+Nori follows a disciplined, honest release cadence: features land only when they work reliably on real Windows native windows and pass automated tests.
+
+## v0.1.0 — Initial open-source release (2026-12-31)
+
+- Native Win32 + Direct2D/DirectWrite terminal surface (Rust `nshm` custom component with Painter) and TSX shell UI.
+- ConPTY sessions with automatic pipe-fallback on broken `condrv` kernels; UTF-8 wire contract on ConPTY and GBK/auto support on pipes.
+- 24-bit truecolor, 256-color, bold/italic/underline/inverse, cursor shapes & modes, alternate screen, scroll regions, OSC 0/2 titles, OSC 7 CWD, BEL and bracketed paste.
+- CJK width-2 cells and combining characters, system monospace font fallback stack, IME cursor anchor positioning and composition preview badge.
+- Tabs, horizontal/vertical split trees with draggable dividers, neighbor focus shortcuts, close-active-process confirmation, exited-process restart card.
+- Command palette (`Ctrl+Shift+P`), scrollback search (`Ctrl+F`) with case toggle and match highlighting, context menu, 20 customizable keybindings.
+- Settings center with 8 color themes (`system` light/dark follow), profiles management, atomic JSON persistence, corruption fallback and session restore.
+- Three Windows x64 distributions: per-user Inno Setup `.exe` (`PrivilegesRequired=lowest`, `HKCU` Explorer right-click, silent upgrade/uninstall), portable `.zip` (`portable.flag` + `data\`), and signed MSIX `.msix`.
+- Ed25519-signed `latest.json` + per-asset SHA256/signature self-update with GitHub Pages mirror fallback and safe per-channel update/rollback.
+- Bilingual English & Simplified Chinese documentation site on GitHub Pages.
+
+## Near-term — v0.2.x
+
+- **ConPTY reliability & input polish:**
+  - Refine `Alt+Enter` / fullscreen behavior and native window snap layouts (Win11 snap flyout hover on maximize button).
+  - Improve GBK→UTF-8 detection heuristics on mixed-encoding pipe output (rate-based heuristic instead of only per-chunk fallback).
+  - Extend IME testing to simulate native Win32 `WM_IME_COMPOSITION` events inside a virtual desktop test harness, validating real Microsoft Pinyin / Sogou candidate-window anchoring automatically.
+- **Terminal rendering enhancements:**
+  - Unicode box-drawing crispness (`┌─┐│` custom geometry rendering instead of glyph outlines to eliminate hairline seams).
+  - Ligature support for fonts like Cascadia Code / JetBrains Mono if compatible with cell grid layout, plus font-kerning override option.
+  - Sixel or Kitty graphics protocol investigation (evaluating compatibility with NSH Painter texture drawing).
+  - Hyperlink hover detection (OSC 8 explicit links first, implicit URL regex highlighting with `Ctrl+Click` gated by confirmation for safety).
+- **Workspace & tabs:**
+  - Drag-and-drop tab reordering and dragging a tab out to a new window (within `max: 4` window capability or relaxing to 8).
+  - Saved named workspaces (project layout presets with multiple splits, custom profiles, startup commands and working directories).
+  - Quake-style drop-down hotkey window (optional global hotkey with explicit user opt-in and `RegisterHotKey` conflict handling).
+
+## Mid-term — v0.3.x
+
+- **Plugin / theme ecosystem:** user theme JSON directory hot-loading (`themes/*.json`) so community palettes can be shared without compiling.
+- **Split layout persistence upgrades:** save & restore scrollback snippets on explicit user request, plus session tabs tree visualization sidebar.
+- **Code signing improvements:** apply for open-source code-signing sponsorship (for example SignPath Foundation) if eligible so SmartScreen friction disappears without users needing to buy certificates themselves — MSIX certificate docs will be updated to reflect any future signing chain honestly.
+- **ARM64 Windows native build:** add `aarch64-pc-windows-msvc` target to CI matrix once a clean GitHub-hosted or cross-compilation build pipeline is validated for `nsh` native runtime.
+
+## Non-goals (deliberate product scope)
+
+- **Not an Electron app:** we will not bundle Chromium or WebView2 to render terminal cells.
+- **No cloud account or mandatory sync:** your settings and history stay on your machine. Export/import `config.json` manually or use any file-sync tool you trust.
+- **No shell replacement:** Nori is a terminal *emulator* for PowerShell, cmd, WSL and other shells — it does not try to rewrite PowerShell's scripting language.

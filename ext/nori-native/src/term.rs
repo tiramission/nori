@@ -80,6 +80,11 @@ impl Term {
         engine::paste(id, &text, confirmed)
     }
 
+    /// Cancels a pending unconfirmed multi-line paste so its text is never sent later.
+    pub fn cancelPaste(id: u32) {
+        engine::cancel_pending_paste(id);
+    }
+
     /// Resizes a session's grid and underlying PTY to `cols` x `rows`.
     pub fn resize(id: u32, cols: u32, rows: u32) {
         engine::resize_session(id, cols.max(2), rows.max(1));

@@ -1,0 +1,251 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useData, withBase } from 'vitepress';
+
+const { lang } = useData();
+const isZh = computed(() => (lang.value || '').startsWith('zh'));
+
+const downloadBase = 'https://github.com/tiramission/myterm-nsh/releases/latest/download';
+const repoUrl = 'https://github.com/tiramission/myterm-nsh';
+const releaseUrl = `${repoUrl}/releases/tag/v0.1.0`;
+
+const shots = computed(() => [
+  {
+    key: 'hero',
+    file: '01-hero-dark.png',
+    label: isZh.value ? '主界面 · 深色' : 'Dark workspace',
+    caption: isZh.value
+      ? '默认拉取 PowerShell 7，真彩色 ANSI 与中文混排由 Rust 网格解析并经原生 Canvas 绘制。'
+      : 'PowerShell 7 out of the box: truecolor ANSI and Chinese output parsed into a Rust screen grid and painted natively.',
+  },
+  {
+    key: 'splits',
+    file: '02-splits-tabs.png',
+    label: isZh.value ? '多标签与分屏' : 'Tabs & splits',
+    caption: isZh.value
+      ? '多标签、水平/垂直分屏与独立 Shell 会话互不串流，分隔条可拖拽调整比例。'
+      : 'Multiple tabs and horizontal/vertical splits with independent shells and draggable ratios.',
+  },
+  {
+    key: 'palette',
+    file: '07-command-palette.png',
+    label: isZh.value ? '命令面板' : 'Command palette',
+    caption: isZh.value
+      ? 'Ctrl+Shift+P 模糊搜索所有动作：分屏、切主题、导出缓冲、修改配置一步到位。'
+      : 'Ctrl+Shift+P fuzzy-searches every action: split, switch theme, export buffer, or tweak settings.',
+  },
+  {
+    key: 'light',
+    file: '08-settings-light.png',
+    label: isZh.value ? '浅色与设置' : 'Light & settings',
+    caption: isZh.value
+      ? '八款精心调配的主题与设置中心，修改即时生效并原子写入本地 JSON 配置。'
+      : 'Eight carefully tuned color themes and a settings center that applies and persists instantly.',
+  },
+  {
+    key: 'paste',
+    file: '05-paste-confirm.png',
+    label: isZh.value ? '多行粘贴保护' : 'Paste guard',
+    caption: isZh.value
+      ? '多行粘贴默认先预览后确认，防止剪贴板注入攻击悄悄执行未审查命令。'
+      : 'Multi-line pastes preview first and ask before running, preventing clipboard injection.',
+  },
+  {
+    key: 'narrow',
+    file: '10-narrow-700x500.png',
+    label: isZh.value ? '窄窗口自适应' : 'Narrow window',
+    caption: isZh.value
+      ? '700×500 紧凑尺寸下命令栏、状态栏与终端画面依然完整对齐、不溢出。'
+      : 'At a compact 700×500 the command bar, status bar and grid stay aligned without clipping.',
+  },
+]);
+
+const activeShot = ref('hero');
+const currentShot = computed(() => shots.value.find((s) => s.key === activeShot.value) || shots.value[0]);
+
+const keys = computed(() =>
+  isZh.value
+    ? [
+        { k: 'Ctrl+Shift+T', d: '新建标签页' },
+        { k: 'Ctrl+Shift+W', d: '关闭当前分屏面板' },
+        { k: 'Ctrl+Shift+D', d: '向右水平分屏' },
+        { k: 'Alt+Shift+D', d: '向下垂直分屏' },
+        { k: 'Ctrl+Shift+P', d: '打开命令面板' },
+        { k: 'Ctrl+F', d: '搜索回滚缓冲区' },
+        { k: 'Ctrl+Shift+V', d: '粘贴（多行保护）' },
+        { k: 'Ctrl+Tab', d: '切换到下一个标签' },
+        { k: 'Alt+方向键', d: '在分屏面板间移动焦点' },
+        { k: 'Ctrl+Shift+C', d: '复制选中内容' },
+        { k: 'Alt+Enter', d: '切换全屏模式' },
+        { k: 'Ctrl+Equal / Minus', d: '放大 / 缩小字号' },
+      ]
+    : [
+        { k: 'Ctrl+Shift+T', d: 'New tab' },
+        { k: 'Ctrl+Shift+W', d: 'Close active pane' },
+        { k: 'Ctrl+Shift+D', d: 'Split right' },
+        { k: 'Alt+Shift+D', d: 'Split down' },
+        { k: 'Ctrl+Shift+P', d: 'Command palette' },
+        { k: 'Ctrl+F', d: 'Search scrollback' },
+        { k: 'Ctrl+Shift+V', d: 'Paste (guarded)' },
+        { k: 'Ctrl+Tab', d: 'Next tab' },
+        { k: 'Alt+Arrows', d: 'Move pane focus' },
+        { k: 'Ctrl+Shift+C', d: 'Copy selection' },
+        { k: 'Alt+Enter', d: 'Toggle fullscreen' },
+        { k: 'Ctrl+= / -', d: 'Zoom font size' },
+      ],
+);
+</script>
+
+<template>
+  <div class="nori-landing">
+    <section class="nori-section" aria-labelledby="nori-dl-title">
+      <h2 id="nori-dl-title">{{ isZh ? '下载 Nori 0.1.0' : 'Download Nori 0.1.0' }}</h2>
+      <p class="nori-sub">
+        {{ isZh
+          ? 'Windows 10 (1809+) / Windows 11 x64 · 免管理员安装可选 · 绿色包解压即用'
+          : 'Windows 10 (1809+) / Windows 11 x64 · Per-user install (no admin required) · Unzip-and-run portable' }}
+      </p>
+
+      <div class="nori-dl-grid">
+        <div class="nori-dl-card primary">
+          <span class="nori-dl-tag">{{ isZh ? '推荐 · 大多数用户' : 'Recommended' }}</span>
+          <div class="nori-dl-title">{{ isZh ? '安装版 (Setup)' : 'Installer (Setup)' }}</div>
+          <div class="nori-dl-ext">.exe · Inno Setup</div>
+          <p class="nori-dl-desc">
+            {{ isZh
+              ? '默认安装到 %LOCALAPPDATA%\\Programs\\Nori（无需 UAC），创建开始菜单项，写入资源管理器右键菜单与原生原地升级。'
+              : 'Installs per-user to %LOCALAPPDATA%\\Programs\\Nori (no UAC), adds Start Menu and Explorer context menu entries, and supports silent in-place upgrades.' }}
+          </p>
+          <a class="nori-dl-btn" :href="`${downloadBase}/Nori-setup.exe`">{{ isZh ? '下载 Nori-setup.exe' : 'Download Nori-setup.exe' }}</a>
+        </div>
+
+        <div class="nori-dl-card">
+          <span class="nori-dl-tag">{{ isZh ? '零残留 · 自带数据目录' : 'Portable' }}</span>
+          <div class="nori-dl-title">{{ isZh ? '绿色便携版 (ZIP)' : 'Portable (.zip)' }}</div>
+          <div class="nori-dl-ext">.zip · {{ isZh ? '含 portable.flag' : 'Includes portable.flag' }}</div>
+          <p class="nori-dl-desc">
+            {{ isZh
+              ? '解压后双击 Nori.exe 即可运行。同级 portable.flag 让配置、日志、会话全部保存在同级 data\\ 目录，不写 %APPDATA%。'
+              : 'Unzip and run Nori.exe. The sibling portable.flag stores all config, logs and sessions in the sibling data\\ folder — never in %APPDATA%.' }}
+          </p>
+          <a class="nori-dl-btn" :href="`${downloadBase}/Nori-portable.zip`">{{ isZh ? '下载 Nori-portable.zip' : 'Download Nori-portable.zip' }}</a>
+        </div>
+
+        <div class="nori-dl-card">
+          <span class="nori-dl-tag">MSIX</span>
+          <div class="nori-dl-title">MSIX {{ isZh ? '应用包' : 'Package' }}</div>
+          <div class="nori-dl-ext">.msix · {{ isZh ? '自签名侧载' : 'Self-signed sideload' }}</div>
+          <p class="nori-dl-desc">
+            {{ isZh
+              ? '标准 Windows MSIX 包，由开源项目自签名证书签名（未购买商业 EV/OV 证书）。需先手动信任附带的 Nori.cer 后安装。'
+              : 'Standard MSIX package signed with the project self-signed certificate (no commercial EV/OV cert). Trust Nori.cer manually first.' }}
+          </p>
+          <a class="nori-dl-btn" :href="`${downloadBase}/Nori.msix`">{{ isZh ? '下载 Nori.msix' : 'Download Nori.msix' }}</a>
+          <a class="nori-dl-sub" style="display:inline-block;margin-top:8px;color:var(--vp-c-brand-1);font-size:13px;text-decoration:none" :href="`${downloadBase}/Nori.cer`">{{ isZh ? '下载公开证书 Nori.cer →' : 'Download certificate Nori.cer →' }}</a>
+        </div>
+      </div>
+
+      <div class="nori-msix-note">
+        <strong>{{ isZh ? '诚实安全说明（SmartScreen 与 MSIX 证书）：' : 'Honest security note (SmartScreen & MSIX certificate):' }}</strong>
+        {{ isZh
+          ? 'Nori 未购买商业 EV/OV 代码签名证书，Windows SmartScreen 首次运行可能提示「Windows 已保护你的电脑」，点击「更多信息 → 仍要运行」即可；MSIX 证书仅放在用户证书库的 TrustedPeople（受信任人），切勿导入根证书颁发机构（Root）。所有发布包均附带 SHA256 与 Ed25519 签名清单供离线核验。'
+          : 'Nori does not purchase commercial EV/OV code-signing certificates. Windows SmartScreen may show “Windows protected your PC”; click “More info → Run anyway”. Only import Nori.cer into TrustedPeople — never into Root Certification Authorities. Every release ships SHA256 hashes and an Ed25519-signed update manifest.' }}
+      </div>
+    </section>
+
+    <section class="nori-section" aria-labelledby="nori-shots-title">
+      <h2 id="nori-shots-title">{{ isZh ? '真实原生画面（非示意图）' : 'Real native screenshots (not mockups)' }}</h2>
+      <p class="nori-sub">
+        {{ isZh
+          ? '以下截图全部来自 Nori 在 Windows 11 上的真实 Win32 + Direct2D/DirectWrite 运行窗口实拍。'
+          : 'Every image below is captured from Nori’s real Win32 + Direct2D/DirectWrite window running on Windows 11.' }}
+      </p>
+
+      <div class="nori-shot-tabs" role="tablist">
+        <button
+          v-for="s in shots"
+          :key="s.key"
+          type="button"
+          class="nori-shot-tab"
+          :class="{ active: activeShot === s.key }"
+          @click="activeShot = s.key"
+        >{{ s.label }}</button>
+      </div>
+
+      <div class="nori-shot-frame">
+        <img :src="withBase('/screenshots/' + currentShot.file)" :alt="currentShot.label" loading="lazy" />
+      </div>
+      <p class="nori-shot-caption">{{ currentShot.caption }}</p>
+    </section>
+
+    <section class="nori-section" aria-labelledby="nori-pillars-title">
+      <h2 id="nori-pillars-title">{{ isZh ? '为日常主力使用而设计' : 'Built to be your daily driver' }}</h2>
+      <div class="nori-pillars">
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '原生渲染，不做网页终端' : 'Native rendering, not a web view' }}</h3>
+          <p>{{ isZh
+            ? '没有浏览器标签页套壳，也没有 Canvas 网页字符逐个过 JS 桥。Rust nshm 原生组件直接在 Direct2D/DirectWrite 上按行缓存布局绘制文本、背景色与光标，60fps 帧预算合并刷新。'
+            : 'No browser tab wrapper and no per-cell JS bridge. A Rust nshm native view draws cells, backgrounds and the cursor straight through Direct2D/DirectWrite with batched 60fps dirty-row snapshots.' }}</p>
+        </div>
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '懂中文 Windows 的终端' : 'Built for Chinese Windows' }}</h3>
+          <p>{{ isZh
+            ? 'ConPTY 按原生 UTF-8 契约处理，传统 cmd / GBK 场景自动或按 Profile 回退；CJK 宽字符（宽度 2）、emoji 与字体回退处理清晰，中英文混排不重叠。'
+            : 'ConPTY streams follow the native UTF-8 contract while legacy GBK/CP936 pipe scenarios get auto or per-profile fallback. CJK width-2 cells and font fallback stay aligned.' }}</p>
+        </div>
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '断连容错与 Pipe 后备' : 'Resilient PTY & pipe fallback' }}</h3>
+          <p>{{ isZh
+            ? '标准路径走 Windows ConPTY；在虚拟化或精简内核导致 CreatePseudoConsole 异常时，自动后备到独立管道会话，Shell 退出后原地提示一键重启，绝不闪退白屏。'
+            : 'Uses Windows ConPTY by default and falls back automatically to isolated pipe sessions on kernels where CreatePseudoConsole fails. Exited shells show an in-place restart card.' }}</p>
+        </div>
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '抗注入剪贴板与智能键位' : 'Safe clipboard & smart keys' }}</h3>
+          <p>{{ isZh
+            ? '多行粘贴默认弹出内联确认条，支持 bracketed paste 与防 \x1b[201~ 注入过滤。Ctrl+C 无选中时发中断、有选中时复制，符合终端直觉。'
+            : 'Multi-line pastes ask for confirmation inline, with bracketed paste and escape-marker stripping. Ctrl+C copies when a selection exists and interrupts otherwise.' }}</p>
+        </div>
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '签名自更新，可验证可回滚' : 'Signed updates with rollback' }}</h3>
+          <p>{{ isZh
+            ? '分离式 Ed25519 签名 latest.json 与逐资产 SHA256/签名双重校验，主源失败自动回退 GitHub Pages 镜像。便携版替换保留 data\\ 目录，失败自动恢复旧版本。'
+            : 'Detached Ed25519-signed latest.json plus per-asset SHA256 and signatures, with GitHub Pages mirror fallback. Portable updates preserve data\\ and roll back on failure.' }}</p>
+        </div>
+        <div class="nori-pillar">
+          <h3>{{ isZh ? '零遥测，完全开源' : 'Zero telemetry, fully open source' }}</h3>
+          <p>{{ isZh
+            ? '不收集任何使用统计、崩溃上传或设备指纹。唯一的网络请求是你开启时的更新检查（且可在设置中彻底关闭）。MIT 许可，欢迎审阅与贡献。'
+            : 'No usage analytics, crash uploads, or device fingerprints. The only network request is update checking (when enabled). MIT licensed.' }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="nori-section" aria-labelledby="nori-keys-title">
+      <h2 id="nori-keys-title">{{ isZh ? '精选快捷键速查' : 'Keyboard shortcuts at a glance' }}</h2>
+      <p class="nori-sub">
+        {{ isZh ? '全部快捷键可在设置中心或 config.json 的 keybindings 字段自定义。' : 'Every binding can be customized in Settings or config.json under keybindings.' }}
+      </p>
+      <div class="nori-kbd-grid">
+        <div v-for="item in keys" :key="item.k" class="nori-kbd-item">
+          <kbd>{{ item.k }}</kbd>
+          <span>{{ item.d }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="nori-section" style="text-align:center;padding-bottom:64px">
+      <h2>{{ isZh ? '开始使用 Nori' : 'Get started with Nori' }}</h2>
+      <p class="nori-sub">
+        {{ isZh ? '三分钟跑起来，或用 PowerShell $PROFILE 接入 OSC 7 与提示符集成。' : 'Up and running in three minutes — wire up OSC 7 and prompt integration in your PowerShell $PROFILE.' }}
+      </p>
+      <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:20px">
+        <a class="nori-dl-btn" style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;background:#0284c7;color:#fff;font-weight:600" :href="withBase(isZh ? '/zh/guide/getting-started.html' : '/guide/getting-started.html')">
+          {{ isZh ? '阅读快速开始文档 →' : 'Read the Quick Start →' }}
+        </a>
+        <a style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;border:1px solid var(--vp-c-divider);font-weight:600" :href="releaseUrl">
+          GitHub Releases (v0.1.0)
+        </a>
+      </div>
+    </section>
+  </div>
+</template>

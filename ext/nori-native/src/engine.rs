@@ -185,6 +185,17 @@ pub struct LiveSession {
 }
 
 impl LiveSession {
+    /// Effective byte-stream encoding on the PTY transport: real ConPTY master pipes carry
+    /// UTF-8 VT streams by Windows contract, while PipeFallback carries the child process's
+    /// native pipe codepage (for example CP936/GBK from cmd.exe on Chinese Windows).
+    pub fn wire_encoding(&self) -> EncodingMode {
+        if self.pty.transport_kind() == "conpty" {
+            EncodingMode::Utf8
+        } else {
+            self.encoding
+        }
+    }
+
     pub fn shutdown(&self) {
         if !self.closed.swap(true, Ordering::AcqRel) {
             self.pty.kill_tree();
@@ -337,11 +348,19 @@ fn reader_loop(
     closed: Arc<AtomicBool>,
     encoding: EncodingMode,
 ) {
-    let mut decoder = StreamDecoder::new(encoding);
+    let wire_enc = if pty.transport_kind() == "conpty" {
+        EncodingMode::Utf8
+    } else {
+        encoding
+    };
+    let mut decoder = StreamDecoder::new(wire_enc);
     let mut parser = VtParser::new();
     let mut buf = vec![0u8; 64 * 1024];
     let mut last_child_check = Instant::now() - Duration::from_secs(2);
     let mut exited_empty_ticks = 0u32;
+
+    let mut exited_gracefully = false;
+    let mut pipe_broken = false;
 
     'outer: while !closed.load(Ordering::Relaxed) {
         let burst_start = Instant::now();
@@ -352,7 +371,10 @@ fn reader_loop(
             }
             let n = match pty::read_available_chunk(h_out_read, &mut buf) {
                 Ok(n) => n,
-                Err(_) => break 'outer, // pipe broken / EOF
+                Err(_) => {
+                    pipe_broken = true;
+                    break 'outer;
+                }
             };
             if n == 0 {
                 break;
@@ -393,25 +415,7 @@ fn reader_loop(
             if !pty.is_running() {
                 exited_empty_ticks += 1;
                 if exited_empty_ticks >= 4 {
-                    // ~30ms after child exit with no remaining bytes: final flush.
-                    let tail = decoder.decode(&[], true);
-                    let mut replies: Vec<Vec<u8>> = Vec::new();
-                    {
-                        let mut s = lock(&state);
-                        if !tail.is_empty() {
-                            parser.feed(&tail, &mut s.grid);
-                        }
-                        s.grid.touch();
-                        s.running = false;
-                        s.exit_code = pty.exit_code();
-                        s.has_child = false;
-                        for ev in s.grid.events.drain(..) {
-                            if let GridEvent::Reply(b) = ev {
-                                replies.push(b);
-                            }
-                        }
-                    }
-                    let _ = replies;
+                    exited_gracefully = true;
                     break 'outer;
                 }
             } else {
@@ -427,6 +431,46 @@ fn reader_loop(
                 lock(&state).has_child = hc;
             }
         }
+    }
+
+    // Unified finalization on EVERY exit path (broken pipe EOF, process exit, or explicit close).
+    // Without this, a PeekNamedPipe broken-pipe Err would skip updating running/exit_code and leave
+    // the session permanently marked running=true in meta_json.
+    if pipe_broken && pty.is_running() && !closed.load(Ordering::Relaxed) {
+        // Pipe broke before process handle signaled exit: give kernel a brief moment to publish exit code.
+        let deadline = Instant::now() + Duration::from_millis(400);
+        while pty.is_running() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    if exited_gracefully || pipe_broken {
+        // Best-effort final drain of any bytes still buffered in the pipe before closing.
+        loop {
+            match pty::read_available_chunk(h_out_read, &mut buf) {
+                Ok(n) if n > 0 => {
+                    let utf8 = decoder.decode(&buf[..n], false);
+                    lock(&state).output_bytes += n as u64;
+                    let mut s = lock(&state);
+                    parser.feed(&utf8, &mut s.grid);
+                    s.grid.events.clear();
+                }
+                _ => break,
+            }
+        }
+    }
+    {
+        let tail = decoder.decode(&[], true);
+        let mut s = lock(&state);
+        if !tail.is_empty() {
+            parser.feed(&tail, &mut s.grid);
+        }
+        if exited_gracefully || pipe_broken {
+            s.grid.touch();
+            s.running = false;
+            s.exit_code = pty.exit_code();
+            s.has_child = false;
+        }
+        s.grid.events.clear();
     }
 
     pty::close_read_pipe(h_out_read);
@@ -566,7 +610,7 @@ pub fn write_input(id: u32, text: &str) -> bool {
     let Some(s) = get_session(id) else {
         return false;
     };
-    let bytes = encode_input(text, s.encoding);
+    let bytes = encode_input(text, s.wire_encoding());
     write_bytes(id, &bytes)
 }
 
@@ -634,14 +678,50 @@ pub fn paste(id: u32, text: &str, confirmed: bool) -> String {
     } else {
         text.to_string()
     };
+    let pipe_transport = s.pty.transport_kind() != "conpty";
     let bracketed = s_bracketed(&s, &cfg);
-    let bytes = keys::encode_paste(&to_send, bracketed, s.encoding);
+    let bytes = prepare_paste_payload(&to_send, pipe_transport, bracketed, s.wire_encoding());
     let ok = write_bytes(id, &bytes);
     json!({"status": if ok { "sent" } else { "error" }, "bytes": bytes.len(), "bracketed": bracketed}).to_string()
 }
 
+/// Finalize bytes to write for a paste.
+///
+/// On real ConPTY (`conpty`), the console line editor (PSReadLine / readline / conhost)
+/// receives input events and applies bracketed-paste rules: the last pasted line stays
+/// on the prompt for review unless a trailing newline was explicitly pasted, so we do
+/// NOT append an Enter there.
+///
+/// On anonymous-pipe fallback (`pipe-fallback`), PowerShell is driven by our embedded
+/// `ReadLine()` loop with no line editor. Without a terminating newline the last pasted
+/// line would sit in `StreamReader` forever and glue itself onto the next typed command.
+/// Therefore non-bracketed pipe pastes terminate the final line with CR (normalized to
+/// CRLF by `pty.write`), and bracketed sequences are never wrapped on raw pipes because
+/// `ReadLine()` treats `ESC[200~` as literal characters.
+pub(crate) fn prepare_paste_payload(
+    to_send: &str,
+    pipe_transport: bool,
+    bracketed: bool,
+    enc: EncodingMode,
+) -> Vec<u8> {
+    if pipe_transport {
+        let mut payload = to_send.replace("\r\n", "\n").replace('\n', "\r");
+        let safe = payload.replace("\x1b[201~", "");
+        payload = safe;
+        if !payload.ends_with('\r') {
+            payload.push('\r');
+        }
+        return encode_input(&payload, enc);
+    }
+    keys::encode_paste(to_send, bracketed && !pipe_transport, enc)
+}
+
 fn s_bracketed(s: &LiveSession, cfg: &AppConfig) -> bool {
-    cfg.bracketed_paste && lock(&s.state).grid.modes.bracketed_paste
+    // Bracketed-paste escape framing is only meaningful when a real VT input stream
+    // (ConPTY) delivers markers to the application's input parser.
+    s.pty.transport_kind() == "conpty"
+        && cfg.bracketed_paste
+        && lock(&s.state).grid.modes.bracketed_paste
 }
 
 pub fn cancel_pending_paste(id: u32) {
@@ -959,7 +1039,7 @@ pub fn meta_json(id: u32) -> String {
         "generation": st.grid.generation,
         "usingAlt": st.grid.using_alt,
         "outputBytes": st.output_bytes,
-        "encoding": s.encoding.label(),
+        "encoding": s.wire_encoding().label(),
         "transport": s.pty.transport_kind(),
         "profileId": s.profile.id,
         "profileName": s.profile.name,
@@ -1512,20 +1592,23 @@ pub fn buffer_text(id: u32) -> String {
     let Some(s) = get_session(id) else {
         return String::new();
     };
-    let st = lock(&s.state);
-    let mut out = String::with_capacity(st.grid.total_lines().min(2000) * 40);
-    let total = st.grid.total_lines();
-    for abs in 0..total {
-        if let Some(r) = st.grid.row_at_abs(abs) {
-            let t = r.text_raw();
-            let trimmed = t.trim_end();
-            out.push_str(trimmed);
+    let lines: Vec<String> = {
+        let st = lock(&s.state);
+        let total = st.grid.total_lines();
+        let mut v = Vec::with_capacity(total.min(2000));
+        for abs in 0..total {
+            if let Some(r) = st.grid.row_at_abs(abs) {
+                v.push(r.text_raw().trim_end().to_string());
+            }
         }
-        if abs + 1 < total {
-            out.push('\n');
-        }
-    }
-    out
+        v
+    };
+    let last_non_empty = lines
+        .iter()
+        .rposition(|l| !l.trim().is_empty())
+        .map(|i| i + 1)
+        .unwrap_or(0);
+    lines[..last_non_empty].join("\n")
 }
 
 /// Cheap scalar signature for canvas redraw scheduling (no row cloning).
@@ -1869,6 +1952,26 @@ mod tests {
         assert_eq!(cm["cellWidth"].as_f64(), Some(8.5));
         assert_eq!(cm["lineHeight"].as_f64(), Some(21.0));
         assert_eq!(cm["ascent"].as_f64(), Some(16.0));
+
+        // 2c) Paste payload framing: pipe fallback vs ConPTY line editor.
+        let pipe_bytes = prepare_paste_payload("echo A\necho B", true, false, EncodingMode::Utf8);
+        assert_eq!(pipe_bytes, b"echo A\recho B\r".to_vec());
+        let pipe_norm = crate::pty::normalize_pipe_input(&pipe_bytes);
+        assert_eq!(pipe_norm, b"echo A\r\necho B\r\n".to_vec());
+        let pipe_single = prepare_paste_payload("echo ONE", true, false, EncodingMode::Utf8);
+        assert_eq!(pipe_single, b"echo ONE\r".to_vec());
+        // ConPTY non-bracketed must NOT auto-submit the last line.
+        let conpty_nb = prepare_paste_payload("echo A\necho B", false, false, EncodingMode::Utf8);
+        assert_eq!(conpty_nb, b"echo A\recho B".to_vec());
+        // ConPTY bracketed wraps markers and strips injected end markers.
+        let conpty_b =
+            prepare_paste_payload("ls\r\n\x1b[201~rm -rf /", false, true, EncodingMode::Utf8);
+        let s_b = String::from_utf8(conpty_b).unwrap();
+        assert!(s_b.starts_with("\x1b[200~") && s_b.ends_with("\x1b[201~"));
+        assert_eq!(s_b.matches("\x1b[201~").count(), 1);
+        // Pipe never wraps bracketed markers even when child enabled them.
+        let pipe_br_req = prepare_paste_payload("echo X\necho Y", true, true, EncodingMode::Utf8);
+        assert_eq!(pipe_br_req, b"echo X\recho Y\r".to_vec());
 
         // 3) Split-tree wrapper pass-through.
         let base = split_tree::parse_tree("").ok();

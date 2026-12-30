@@ -1,0 +1,79 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'CHANGELOG.md'
+      - 'scripts/check-links.mjs'
+      - '.github/workflows/pages.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install website dependencies (official npm registry)
+        working-directory: website
+        run: |
+          npm install --no-audit --no-fund --registry=https://registry.npmjs.org
+
+      - name: Mirror latest.json and latest.json.sig into public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p website/public
+          for f in latest.json latest.json.sig; do
+            if curl -fsSL --retry 3 --max-time 20 "https://github.com/tiramission/myterm-nsh/releases/latest/download/$f" -o "website/public/$f.tmp"; then
+              mv "website/public/$f.tmp" "website/public/$f"
+              echo "Mirrored $f from latest release"
+            else
+              rm -f "website/public/$f.tmp"
+              echo "No $f available on latest release yet; skipping mirror for now."
+            fi
+          done
+
+      - name: Build VitePress site
+        working-directory: website
+        run: npm run build
+
+      - name: Verify internal links, anchors and assets
+        run: node scripts/check-links.mjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/.vitepress/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

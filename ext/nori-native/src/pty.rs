@@ -104,18 +104,21 @@ pub const PIPE_PS_BOOTSTRAP: &str = r#"[Console]::InputEncoding = New-Object Sys
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 if ($PSStyle) { $PSStyle.OutputRendering = 'ANSI' }
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NoriPipeExit { [DllImport("ntdll.dll")] static extern int NtTerminateProcess(IntPtr hProcess, uint uExitCode); [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess(); public static void Kill(int code) { NtTerminateProcess(GetCurrentProcess(), (uint)code); } }'
 Write-Host ('PowerShell ' + $PSVersionTable.PSVersion.ToString() + ' - pipe session')
 while ($true) {
-  [Console]::Out.Write('PS ' + (Get-Location).ProviderPath + '> ')
-  [Console]::Out.Flush()
-  $line = [Console]::In.ReadLine()
-  if ($null -eq $line) { break }
-  if ($line -match '^\s*exit(\s+(\d+))?\s*$') { $c = 0; if ($Matches.Count -gt 2 -and $Matches[2]) { $c = [int]$Matches[2] }; [Environment]::Exit($c) }
   try {
-    & { Invoke-Expression -Command $line } 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "`r`n") }
+    [Console]::Out.Write('PS ' + (Get-Location).ProviderPath + '> ')
+    [Console]::Out.Flush()
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line) { [NoriPipeExit]::Kill(0); break }
+    if ([string]::IsNullOrWhiteSpace($line)) { continue }
+    if ($line -match '^\s*exit(\s+(\d+))?\s*$') { $c = 0; if ($Matches.Count -gt 2 -and $Matches[2]) { $c = [int]$Matches[2] }; [NoriPipeExit]::Kill($c); break }
+    # Isolate native child stdin from our control pipe ($null pipeline item) to avoid stdin pump contention.
+    $null | & { Invoke-Expression -Command $line } 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "`r`n") }
     [Console]::Out.Flush()
   } catch {
-    [Console]::Out.Write($_.ToString() + "`r`n")
+    [Console]::Out.Write(($_.Exception.Message) + "`r`n")
     [Console]::Out.Flush()
   }
 }"#;
@@ -613,7 +616,7 @@ impl ConPty {
         for pid in sorted {
             unsafe {
                 if let Ok(hp) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-                    let _ = TerminateProcess(hp, 0xC000013A);
+                    let _ = TerminateProcess(hp, 1);
                     close_raw_handle(hp);
                 }
             }
@@ -896,5 +899,91 @@ mod tests {
         assert_eq!(pty.exit_code(), Some(5));
         pty.close_io();
         close_read_pipe(h_out);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pipe_pwsh_repl_handles_blank_line_and_immediate_post_ctrlc_exit() {
+        let pair = ConPty::spawn_pipe_fallback(
+            "pwsh.exe",
+            &["-NoProfile".into()],
+            None,
+            &BTreeMap::new(),
+            120,
+            30,
+        );
+        let Ok((pty, h_out)) = pair else { return };
+        assert_eq!(pty.transport(), PtyTransport::PipeFallback);
+        let out: std::sync::Arc<std::sync::Mutex<String>> =
+            std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let out2 = out.clone();
+        let reader = std::thread::spawn(move || {
+            let mut buf = vec![0u8; 16 * 1024];
+            loop {
+                match read_available_chunk(h_out, &mut buf) {
+                    Ok(n) if n > 0 => {
+                        out2.lock()
+                            .unwrap()
+                            .push_str(&String::from_utf8_lossy(&buf[..n]));
+                    }
+                    Ok(_) => std::thread::sleep(Duration::from_millis(5)),
+                    Err(_) => break,
+                }
+            }
+        });
+        std::thread::sleep(Duration::from_millis(1400));
+        // Empty Enter must be a clean no-op, not Invoke-Expression binding error.
+        let _ = pty.write(b"\r");
+        std::thread::sleep(Duration::from_millis(800));
+        {
+            let s = out.lock().unwrap();
+            assert!(
+                !s.contains("Cannot bind argument"),
+                "blank line errored: {s}"
+            );
+            assert!(s.contains("pipe session"), "expected REPL banner: {s}");
+        }
+        // Start ping, Ctrl+C, and immediately exit 7 as soon as child is observed gone.
+        let _ = pty.write(b"ping -n 60 127.0.0.1\r");
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < Duration::from_secs(10) {
+            if !descendant_pids(pty.child_pid).is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            !descendant_pids(pty.child_pid).is_empty(),
+            "ping child never started"
+        );
+        std::thread::sleep(Duration::from_millis(900));
+        let _ = pty.write(b"\x03");
+        let t1 = std::time::Instant::now();
+        while t1.elapsed() < Duration::from_secs(5) {
+            if descendant_pids(pty.child_pid).is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        assert!(
+            descendant_pids(pty.child_pid).is_empty(),
+            "ping child not killed by Ctrl+C"
+        );
+        assert!(
+            pty.is_running(),
+            "shell itself must survive child interrupt"
+        );
+        assert!(pty.write(b"exit 7\r").is_ok());
+        let t2 = std::time::Instant::now();
+        while t2.elapsed() < Duration::from_secs(12) && pty.is_running() {
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        assert!(
+            !pty.is_running(),
+            "shell must exit on immediate post-Ctrl+C exit 7"
+        );
+        assert_eq!(pty.exit_code(), Some(7));
+        pty.close_io();
+        let _ = reader.join();
     }
 }

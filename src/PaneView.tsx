@@ -1,0 +1,593 @@
+import { effect, signal, Text, View } from "nsh";
+import type { KeyEvent, MouseEvent, PressEvent, ViewRef, WheelEvent } from "nsh";
+import { Menu } from "nsh/desktop";
+import { Term, TerminalSurface } from "nori-native";
+import type { LeafNode, MetaInfo } from "./types";
+import { clamp } from "./types";
+import {
+  activeTab,
+  closePaneNow,
+  commandOpen,
+  config,
+  copySelection,
+  focusDirection,
+  focusNonce,
+  focusPane,
+  imeState,
+  cancelPendingPaste,
+  pasteGuard,
+  setImeComposition,
+  isAppShortcutEvent,
+  metas,
+  pasteClipboard,
+  refreshMetas,
+  requestClosePane,
+  restartPane,
+  runCommand,
+  searchOpen,
+  splitPane,
+  termColors as termColorsSig,
+  ui as uiSig,
+  viewMode,
+} from "./store";
+
+const U = () => uiSig();
+const C = () => termColorsSig();
+
+const SPECIAL_KEYS = new Set([
+  "enter", "backspace", "tab", "escape",
+  "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "delete", "insert",
+  "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+]);
+
+const CAPTURE_KEYS: string[] = (() => {
+  const keys = [
+    "enter", "shift+enter", "backspace", "shift+backspace", "tab", "shift+tab", "escape",
+    "up", "down", "left", "right", "shift+up", "shift+down", "shift+left", "shift+right",
+    "home", "end", "pageup", "pagedown", "delete", "insert",
+    "ctrl+space", "alt+enter",
+  ];
+  for (let i = 1; i <= 12; i++) keys.push(`f${i}`);
+  for (let c = 97; c <= 122; c++) {
+    keys.push(`ctrl+${String.fromCharCode(c)}`);
+  }
+  return keys;
+})();
+
+export interface PaneProps {
+  tabKey: string;
+  pane: LeafNode;
+  isFocused: boolean;
+  isActiveTab: boolean;
+}
+
+export function PaneView(props: PaneProps) {
+  const sid = props.pane.sessionId;
+  const paneId = props.pane.paneId;
+
+  const localFocus = signal<boolean>(props.isFocused);
+  const compText = (): string => {
+    const st = imeState();
+    return st && st.paneId === paneId ? st.text : "";
+  };
+  const boundsRect = { x: 0, y: 0, w: 0, h: 0 };
+  let lastCols = 0;
+  let lastRows = 0;
+  let draggingSelect = false;
+  let rootRef: ViewRef | null = null;
+  let innerRef: ViewRef | null = null;
+  let imeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cellSize = (): { cw: number; lh: number } => {
+    try {
+      const m = JSON.parse(Term.cellMetricsJson()) as { cellWidth: number; lineHeight: number };
+      if (m.cellWidth > 2 && m.lineHeight > 4) return { cw: m.cellWidth, lh: m.lineHeight };
+    } catch {
+      // Fall back to approximate cell size before first canvas measurement.
+    }
+    const fs = config().fontSize || 14;
+    return { cw: fs * 0.6, lh: fs * (config().lineHeight || 1.35) };
+  };
+
+  const fitGrid = (w: number, h: number) => {
+    boundsRect.w = w;
+    boundsRect.h = h;
+    if (w < 50 || h < 30) return;
+    const { cw, lh } = cellSize();
+    const cols = clamp(Math.floor((w - 8) / cw), 2, 500);
+    const rows = clamp(Math.floor(h / lh), 1, 200);
+    if (cols !== lastCols || rows !== lastRows) {
+      lastCols = cols;
+      lastRows = rows;
+      Term.resize(sid, cols, rows);
+    }
+  };
+
+  const readMeta = (): MetaInfo => {
+    const cached = metas()[sid];
+    if (cached) return cached;
+    try {
+      return JSON.parse(Term.metaJson(sid)) as MetaInfo;
+    } catch {
+      return { exists: true, running: true, exitCode: 0, cols: 80, rows: 24, cursorCol: 0, cursorRow: 0 };
+    }
+  };
+
+  const updateImePosition = () => {
+    if (!innerRef) return;
+    innerRef.measure().then((m) => {
+      if (!m) return;
+      const meta = readMeta();
+      const { cw, lh } = cellSize();
+      const col = Math.min(meta.cols ?? 100, meta.cursorCol ?? 0);
+      const row = Math.min(meta.rows ?? 24, meta.cursorRow ?? 0);
+      const cx = m.pagePosition.x + 4 + col * cw;
+      const cy = m.pagePosition.y + row * lh;
+      Term.setImeCursorPos(cx, cy, cw, lh);
+    }).catch(() => {});
+  };
+
+  const scheduleImeUpdate = () => {
+    if (imeTimer) clearTimeout(imeTimer);
+    imeTimer = setTimeout(() => updateImePosition(), 35);
+  };
+
+  // React to focus changes and explicit focus requests from store actions.
+  effect(() => {
+    const f = focusNonce();
+    void f;
+    const shouldFocus =
+      props.isFocused &&
+      props.isActiveTab &&
+      viewMode() === "terminal" &&
+      !commandOpen() &&
+      !searchOpen();
+    // Defer signal write outside the synchronous effect pass (NSH reactive graph rule).
+    const t = setTimeout(() => {
+      localFocus.set(shouldFocus);
+      if (shouldFocus) {
+        rootRef?.focus();
+        scheduleImeUpdate();
+      }
+    }, shouldFocus ? 10 : 0);
+    return () => clearTimeout(t);
+  });
+
+  // Keep IME candidate anchor following cursor as it moves in the focused pane.
+  effect(() => {
+    if (!props.isFocused || !props.isActiveTab) return;
+    const m = metas()[sid];
+    if (m) {
+      void m.cursorCol;
+      void m.cursorRow;
+      scheduleImeUpdate();
+    }
+  });
+
+  // Re-fit after initial font metrics settle.
+  setTimeout(() => fitGrid(boundsRect.w, boundsRect.h), 350);
+
+  const focusAndSync = () => {
+    localFocus.set(true);
+    focusPane(props.tabKey, paneId);
+    setTimeout(() => rootRef?.focus(), 0);
+  };
+
+  const posToCell = (x: number, y: number) => {
+    const { cw, lh } = cellSize();
+    const m = readMeta();
+    const col = clamp(Math.floor(x / cw), 0, Math.max(0, (m.cols ?? 80) - 1));
+    const rowOnScreen = clamp(Math.floor(y / lh), 0, Math.max(0, (m.rows ?? 24) - 1));
+    const sb = m.scrollbackLen ?? 0;
+    const off = m.scrollOffset ?? 0;
+    const firstAbsLine = Math.max(0, sb - off);
+    return { col, line: Math.max(0, firstAbsLine + rowOnScreen), screenRow: rowOnScreen };
+  };
+
+  const handleKeyDown = (e: KeyEvent) => {
+    if (!props.isActiveTab) return;
+    localFocus.set(true);
+    if (e.isComposing || compText()) return;
+    const m = e.modifiers;
+    const ctrl = m.control && !m.altGraph;
+    const alt = m.alt || m.altGraph;
+    const shift = m.shift;
+    const lk = e.key.toLowerCase();
+
+    // Smart Ctrl+C / Ctrl+V
+    if (ctrl && !alt && lk === "c") {
+      if (config().smartCtrlC && Term.hasSelection(sid)) {
+        copySelection(sid);
+        return;
+      }
+      Term.writeKey(sid, "c", e.code, true, false, shift, false);
+      return;
+    }
+    if (ctrl && !alt && lk === "v" && config().smartCtrlV) {
+      void pasteClipboard(sid);
+      return;
+    }
+    if (lk === "escape" && pasteGuard()) {
+      cancelPendingPaste();
+      return;
+    }
+    if (lk === "escape" && Term.hasSelection(sid)) {
+      Term.clearSelection(sid);
+      return;
+    }
+
+    if (isAppShortcutEvent(e)) return;
+
+    const specialName = e.key.toLowerCase();
+    if (SPECIAL_KEYS.has(specialName) || e.key === " ") {
+      Term.writeKey(sid, e.key === " " ? "space" : e.key, e.code, ctrl, alt, shift, m.platform);
+      return;
+    }
+    if (ctrl || alt) {
+      if (e.key.length === 1 || e.code.startsWith("Key")) {
+        Term.writeKey(sid, e.key, e.code, ctrl, alt, shift, m.platform);
+      }
+    }
+  };
+
+  const handleWheel = (e: WheelEvent) => {
+    if (!props.isActiveTab) return;
+    const { col, screenRow } = posToCell(e.position.x, e.position.y);
+    const lines = e.deltaMode === "lines"
+      ? Math.max(1, Math.round(Math.abs(e.delta.y) || 1))
+      : Math.max(1, Math.round(Math.abs(e.delta.y) / 24));
+    const goingUp = e.delta.y < 0;
+    if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) {
+      const btn = goingUp ? 64 : 65;
+      for (let i = 0; i < Math.min(10, lines); i++) {
+        Term.mouseReport(sid, btn, col, screenRow, false, false, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, goingUp ? 1 : -1);
+      }
+      return;
+    }
+    Term.scrollLines(sid, goingUp ? lines * 3 : -lines * 3);
+  };
+
+  const handlePressDown = (e: PressEvent) => {
+    focusAndSync();
+    const m = e.modifiers;
+    const { col, line, screenRow } = posToCell(e.position.x, e.position.y);
+    if (Term.mouseReportingEnabled(sid) && !m.shift) {
+      if (e.clickCount === 1) {
+        Term.mouseReport(sid, 0, col, screenRow, false, false, m.control, m.alt, m.shift, 0);
+      }
+      return;
+    }
+    if (e.clickCount >= 2) {
+      Term.selectWord(sid, line, col);
+      draggingSelect = false;
+      return;
+    }
+    if (m.shift && Term.hasSelection(sid)) {
+      Term.selectionUpdate(sid, line, col);
+      Term.selectionEnd(sid);
+      return;
+    }
+    Term.selectionBegin(sid, line, col, m.alt);
+    draggingSelect = true;
+  };
+
+  const handleMouseMove = (e: MouseEvent) => {
+    if (!props.isActiveTab) return;
+    const { col, line, screenRow } = posToCell(e.position.x, e.position.y);
+    if (draggingSelect || e.pressedButton === "left") {
+      if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) {
+        Term.mouseReport(sid, 32, col, screenRow, false, true, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
+      } else {
+        Term.selectionUpdate(sid, line, col);
+      }
+      return;
+    }
+    if (Term.mouseReportingEnabled(sid)) {
+      Term.mouseReport(sid, 35, col, screenRow, false, true, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
+    }
+  };
+
+  const handleMouseUp = (e: MouseEvent) => {
+    if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) {
+      const { col, screenRow } = posToCell(e.position.x, e.position.y);
+      Term.mouseReport(sid, 0, col, screenRow, true, false, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
+    }
+    if (draggingSelect) {
+      Term.selectionEnd(sid);
+      draggingSelect = false;
+    }
+  };
+
+  const openContextMenu = (pagePos: { x: number; y: number }) => {
+    const kb = config().keybindings || {};
+    void Menu.popup(
+      [
+        {
+          label: "复制",
+          shortcut: kb.copy || "ctrl+shift+c",
+          disabled: !Term.hasSelection(sid),
+          onSelect: () => copySelection(sid),
+        },
+        {
+          label: "粘贴",
+          shortcut: kb.paste || "ctrl+shift+v",
+          onSelect: () => void pasteClipboard(sid),
+        },
+        {
+          label: "全选",
+          onSelect: () => Term.selectAll(sid),
+        },
+        {
+          label: "回到底部",
+          onSelect: () => Term.scrollLines(sid, -1000000),
+        },
+        { type: "separator" },
+        {
+          label: "向右分屏",
+          shortcut: kb.splitRight || "ctrl+shift+d",
+          onSelect: () => {
+            focusPane(props.tabKey, paneId);
+            splitPane("row");
+          },
+        },
+        {
+          label: "向下分屏",
+          shortcut: kb.splitDown || "alt+shift+d",
+          onSelect: () => {
+            focusPane(props.tabKey, paneId);
+            splitPane("column");
+          },
+        },
+        { type: "separator" },
+        {
+          label: "搜索回滚…",
+          shortcut: kb.search || "ctrl+f",
+          onSelect: () => runCommand("search"),
+        },
+        {
+          label: "重启 Shell",
+          onSelect: () => restartPane(sid),
+        },
+        {
+          label: "关闭面板",
+          shortcut: kb.closePane || "ctrl+shift+w",
+          onSelect: () => {
+            focusPane(props.tabKey, paneId);
+            requestClosePane(props.tabKey, paneId);
+          },
+        },
+        { type: "separator" },
+        {
+          label: "打开设置",
+          shortcut: kb.settings || "ctrl+alt+s",
+          onSelect: () => runCommand("settings"),
+        },
+      ],
+      pagePos
+    );
+  };
+
+  return (
+    <View
+      ref={(r: ViewRef | null) => { rootRef = r; }}
+      testID={`pane-${paneId}`}
+      focusable={true}
+      captureKeys={CAPTURE_KEYS}
+      onFocus={() => {
+        localFocus.set(true);
+        focusPane(props.tabKey, paneId);
+        scheduleImeUpdate();
+      }}
+      onBlur={() => localFocus.set(false)}
+      style={{
+        flex: 1,
+        flexDirection: "column",
+        backgroundColor: C().background,
+        borderWidth: 1,
+        borderColor: props.isFocused ? U().accent : U().border,
+        borderRadius: 6,
+        overflow: "hidden",
+      }}
+    >
+      {/* Compact pane title bar */}
+      <View
+        style={{
+          height: 28,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          backgroundColor: props.isFocused ? U().surfaceAlt : U().surface,
+          paddingLeft: 10,
+          paddingRight: 6,
+          borderBottomWidth: 1,
+          borderBottomColor: U().border,
+          flexShrink: 0,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 }}>
+          <View
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: 4,
+              backgroundColor: metas()[sid]?.running !== false ? U().success : U().textMuted,
+              marginRight: 7,
+              flexShrink: 0,
+            }}
+          />
+          <Text
+            style={{ numberOfLines: 1, 
+              fontSize: 11,
+              fontWeight: props.isFocused ? "600" : "400",
+              color: props.isFocused ? U().text : U().textSecondary,
+              flexShrink: 1,
+            }}
+          >
+            {paneTitleText(sid, props.pane.profileId)}
+          </Text>
+          {metas()[sid]?.transport === "pipe-fallback" ? (
+            <Text style={{ fontSize: 9, color: U().textMuted, marginLeft: 8, flexShrink: 0 }}>pipe</Text>
+          ) : null}
+        </View>
+        <View
+          testID={`pane-close-${paneId}`}
+          onPress={() => {
+            focusPane(props.tabKey, paneId);
+            requestClosePane(props.tabKey, paneId);
+          }}
+          hoverStyle={{ backgroundColor: U().hover }}
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: 4,
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        >
+          <Text style={{ fontSize: 12, color: U().textMuted }}>×</Text>
+        </View>
+      </View>
+
+      {/* Interactive terminal canvas + input host */}
+      <View
+        ref={(r: ViewRef | null) => { innerRef = r; }}
+        testID={`term-input-${paneId}`}
+        focusable={true}
+        style={{ flex: 1, position: "relative", backgroundColor: C().background, overflow: "hidden" }}
+        onLayout={(e) => fitGrid(e.bounds.size.width, e.bounds.size.height)}
+        onKeyDown={handleKeyDown}
+        onTextInput={(e) => {
+          if (!props.isActiveTab) return;
+          if (e.text) {
+            Term.writeInput(sid, e.text);
+            setImeComposition(null, "");
+            scheduleImeUpdate();
+          }
+        }}
+        onCompositionChange={(e) => {
+          setImeComposition(paneId, e.composing ? e.text : "");
+          scheduleImeUpdate();
+        }}
+        onPressDown={handlePressDown}
+        onPressUp={() => {
+          if (draggingSelect) {
+            Term.selectionEnd(sid);
+            draggingSelect = false;
+          }
+        }}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onWheel={handleWheel}
+        onContextMenu={(e) => openContextMenu(e.pagePosition)}
+      >
+        <TerminalSurface
+          sessionId={sid}
+          fontSize={config().fontSize}
+          lineHeight={config().lineHeight}
+          fontFamily={config().fontFamily}
+          cursorBlink={config().cursorBlink}
+          focused={localFocus() && props.isFocused}
+          style={{ width: "100%", height: "100%" }}
+        />
+
+        {compText() && props.isActiveTab ? (
+          <View
+            testID={`ime-preview-${paneId}`}
+            style={{
+              position: "absolute",
+              left: 12,
+              bottom: 12,
+              backgroundColor: U().elevated,
+              borderColor: U().accent,
+              borderWidth: 1,
+              borderRadius: 5,
+              paddingLeft: 10,
+              paddingRight: 10,
+              paddingTop: 5,
+              paddingBottom: 5,
+              flexDirection: "row",
+              alignItems: "center",
+            }}
+          >
+            <Text style={{ fontSize: 11, color: U().accent, marginRight: 8 }}>IME</Text>
+            <Text style={{ fontSize: 14, color: U().text }}>{compText()}</Text>
+          </View>
+        ) : null}
+
+        {metas()[sid] && metas()[sid].exists && !metas()[sid].running ? (
+          <View
+            testID={`pane-exited-${paneId}`}
+            style={{
+              position: "absolute",
+              top: 16,
+              left: 16,
+              right: 16,
+              backgroundColor: U().surface,
+              borderWidth: 1,
+              borderColor: U().border,
+              borderRadius: 8,
+              padding: 16,
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "600", color: U().text }}>
+              {`进程已退出（退出码 ${metas()[sid].exitCode}）`}
+            </Text>
+            <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 6 }}>
+              按 Enter 重启 Shell，或 Ctrl+Shift+W 关闭当前面板。
+            </Text>
+            <View style={{ flexDirection: "row", marginTop: 12 }}>
+              <View
+                testID={`pane-restart-${paneId}`}
+                onPress={() => restartPane(sid)}
+                hoverStyle={{ opacity: 0.88 }}
+                style={{
+                  backgroundColor: U().accent,
+                  borderRadius: 5,
+                  paddingLeft: 12,
+                  paddingRight: 12,
+                  paddingTop: 6,
+                  paddingBottom: 6,
+                  cursor: "pointer",
+                }}
+              >
+                <Text style={{ fontSize: 12, color: U().accentText, fontWeight: "600" }}>重启 Shell</Text>
+              </View>
+              <View
+                onPress={() => closePaneNow(props.tabKey, paneId)}
+                style={{
+                  marginLeft: 8,
+                  backgroundColor: U().surfaceAlt,
+                  borderRadius: 5,
+                  paddingLeft: 12,
+                  paddingRight: 12,
+                  paddingTop: 6,
+                  paddingBottom: 6,
+                  cursor: "pointer",
+                }}
+              >
+                <Text style={{ fontSize: 12, color: U().textSecondary }}>关闭面板</Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function paneTitleText(sid: number, fallbackProfile: string): string {
+  const m = metas()[sid];
+  const base = m?.profileName || fallbackProfile || "Shell";
+  const cwd = m?.cwd || "";
+  if (!cwd) return base;
+  const norm = cwd.replace(/\//g, "\\").replace(/\\+$/, "");
+  const parts = norm.split("\\").filter(Boolean);
+  const short = parts.length > 0 ? parts[parts.length - 1] : norm;
+  return `${base} · ${short}`;
+}
+
+void activeTab;
+void focusDirection;
+void refreshMetas;

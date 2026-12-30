@@ -10,6 +10,22 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+fn last_ime_anchor_slot() -> &'static std::sync::Mutex<Option<[f32; 4]>> {
+    static SLOT: std::sync::OnceLock<std::sync::Mutex<Option<[f32; 4]>>> =
+        std::sync::OnceLock::new();
+    SLOT.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn anchor_json_value() -> serde_json::Value {
+    let g = last_ime_anchor_slot()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    match *g {
+        Some([x, y, w, h]) => serde_json::json!({ "x": x, "y": y, "w": w, "h": h }),
+        None => serde_json::Value::Null,
+    }
+}
+
 #[cfg(windows)]
 fn hidden_command(program: &str) -> std::process::Command {
     use std::os::windows::process::CommandExt;
@@ -658,7 +674,7 @@ pub fn ime_positions_json() -> String {
         let mut found = HWND::default();
         let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut HWND as isize));
         if found.0.is_null() {
-            return serde_json::json!({"found": false}).to_string();
+            return serde_json::json!({"found": false, "anchor": anchor_json_value()}).to_string();
         }
         let himc = ImmGetContext(found);
         let mut comp: windows::Win32::UI::Input::Ime::COMPOSITIONFORM = std::mem::zeroed();
@@ -705,6 +721,7 @@ pub fn ime_positions_json() -> String {
             "candStyle": if cand_ok { cand.dwStyle } else { 0 },
             "candX": cand_pt.x,
             "candY": cand_pt.y,
+            "anchor": anchor_json_value(),
         })
         .to_string()
     }
@@ -712,7 +729,7 @@ pub fn ime_positions_json() -> String {
 
 #[cfg(not(windows))]
 pub fn ime_positions_json() -> String {
-    "{\"found\":false}".into()
+    serde_json::json!({ "found": false, "anchor": anchor_json_value() }).to_string()
 }
 
 #[cfg(windows)]
@@ -742,11 +759,16 @@ pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32
         BOOL(1)
     }
 
+    *last_ime_anchor_slot()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some([client_x, client_y, cell_w, cell_h]);
+
     unsafe {
         let mut found = HWND::default();
         let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut HWND as isize));
         if found.0.is_null() {
-            return false;
+            // Headless/offscreen window: anchor is tracked for preview and applied to IMM once visible.
+            return true;
         }
         let dpi = GetDpiForWindow(found);
         let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
@@ -756,7 +778,7 @@ pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32
         let h = (cell_h * scale).max(8.0).round() as i32;
         let himc = ImmGetContext(found);
         if himc.0.is_null() {
-            return false;
+            return true;
         }
         let comp = COMPOSITIONFORM {
             dwStyle: 0x0001, // CFS_RECT
@@ -787,8 +809,11 @@ pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32
 }
 
 #[cfg(not(windows))]
-pub fn set_ime_cursor_pos(_client_x: f32, _client_y: f32, _cell_w: f32, _cell_h: f32) -> bool {
-    false
+pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32) -> bool {
+    *last_ime_anchor_slot()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some([client_x, client_y, cell_w, cell_h]);
+    true
 }
 
 #[cfg(test)]

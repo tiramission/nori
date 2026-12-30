@@ -139,6 +139,7 @@ pub fn init_runtime_hooks() {
         {
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1400));
+                let cfg = engine::app_config();
                 let payload = json!({
                     "ok": true,
                     "product": "Nori",
@@ -149,6 +150,10 @@ pub fn init_runtime_hooks() {
                     "msix": sys::is_msix_package(),
                     "dataDir": paths::global().data_dir.to_string_lossy(),
                     "logsDir": paths::global().logs_dir.to_string_lossy(),
+                    "configFile": paths::global().config_file().to_string_lossy(),
+                    "fontSize": cfg.font_size,
+                    "theme": cfg.theme,
+                    "explorerMenu": sys::explorer_menu_enabled(),
                     "engine": "nori-native",
                 });
                 let mp = PathBuf::from(&marker_path);

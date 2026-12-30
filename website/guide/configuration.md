@@ -1,0 +1,134 @@
+# Configuration Reference
+
+## File locations
+
+Where Nori stores its files depends on **Standard Mode** vs **Portable Mode**, decided once at startup by checking for `portable.flag` next to `Nori.exe`:
+
+| File / folder | Standard Mode (no `portable.flag`) | Portable Mode (`portable.flag` present) |
+| --- | --- | --- |
+| Configuration file | `%APPDATA%\Nori\config.json` | `<exe-dir>\data\config.json` |
+| Session restore state | `%APPDATA%\Nori\session.json` | `<exe-dir>\data\session.json` |
+| Data directory | `%APPDATA%\Nori` | `<exe-dir>\data` |
+| Logs directory | `%LOCALAPPDATA%\Nori\logs` | `<exe-dir>\data\logs` |
+| Cache directory | `%LOCALAPPDATA%\Nori\cache` | `<exe-dir>\data\cache` |
+
+In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALAPPDATA%\Nori`. You can also check exact active paths at runtime in **About → 诊断信息 (Diagnostic info)**.
+
+## Editing configuration
+
+- Use the built-in **Settings** GUI (`Ctrl+Alt+S`) — edits are saved immediately and applied live to running sessions (font size, line height, theme, cursor style, paste confirmation, keybindings).
+- Or edit `config.json` directly in your favorite editor and restart Nori (or trigger config reload from the command palette / Settings).
+- If `config.json` is malformed JSON, Nori **does not crash** — it falls back to defaults and displays a non-blocking notice (`configNotice`) in the UI explaining that the configuration file was invalid. The corrupted file on disk is left untouched until you save a new configuration.
+
+## Top-level fields and defaults
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | Comma-separated font stack; CJK characters fall back to Microsoft YaHei and emoji to Segoe UI Emoji |
+| `fontSize` | number | `14` | Monospace point size |
+| `lineHeight` | number | `1.25` | Line-height multiplier |
+| `theme` | string | `"system"` | `"system"` or one of `nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light` |
+| `cursorStyle` | string | `"block"` | `"block"`, `"bar"` or `"underline"` (DECSCUSR sequences from shells can also update shape per session) |
+| `cursorBlink` | boolean | `true` | Cursor blink animation |
+| `profiles` | Profile[] | auto-detected (`powershell-7`, `powershell`, `cmd`, WSL distros) | Merged custom profile definitions |
+| `defaultProfileId` | string | auto (`powershell-7` if found, else first available) | Profile id used by `Ctrl+Shift+T` and startup |
+| `scrollbackLines` | number | `10000` | Maximum retained scrollback lines per session |
+| `confirmCloseActive` | boolean | `true` | Ask before closing a pane/tab with a running foreground child |
+| `pasteConfirmMultiline` | boolean | `true` | Ask before sending multi-line pastes |
+| `bracketedPaste` | boolean | `true` | Honor DECSET 2004 bracketed paste on ConPTY |
+| `smartCtrlC` | boolean | `true` | Copy on Ctrl+C when selection exists, otherwise interrupt |
+| `smartCtrlV` | boolean | `true` | Paste on Ctrl+V |
+| `restoreSession` | boolean | `true` | Restore tabs and working directories from `session.json` on startup |
+| `welcomeDismissed` | boolean | `false` | Whether the first-launch welcome card has been dismissed |
+| `autoCheckUpdates` | boolean | `true` | Check GitHub Releases `latest.json` once in background after startup |
+| `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
+| `windowOpacity` | number | `1` | Reserved; fixed at `1` (100%) on NSH 0.12 Win32 host |
+| `keybindings` | object | 20 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)) |
+
+## Profile object fields
+
+Each item in `profiles` supports:
+
+| Field | Type | Example | Meaning |
+| --- | --- | --- | --- |
+| `id` | string | `"cmd"` or `"powershell-7"` | Unique profile identifier |
+| `name` | string | `"Command Prompt"` | Display name in tab bar, palette and Settings |
+| `command` | string | `"cmd.exe"` or `"C:\\Program Files\\PowerShell\\7\\pwsh.exe"` | Executable path or name resolved via `PATH` |
+| `args` | string[] | `["/k", "chcp 65001"]` | Command-line arguments |
+| `cwd` | string | `"C:\\Users\\jaign\\Codes"` | Working directory at startup (empty = user home or inherited cwd) |
+| `encoding` | string | `"utf8"`, `"gbk"`, `"auto"` | Pipe-mode decoding & input encoding; ConPTY transport always uses UTF-8 per Windows contract |
+| `icon` | string | `"powershell"`, `"cmd"`, `"wsl"` | Icon key used by the shell tab header |
+
+## Copy-pasteable example `config.json`
+
+```json
+{
+  "fontFamily": "JetBrains Mono, Cascadia Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace",
+  "fontSize": 15,
+  "lineHeight": 1.3,
+  "theme": "nori-aurora",
+  "cursorStyle": "bar",
+  "cursorBlink": true,
+  "defaultProfileId": "powershell-7",
+  "scrollbackLines": 20000,
+  "confirmCloseActive": true,
+  "pasteConfirmMultiline": true,
+  "bracketedPaste": true,
+  "smartCtrlC": true,
+  "smartCtrlV": true,
+  "restoreSession": true,
+  "welcomeDismissed": true,
+  "autoCheckUpdates": true,
+  "updateChannel": "stable",
+  "windowOpacity": 1,
+  "profiles": [
+    {
+      "id": "powershell-7",
+      "name": "PowerShell 7",
+      "command": "pwsh.exe",
+      "args": ["-NoLogo"],
+      "cwd": "C:\\Users\\jaign",
+      "encoding": "utf8",
+      "icon": "powershell"
+    },
+    {
+      "id": "cmd-utf8",
+      "name": "CMD (UTF-8)",
+      "command": "cmd.exe",
+      "args": ["/k", "chcp 65001>nul"],
+      "cwd": "C:\\dev",
+      "encoding": "utf8",
+      "icon": "cmd"
+    }
+  ],
+  "keybindings": {
+    "newTab": "ctrl+shift+t",
+    "closePane": "ctrl+shift+w",
+    "closeTab": "ctrl+shift+f4",
+    "splitRight": "ctrl+shift+d",
+    "splitDown": "alt+shift+d",
+    "commandPalette": "ctrl+shift+p",
+    "search": "ctrl+f",
+    "copy": "ctrl+shift+c",
+    "paste": "ctrl+shift+v",
+    "nextTab": "ctrl+tab",
+    "prevTab": "ctrl+shift+tab",
+    "focusLeft": "alt+left",
+    "focusRight": "alt+right",
+    "focusUp": "alt+up",
+    "focusDown": "alt+down",
+    "settings": "ctrl+alt+s",
+    "zoomIn": "ctrl+equal",
+    "zoomOut": "ctrl+minus",
+    "zoomReset": "ctrl+0",
+    "toggleFullscreen": "alt+enter"
+  }
+}
+```
+
+> **Tip:** Nori deep-merges patches into the existing config when saving from the GUI, so unknown extra fields in your `config.json` are preserved rather than wiped out. Also note that `config.json` is UTF-8 without BOM — Windows Notepad in Windows 11 saves UTF-8 without BOM by default.
+
+## Command-line arguments
+
+- `Nori.exe` — launch normally (restores previous session if `restoreSession` is enabled).
+- `Nori.exe --cwd "C:\path\to\folder"` — start a terminal session in the specified working directory (this is the flag used by the Explorer "Open in Nori" context menu).

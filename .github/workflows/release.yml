@@ -1,0 +1,220 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  release-windows:
+    name: Build, sign and publish Windows release
+    runs-on: windows-latest
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and validate release tag and version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          if (-not $tag.StartsWith("v")) { throw "Release tag must start with 'v': $tag" }
+          $ver = $tag.Substring(1)
+          if ($tag -match "-") {
+            Write-Output "Pre-release/test tag detected ($tag): release will be published accordingly."
+          }
+          $nshJson = Get-Content nsh.json -Raw | ConvertFrom-Json
+          if ($nshJson.version -ne $ver) {
+            throw "Version mismatch: tag $tag implies $ver, but nsh.json version is $($nshJson.version)"
+          }
+          $cargoText = Get-Content ext\nori-native\Cargo.toml -Raw
+          if ($cargoText -notmatch "(?m)^version\s*=\s*`"$([regex]::Escape($ver))`"") {
+            throw "ext/nori-native/Cargo.toml version does not match $ver"
+          }
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
+          Write-Output "Validated release tag $tag -> version $ver"
+
+      - name: Cache Cargo and NSH compiler caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+          key: release-nsh-cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            release-nsh-cargo-${{ runner.os }}-
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+
+      - name: Copy to short path C:\mt and build NSH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "C:\mt"
+          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed" }
+          Set-Location $dest
+          $env:NSH_RUSTC_CACHE = "0"
+          nsh check
+          if ($LASTEXITCODE -ne 0) { throw "nsh check failed" }
+          nsh build
+          if ($LASTEXITCODE -ne 0) { throw "nsh build failed" }
+
+      - name: Materialize MSIX signing certificate and release signing key (secrets)
+        shell: pwsh
+        env:
+          MSIX_CERT_PFX_BASE64: ${{ secrets.MSIX_CERT_PFX_BASE64 }}
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+          NORI_UPDATE_SIGNING_KEY: ${{ secrets.NORI_UPDATE_SIGNING_KEY }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_CERT_PFX_BASE64)) { throw "Secret MSIX_CERT_PFX_BASE64 is not configured" }
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_CERT_PASSWORD)) { throw "Secret MSIX_CERT_PASSWORD is not configured" }
+          if ([string]::IsNullOrWhiteSpace($env:NORI_UPDATE_SIGNING_KEY)) { throw "Secret NORI_UPDATE_SIGNING_KEY is not configured" }
+          $secretDir = Join-Path $env:RUNNER_TEMP "nori-secrets"
+          New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
+          $pfxPath = Join-Path $secretDir "msix.pfx"
+          [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:MSIX_CERT_PFX_BASE64.Trim()))
+          $keyPath = Join-Path $secretDir "nori-release.secret"
+          [System.IO.File]::WriteAllText($keyPath, $env:NORI_UPDATE_SIGNING_KEY.Trim(), (New-Object System.Text.UTF8Encoding($false)))
+          # Export public certificate (DER .cer) from pfx without private key material.
+          $certObj = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfxPath, $env:MSIX_CERT_PASSWORD, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+          New-Item -ItemType Directory -Force -Path (Join-Path $env:GITHUB_WORKSPACE "dist") | Out-Null
+          [System.IO.File]::WriteAllBytes((Join-Path $env:GITHUB_WORKSPACE "dist\Nori.cer"), $certObj.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          "MSIX_PFX_PATH=$pfxPath" >> $env:GITHUB_ENV
+          "UPDATE_KEY_FILE=$keyPath" >> $env:GITHUB_ENV
+          Write-Output "Signing secrets materialized outside repo (lengths only: pfx=$((Get-Item $pfxPath).Length) bytes)"
+
+      - name: Build Inno setup, portable zip, and signed MSIX
+        shell: pwsh
+        env:
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:NSH_RUSTC_CACHE = "0"
+          $env:NORI_ALLOW_CHOCO_INNO = "1"
+          Set-Location "C:\mt"
+          pwsh -NoProfile -File C:\mt\scripts\build-windows.ps1 `
+            -RepoRoot "C:\mt" `
+            -Version $env:RELEASE_VERSION `
+            -Build 1 `
+            -OutDir "C:\mt\dist\windows" `
+            -PfxPath $env:MSIX_PFX_PATH `
+            -CerPath (Join-Path $env:GITHUB_WORKSPACE "dist\Nori.cer") `
+            -MsixPassword $env:MSIX_CERT_PASSWORD
+          if ($LASTEXITCODE -ne 0) { throw "build-windows.ps1 failed" }
+          # Copy built packages into release staging dir (clean, no _stage subdirectories).
+          $pub = "C:\mt\dist\publish"
+          if (Test-Path -LiteralPath $pub) { Remove-Item -LiteralPath $pub -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $pub | Out-Null
+          $names = @(
+            "Nori-$($env:RELEASE_VERSION)-setup.exe",
+            "Nori-$($env:RELEASE_VERSION)-windows-x86_64.zip",
+            "Nori-$($env:RELEASE_VERSION)-windows-x86_64.msix",
+            "Nori-setup.exe",
+            "Nori-portable.zip",
+            "Nori.msix"
+          )
+          foreach ($n in $names) {
+            Copy-Item -LiteralPath (Join-Path "C:\mt\dist\windows" $n) -Destination (Join-Path $pub $n) -Force
+          }
+          Copy-Item -LiteralPath "C:\mt\dist\Nori.cer" -Destination (Join-Path $pub "Nori.cer") -Force
+          "PUBLISH_DIR=$pub" >> $env:GITHUB_ENV
+
+      - name: Sign latest.json manifest and write SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pub = $env:PUBLISH_DIR
+          $ver = $env:RELEASE_VERSION
+          $tag = $env:RELEASE_TAG
+          node "C:\mt\scripts\make-manifest.mjs" `
+            "--version=$ver" `
+            "--tag=$tag" `
+            "--base-url=https://github.com/tiramission/myterm-nsh/releases/download/$tag" `
+            "--assets-dir=$pub" `
+            "--out-dir=$pub" `
+            "--key-file=$env:UPDATE_KEY_FILE" `
+            "--changelog=C:\mt\CHANGELOG.md" `
+            "--pub-file=C:\mt\keys\release.pub"
+          if ($LASTEXITCODE -ne 0) { throw "make-manifest.mjs failed" }
+
+          $sums = @()
+          Get-ChildItem -LiteralPath $pub -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
+            $sums += "$h  $($_.Name)"
+          }
+          [System.IO.File]::WriteAllLines((Join-Path $pub "SHA256SUMS.txt"), $sums, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Output "Artifacts staged for upload:"
+          Get-ChildItem -LiteralPath $pub -File | ForEach-Object { "  $($_.Name) ($($_.Length) bytes)" }
+
+      - name: Generate release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          node "C:\mt\scripts\make-release-notes.mjs" "--version=$env:RELEASE_VERSION" "--tag=$env:RELEASE_TAG" "--out=$env:PUBLISH_DIR\RELEASE_BODY.md"
+          if ($LASTEXITCODE -ne 0) { throw "make-release-notes.mjs failed" }
+
+      - name: Publish GitHub Release and upload assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tiramission/myterm-nsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:RELEASE_TAG
+          $pub = $env:PUBLISH_DIR
+          $notesFile = Join-Path $pub "RELEASE_BODY.md"
+          $files = @(Get-ChildItem -LiteralPath $pub -File | Where-Object { $_.Name -ne "RELEASE_BODY.md" } | ForEach-Object { $_.FullName })
+          $existing = $null
+          try { $existing = (gh release view $tag --repo $env:GH_REPO --json tagName 2>$null | ConvertFrom-Json).tagName } catch {}
+          $isPrerelease = $tag -like "*-test*" -or $tag -like "*-*rc*" -or $tag -like "*-*beta*" -or $tag -like "*-*alpha*"
+          if (-not $existing) {
+            $ghArgs = @("release", "create", $tag, "--repo", $env:GH_REPO, "--title", "Nori $tag", "--notes-file", $notesFile)
+            if ($isPrerelease) { $ghArgs += "--prerelease" }
+            $ghArgs += $files
+            gh @ghArgs
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          } else {
+            gh release upload $tag $files --repo $env:GH_REPO --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+            gh release edit $tag --repo $env:GH_REPO --title "Nori $tag" --notes-file $notesFile --draft=false
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
+          }
+          gh release view $tag --repo $env:GH_REPO --json tagName,isDraft,isPrerelease,url,assets
+
+          # GITHUB_TOKEN events do not trigger other workflows automatically; explicitly dispatch Pages
+          # so https://tiramission.github.io/myterm-nsh/latest.json(.sig) mirrors the new release immediately.
+          if (-not $isPrerelease) {
+            Start-Sleep -Seconds 5
+            gh api -X POST "repos/$($env:GH_REPO)/actions/workflows/pages.yml/dispatches" -f ref="main"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Failed to dispatch pages.yml; release event fallback may still apply." }
+          }
+
+      - name: Clean up temporary signing material
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "nori-secrets")) {
+            Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP "nori-secrets") -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+          }
