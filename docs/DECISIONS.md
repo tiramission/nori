@@ -96,3 +96,20 @@ Every major product, naming, visual and technical trade-off is made autonomously
   2. Tests never mutate process-global `NORI_REQUIRE_REAL_CONPTY`; `conpty_*` tests serialize on a static mutex and report transport kind, fallback reason, raw byte head (up to 8KB capture, first 1.2KB in dump), and non-empty grid rows on failure.
   3. CI step 6 sets `NORI_REQUIRE_REAL_CONPTY=1` so hosted-runner tests always exercise real Win32 ConPTY and surface the exact `CreatePseudoConsole` HRESULT on failure instead of silently falling back.
   4. `scripts/build-windows.ps1` resolves Windows SDK `signtool.exe` into process-local `$env:PATH` before `nsh package --format msix --sign` (no user/system PATH modification).
+
+## ADR-020: ConPTY 子进程标准句柄绑定（Win11 24H2 STARTF_USESTDHANDLES 必需项）
+
+- **状态**：Accepted（2026-12-31，经 GitHub Actions `windows-latest` 实机矩阵验证）
+- **背景**：在 CI（Windows 11 10.0.26100.34034，真实 `CreatePseudoConsole` 成功）上，`cmd.exe` 与 `pwsh.exe` 在输出 85/96 字节 ConPTY 初始化序列后 100ms 内以 `exit code = 0` 退出，既不打印 banner 也不打印提示符，且 `cmd.exe` 的 `C:\mt>` 提示符直接出现在父进程的 stdout 管道上。
+- **诊断手段**：
+  1. 在会话内记录原始字节流 `raw_head` 与退出码诊断快照，确认 `transport=conpty`、`fallback_reason=None`、VT 解析本身无丢字；
+  2. 新增独立探针 `tools/conpty-probe`（仅依赖 `windows` crate，不连 NSH 扩展库，CI 上约 30s 出结果），让子进程 `pwsh` 将自身 `GetFileType(GetStdHandle(...))`、`GetConsoleMode`、`GetConsoleWindow`、`GetConsoleProcessList` 直接写盘；
+  3. 子进程侧遥测确认：`consoleHwnd != 0`（子进程**已连接**到伪控制台窗口），但 `inFileType = 3`（`FILE_TYPE_PIPE`）、`inModeOk = false`、`IsInputRedirected = true`（`hStdInput`/`hStdOutput` 是父进程继承的管道句柄而非控制台 `CONIN$`/`CONOUT$`）。因此 `cmd`/`pwsh` 走非交互管道输入模式并立即读到 EOF，以 0 退出。
+- **根因**：在 Windows 11 24H2 上，`PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` 只负责把子进程附加到伪控制台会话；当 `bInheritHandles = FALSE` 且未指定 `STARTF_USESTDHANDLES` 时，子进程 `RTL_USER_PROCESS_PARAMETERS` 的标准句柄仍从父进程 PEB 拷贝（父进程在 CI runner / 管道宿主下 stdin/stdout 均为管道，stdin 已 EOF）。
+- **决策**：`spawn_conpty` 中 `STARTUPINFOEXW` 显式设置 `si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES`，并保持 `hStdInput`/`hStdOutput`/`hStdError` 为 `NULL`（`STARTUPINFOEXW` 零初始化）。在 `CreateProcess` 中，`STARTF_USESTDHANDLES` + `NULL` 句柄值会由系统填充为该子进程所附控制台的 `CONIN$`/`CONOUT$` 句柄。
+- **验证矩阵结论**（云端实机）：
+  - 方案 A（`STARTF_USESTDHANDLES` + NULL）：`cmd` 输出完整 Windows banner、提示符、命令回显与执行结果；`pwsh` 输出 `PS` 提示符、PSReadLine 彩色高亮、命令输出，`exit` 干净退出码 0。
+  - 方案 B（`STARTF_USESTDHANDLES` + `INVALID_HANDLE_VALUE`）：基本可用但提示符重绘序列更碎；故选更干净的方案 A。
+- **附带约束**：
+  - PipeFallback（`spawn_pipe_fallback`）同样显式设置 `STARTF_USESTDHANDLES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`（仅 `[h_in_read, h_out_write]`），与 ConPTY 分支互不干扰。
+  - CI 测试强制 `NORI_REQUIRE_REAL_CONPTY=1`，确保云端验收不静默退化为管道回退。

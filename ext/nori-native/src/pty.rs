@@ -403,6 +403,11 @@ impl ConPty {
 
             let mut si: STARTUPINFOEXW = std::mem::zeroed();
             si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+            // On Win11 24H2 `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` attaches the child to the
+            // pseudoconsole but leaves parent's std handles (often redirected pipes) in place
+            // unless STARTF_USESTDHANDLES is set explicitly. Passing STARTF_USESTDHANDLES with
+            // NULL handles makes CreateProcess fill them with the child's console CONIN$/CONOUT$.
+            si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES;
             si.lpAttributeList = list;
 
             let mut pi: PROCESS_INFORMATION = std::mem::zeroed();

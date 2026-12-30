@@ -54,16 +54,6 @@ jobs:
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
           exit 0
 
-      - name: ConPTY standalone handle probe (informational)
-        shell: pwsh
-        working-directory: C:\mt
-        continue-on-error: true
-        run: |
-          $ErrorActionPreference = "Continue"
-          $env:CARGO_TARGET_DIR = "C:\mt-probe-target"
-          cargo run --manifest-path C:\mt\tools\conpty-probe\Cargo.toml
-          exit 0
-
       - name: Rust format, clippy (-D warnings) and unit tests
         shell: pwsh
         working-directory: C:\mt
