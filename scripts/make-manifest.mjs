@@ -95,7 +95,9 @@ function loadPublicKey(expectedPath) {
   const rawPub = fs.readFileSync(pubPath, "utf8").trim().replace(/^ed25519:/, "");
   const pubBytes = Buffer.from(rawPub, "base64");
   if (pubBytes.length !== 32) throw new Error("release.pub must contain 32-byte Ed25519 public key in base64.");
-  const spkiPrefix = Buffer.from("302a300506032b657003210000", "hex");
+  // RFC 8410 SPKI DER for Ed25519: SEQUENCE { SEQUENCE { OID 1.3.101.112 }, BIT STRING { 0x00 || 32-byte key } }
+  // 12-byte header (30 2a 30 05 06 03 2b 65 70 03 21 00) + 32-byte key = 44 bytes total.
+  const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
   const pubKey = crypto.createPublicKey({
     key: Buffer.concat([spkiPrefix, pubBytes]),
     format: "der",

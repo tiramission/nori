@@ -613,9 +613,19 @@ try {{
         robocopy $NewDir $TargetDir /E /XD data /XF portable.flag | Out-Null
         if ($LASTEXITCODE -ge 8) {{ throw "Update robocopy failed ($LASTEXITCODE)" }}
         if ($env:NORI_UPDATE_SIMULATE_COPY_FAIL -eq '1') {{ throw "Simulated copy failure for rollback test" }}
-        $newHash = (Get-FileHash -LiteralPath (Join-Path $NewDir 'Nori.exe') -Algorithm SHA256).Hash
-        $curHash = (Get-FileHash -LiteralPath (Join-Path $TargetDir 'Nori.exe') -Algorithm SHA256).Hash
+        # Pure .NET SHA256 + raw JSON version check: do not depend on Get-FileHash, which is a
+        # script-module cmdlet that disappears when the host app inherits a custom PSModulePath
+        # (e.g. from PowerShell 7, VS Code or CI shells).
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {{
+            $newHash = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes((Join-Path $NewDir 'Nori.exe'))))
+            $curHash = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes((Join-Path $TargetDir 'Nori.exe'))))
+        }} finally {{
+            $sha.Dispose()
+        }}
         if ($newHash -ne $curHash) {{ throw "Post-swap Nori.exe hash mismatch" }}
+        $appJsonText = [System.IO.File]::ReadAllText((Join-Path $TargetDir 'nsh\app.json'))
+        if ($appJsonText -notmatch '"version"\s*:\s*"[0-9]+\.[0-9]+\.[0-9]+"') {{ throw "Post-swap nsh/app.json version check failed" }}
         if (-not (Test-Path -LiteralPath (Join-Path $TargetDir 'portable.flag'))) {{
             New-Item -ItemType File -Force -Path (Join-Path $TargetDir 'portable.flag') | Out-Null
         }}
@@ -1001,7 +1011,30 @@ fn run_hidden_powershell(script_path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        std::process::Command::new("powershell.exe")
+        // Pin Windows PowerShell 5.1 executable from SystemRoot (avoids PATH shadowing) and
+        // ensure its built-in system modules are on PSModulePath even when parent is PowerShell 7.
+        let sysroot = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let ps_exe = format!(r"{sysroot}\System32\WindowsPowerShell\v1.0\powershell.exe");
+        let ps_exe = if Path::new(&ps_exe).is_file() {
+            ps_exe
+        } else {
+            "powershell.exe".to_string()
+        };
+        let builtin_mods = format!(r"{sysroot}\System32\WindowsPowerShell\v1.0\Modules");
+        let mut mods = builtin_mods;
+        if let Ok(pf) = std::env::var("ProgramFiles") {
+            let pf_mods = format!(r"{pf}\WindowsPowerShell\Modules");
+            mods.push(';');
+            mods.push_str(&pf_mods);
+        }
+        if let Ok(existing) = std::env::var("PSModulePath")
+            && !existing.trim().is_empty()
+        {
+            mods.push(';');
+            mods.push_str(&existing);
+        }
+        std::process::Command::new(&ps_exe)
+            .env("PSModulePath", mods)
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -1243,6 +1276,9 @@ mod tests {
         assert!(ps.contains("/XD data /XF portable.flag"));
         assert!(ps.contains("robocopy $BackupDir $TargetDir"));
         assert!(ps.contains("Post-swap Nori.exe hash mismatch"));
+        assert!(ps.contains("ComputeHash"));
+        assert!(!ps.contains("Get-FileHash -LiteralPath"));
+        assert!(ps.contains("app.json"));
         assert!(ps.contains("Write-Done"));
 
         let ps_inno = build_inno_script(

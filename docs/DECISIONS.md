@@ -113,3 +113,17 @@ Every major product, naming, visual and technical trade-off is made autonomously
 - **附带约束**：
   - PipeFallback（`spawn_pipe_fallback`）同样显式设置 `STARTF_USESTDHANDLES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`（仅 `[h_in_read, h_out_write]`），与 ConPTY 分支互不干扰。
   - CI 测试强制 `NORI_REQUIRE_REAL_CONPTY=1`，确保云端验收不静默退化为管道回退。
+
+## ADR-021: 自更新发布脚本与 PowerShell 5.1 助手的模块依赖解耦（本地 5 用例 E2E 实证修复）
+
+- **状态**：Accepted（2026-12-31，由真实本机 127.0.0.1 E2E 暴露并验证修复）
+- **问题 1（`make-manifest.mjs` SPKI DER 前缀多 1 字节）**：
+  - 原 `spkiPrefix` 为 `302a300506032b657003210000`（13 字节），多出末尾一个 `00`，导致 BIT STRING 读入 `00 || pub[0..30]` 而错位、公钥对象损坏，脚本自检 `crypto.verify` 拒绝自己刚签出的资产签名。
+  - 修复：RFC 8410 Ed25519 SPKI 正确 12 字节头 `302a300506032b6570032100` + 32 字节公钥（共 44 字节）；同时自检脚本验证与 `--sign-file` detached 签名模式。
+- **问题 2（更新助手 `powershell.exe` 继承宿主 `PSModulePath` 导致 `Get-FileHash` 不可用）**：
+  - 本地实测（父进程为 PowerShell 7 / 自定义宿主环境）：`powershell.exe -NoProfile` 子进程继承父进程 `PSModulePath`，缺少 `System32\WindowsPowerShell\v1.0\Modules`，`Get-FileHash`（脚本模块函数，非预加载二进制 cmdlet）找不到，helper 按设计自动回滚并写 `done.json`（回滚路径与数据保留本身工作正常，负向回滚用例同步验证通过）。
+  - 修复（双保险）：
+    1. `build_portable_script` 移除对 `Get-FileHash` 的依赖，改用纯 .NET `[System.Security.Cryptography.SHA256]::Create()` + `[IO.File]::ReadAllBytes` 计算哈希对比，并用正则检查替换后的 `nsh\app.json` 包含合法语义化版本号（彻底不依赖文件系统模块）；
+    2. `run_hidden_powershell` 固定使用 `$SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe` 绝对路径（防 PATH 劫持），并在子进程环境中把系统内置 `WindowsPowerShell\v1.0\Modules` 目录前插到 `PSModulePath`，确保宿主模块环境再特殊也能运行标准命令。
+- **问题 3（E2E 测试脚本自身 Node `process.argv` 下标）**：`forge.cjs` 误读 `argv[1]`（脚本自身路径）写到 `argv[2]`（覆盖了 JSON），改为读 `argv[2]` 写到 `argv[3]`（`.sig`），让客户端真正面对「JSON 合法但签名由攻击者密钥生成」的场景。此前即使 `.sig` 缺失，客户端也拒绝更新且原进程完好（安全拒绝方向始终正确）。
+- **E2E 可复现性**：`-SkipPackageBuild` 重跑时先将已构建的 `pkg010`/`pkg011` 移出 `$WorkDir` 暂存、清空旧用例目录后再移回，避免工作目录清理误删复用的安装包。

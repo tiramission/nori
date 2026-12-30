@@ -34,9 +34,25 @@ if (-not (Test-Path -LiteralPath $KeyFile)) { throw "Signing key file missing: $
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 $WorkDir = [System.IO.Path]::GetFullPath($WorkDir)
 if (Test-Path -LiteralPath $WorkDir) {
+  $stashed = @()
+  if ($SkipPackageBuild) {
+    foreach ($sub in @("pkg010", "pkg011")) {
+      $src = Join-Path $WorkDir $sub
+      if (Test-Path -LiteralPath $src) {
+        $tmp = Join-Path $env:TEMP ("nori-e2e-keep-" + $sub + "-" + [guid]::NewGuid().ToString("N"))
+        Move-Item -LiteralPath $src -Destination $tmp -Force
+        $stashed += @{ Sub = $sub; Tmp = $tmp }
+      }
+    }
+  }
   Remove-Item -LiteralPath $WorkDir -Recurse -Force -Confirm:$false
+  New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+  foreach ($s in $stashed) {
+    Move-Item -LiteralPath $s.Tmp -Destination (Join-Path $WorkDir $s.Sub) -Force
+  }
+} else {
+  New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 }
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 
 $httpDir = Join-Path $WorkDir "http"
 New-Item -ItemType Directory -Force -Path $httpDir | Out-Null
@@ -154,9 +170,9 @@ $forgeNode = @'
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { privateKey } = crypto.generateKeyPairSync("ed25519");
-const bytes = fs.readFileSync(process.argv[1]);
+const bytes = fs.readFileSync(process.argv[2]);
 const sig = crypto.sign(null, bytes, privateKey).toString("base64");
-fs.writeFileSync(process.argv[2], Buffer.from(sig, "utf8"));
+fs.writeFileSync(process.argv[3], Buffer.from(sig, "utf8"));
 '@
 [System.IO.File]::WriteAllText((Join-Path $WorkDir "forge.cjs"), $forgeNode, (New-Object System.Text.UTF8Encoding($false)))
 & node (Join-Path $WorkDir "forge.cjs") (Join-Path $httpDir "latest-forged.json") (Join-Path $httpDir "latest-forged.json.sig")
@@ -255,8 +271,8 @@ try {
   $srvPsi.FileName = "node"
   $srvPsi.UseShellExecute = $false
   $srvPsi.CreateNoWindow = $true
-  [void]$srvPsi.ArgumentList.Add("`"$serverScript`"")
-  [void]$srvPsi.ArgumentList.Add("`"$httpDir`"")
+  [void]$srvPsi.ArgumentList.Add($serverScript)
+  [void]$srvPsi.ArgumentList.Add($httpDir)
   [void]$srvPsi.ArgumentList.Add("$Port")
   $serverProc = [System.Diagnostics.Process]::Start($srvPsi)
   # Verify HTTP server is up.
