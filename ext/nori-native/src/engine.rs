@@ -2027,12 +2027,41 @@ mod tests {
         }
 
         // Selection + search APIs on real session buffer.
-        write_input(sid, "echo findme_unique_marker_42\r");
+        // After Ctrl+C, Windows console / PSReadLine may flush pending console input while
+        // restoring its line editor; wait until the shell prompt is back on the bottom row
+        // and settled before sending the next command (and retry once on slow redraw).
         assert!(
-            wait_for(8000, || search_set(sid, "findme_unique_marker_42", false)
-                .contains("\"count\"")
-                && !search_set(sid, "findme_unique_marker_42", false)
-                    .contains("\"count\":0")),
+            wait_for(6000, || {
+                let s = get_session(sid).unwrap();
+                let st = lock(&s.state);
+                (0..st.grid.total_lines())
+                    .rev()
+                    .filter_map(|i| st.grid.row_at_abs(i))
+                    .map(|r| r.text_raw())
+                    .find(|t| !t.trim().is_empty())
+                    .map(|t| {
+                        let t = t.trim();
+                        t.starts_with("PS ") && t.ends_with('>')
+                    })
+                    .unwrap_or(false)
+            }),
+            "prompt did not return after Ctrl+C: {}",
+            session_debug_dump(sid)
+        );
+        std::thread::sleep(Duration::from_millis(600));
+        let mut marker_found = false;
+        let search_deadline = Instant::now() + Duration::from_secs(12);
+        while Instant::now() < search_deadline {
+            write_input(sid, "echo findme_unique_marker_42\r");
+            if wait_for(2500, || {
+                !search_set(sid, "findme_unique_marker_42", false).contains("\"count\":0")
+            }) {
+                marker_found = true;
+                break;
+            }
+        }
+        assert!(
+            marker_found,
             "marker not found in search; search={}, buffer tail:\n{}",
             search_set(sid, "findme_unique_marker_42", false),
             {

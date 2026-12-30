@@ -23,16 +23,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache Cargo and NSH compiler caches
-        uses: actions/cache@v4
+      - name: Restore Cargo and NSH compiler caches
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
-          key: ci-nsh-cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}-ts712
+            C:\mt\ext\nori-native\target
+          key: ci-nsh-cargo-v2-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ci-nsh-cargo-${{ runner.os }}-
+            ci-nsh-cargo-v2-${{ runner.os }}-
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -124,3 +125,14 @@ jobs:
           nsh test App.test.tsx --reporter default
           if ($LASTEXITCODE -ne 0) { throw "nsh test failed with exit code $LASTEXITCODE" }
           exit 0
+
+      - name: Save Cargo and NSH compiler caches
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\ext\nori-native\target
+          key: ci-nsh-cargo-v2-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}

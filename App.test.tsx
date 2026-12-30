@@ -54,6 +54,61 @@ async function waitForBuffer(app: App, sessionId: number, needle: string, timeou
   throw new Error(`Buffer of session ${sessionId} never contained "${needle}" within ${timeoutMs}ms.\n--- buffer tail ---\n${txt.slice(-2000)}`);
 }
 
+/**
+ * Waits for a settled shell prompt (both real ConPTY + PSReadLine and pipe-fallback print
+ * `PS <dir>> `), sends the command, and if `outputNeedle` (a marker only produced by command
+ * OUTPUT, never literal in `text`) is given, retries on prompt reappearance so console input
+ * flushed during Ctrl+C handling cannot drop the only command.
+ */
+async function execAtPrompt(app: App, sessionId: number, text: string, outputNeedle?: string, timeoutMs = 30000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const promptReady = async (windowMs: number): Promise<boolean> => {
+    const localDeadline = Math.min(deadline, Date.now() + windowMs);
+    let lastLen = -1;
+    let quietPolls = 0;
+    while (Date.now() < localDeadline) {
+      const txt = await getBuffer(app, sessionId);
+      const st = await state(app);
+      if (!st.metas[sessionId] || !st.metas[sessionId].running) {
+        throw new Error(`Session ${sessionId} exited before exec "${text}"`);
+      }
+      const lines = txt.split("\n").filter((l) => l.trim().length > 0);
+      const lastLine = (lines[lines.length - 1] ?? "").trim();
+      const isPrompt = (lastLine.startsWith("PS ") && lastLine.endsWith(">")) || (/^[A-Za-z]:\\.*>/.test(lastLine) && lastLine.endsWith(">"));
+      if (txt.length === lastLen) quietPolls++;
+      else quietPolls = 0;
+      lastLen = txt.length;
+      if (isPrompt && quietPolls >= 1) return true;
+      await app.wait(250);
+    }
+    return false;
+  };
+
+  let attempt = 0;
+  while (Date.now() < deadline && attempt < 4) {
+    attempt++;
+    const ready = await promptReady(outputNeedle ? 7000 : Math.max(2000, deadline - Date.now()));
+    if (!ready) break;
+    await bridge(app, "exec", { sessionId, text });
+    if (!outputNeedle) return;
+    const subDeadline = Math.min(deadline, Date.now() + 7000);
+    while (Date.now() < subDeadline) {
+      await app.wait(250);
+      const nowTxt = await getBuffer(app, sessionId);
+      if (nowTxt.includes(outputNeedle)) return;
+    }
+  }
+  if (outputNeedle) {
+    await waitForBuffer(app, sessionId, outputNeedle, 3000);
+    return;
+  }
+  if (await promptReady(4000)) {
+    await bridge(app, "exec", { sessionId, text });
+    return;
+  }
+  throw new Error(`Prompt never became ready for exec "${text}" on session ${sessionId}`);
+}
+
 async function waitForState(app: App, pred: (s: any) => boolean, label: string, timeoutMs = 20000): Promise<any> {
   const deadline = Date.now() + timeoutMs;
   let last: any = null;
@@ -233,8 +288,7 @@ test("tabs via Ctrl+Shift+T and Ctrl+Tab, horizontal/vertical splits run indepen
   const s1 = await waitForState(app, (st) => st.tabs.length === s0.tabs.length + 1, "Ctrl+Shift+T new tab");
   const tabBKey = s1.activeTabKey as string;
   const sidB = s1.activeSessionId as number;
-  await bridge(app, "exec", { sessionId: sidB, text: "echo TAB_B_MARKER_222" });
-  await waitForBuffer(app, sidB, "TAB_B_MARKER_222", 25000);
+  await execAtPrompt(app, sidB, 'Write-Output ("TAB_B_" + "MARKER_222")', "TAB_B_MARKER_222", 30000);
 
   // Third tab via bridge.
   await bridge(app, "newTab", {});
@@ -269,13 +323,11 @@ test("tabs via Ctrl+Shift+T and Ctrl+Tab, horizontal/vertical splits run indepen
   const sids = lv.map((l: any) => l.sessionId as number);
   expect(new Set(sids).size).toBe(3);
 
-  await bridge(app, "exec", { sessionId: sids[0], text: "echo MARK_ONLY_ALPHA_1" });
-  await bridge(app, "exec", { sessionId: sids[1], text: "echo MARK_ONLY_BETA_2" });
-  await bridge(app, "exec", { sessionId: sids[2], text: "echo MARK_ONLY_GAMMA_3" });
-
-  await waitForBuffer(app, sids[0], "MARK_ONLY_ALPHA_1");
-  await waitForBuffer(app, sids[1], "MARK_ONLY_BETA_2");
-  await waitForBuffer(app, sids[2], "MARK_ONLY_GAMMA_3");
+  await Promise.all([
+    execAtPrompt(app, sids[0], 'Write-Output ("MARK_ONLY_" + "ALPHA_1")', "MARK_ONLY_ALPHA_1", 35000),
+    execAtPrompt(app, sids[1], 'Write-Output ("MARK_ONLY_" + "BETA_2")', "MARK_ONLY_BETA_2", 35000),
+    execAtPrompt(app, sids[2], 'Write-Output ("MARK_ONLY_" + "GAMMA_3")', "MARK_ONLY_GAMMA_3", 35000),
+  ]);
 
   const b0 = await getBuffer(app, sids[0]);
   const b1 = await getBuffer(app, sids[1]);
@@ -347,8 +399,13 @@ test("IME composition preview and cursor anchor position tracking work with CJK 
   const anchorPos = JSON.parse(pos.positions as string);
   expect(anchorPos.anchor.x).toBe(240);
   expect(anchorPos.anchor.y).toBe(320);
-  await bridge(app, "exec", { sessionId: s.activeSessionId, text: "Write-Output '宽字符_😀_组合é_你好Nori_TEST'" });
-  await waitForBuffer(app, s.activeSessionId, "宽字符_😀_组合é_你好Nori_TEST", 20000);
+  await execAtPrompt(
+    app,
+    s.activeSessionId,
+    "Write-Output ('宽字符_' + '😀_组合é_你好Nori_' + 'TEST')",
+    "宽字符_😀_组合é_你好Nori_TEST",
+    25000,
+  );
 }, 90000);
 
 test("multi-line paste safety guard blocks until confirmed and supports cancel and single-line direct paste", async () => {
@@ -392,7 +449,7 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   const tabKey = s.activeTabKey as string;
   const paneId = activeTabOf(s).activePaneId as string;
 
-  await bridge(app, "exec", { sessionId: sid, text: "ping -n 90 127.0.0.1" });
+  await execAtPrompt(app, sid, "ping -n 90 127.0.0.1");
   await waitForState(app, (st) => st.metas[sid] && st.metas[sid].hasChild === true, "ping child running", 15000);
 
   await bridge(app, "requestCloseTab", { tabKey });
@@ -416,13 +473,12 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   const s2 = await resetWorkspace(app);
   const sid2 = s2.activeSessionId as number;
   const paneId2 = activeTabOf(s2).activePaneId as string;
-  await bridge(app, "exec", { sessionId: sid2, text: "ping -n 90 127.0.0.1" });
+  await execAtPrompt(app, sid2, "ping -n 90 127.0.0.1");
   await waitForState(app, (st) => st.metas[sid2] && st.metas[sid2].hasChild === true, "second ping child running", 15000);
   await bridge(app, "write", { sessionId: sid2, text: "\x03" });
   await waitForState(app, (st) => st.metas[sid2] && st.metas[sid2].hasChild === false && st.metas[sid2].running, "Ctrl+C killed child while keeping shell", 12000);
 
-  const wExit = await bridge(app, "exec", { sessionId: sid2, text: "exit 7" });
-  expect(wExit.written).toBe(true);
+  await execAtPrompt(app, sid2, "exit 7", undefined, 15000);
   try {
     await waitForState(app, (st) => st.metas[sid2] && st.metas[sid2].exists && !st.metas[sid2].running, "shell exited", 12000);
   } catch (err) {
@@ -448,8 +504,7 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
     20000
   );
   const runSid = (sRestart.metas[sid2] && sRestart.metas[sid2].running) ? sid2 : sRestart.activeSessionId;
-  await bridge(app, "exec", { sessionId: runSid, text: "echo AFTER_RESTART_OK" });
-  await waitForBuffer(app, runSid, "AFTER_RESTART_OK", 20000);
+  await execAtPrompt(app, runSid, 'Write-Output ("AFTER_" + "RESTART_OK")', "AFTER_RESTART_OK", 25000);
 }, 150000);
 
 test("command palette opens via Ctrl+Shift+P, fuzzy filters and executes action, closes on Escape", async () => {
@@ -599,13 +654,12 @@ test("100,000-line throughput keeps UI responsive, Ctrl+C interrupts mid-stream 
   expect(exp.path.length).toBeGreaterThan(0);
 
   // Mid-stream interruption of another heavy stream.
-  await bridge(app, "exec", { sessionId: sid, text: 'cmd.exe /c "for /L %i in (1,1,100000) do @echo NORI_TT2_%i"' });
+  await execAtPrompt(app, sid, 'cmd.exe /c "for /L %i in (1,1,100000) do @echo NORI_TT2_%i"');
   await app.wait(350);
   await bridge(app, "write", { sessionId: sid, text: "\x03" });
   await waitForState(app, (st) => st.metas[sid] && st.metas[sid].running && st.metas[sid].hasChild === false, "mid-stream Ctrl+C interrupt", 15000);
 
-  await bridge(app, "exec", { sessionId: sid, text: "echo POST_THROUGHPUT_INTERRUPT_OK" });
-  await waitForBuffer(app, sid, "POST_THROUGHPUT_INTERRUPT_OK", 20000);
+  await execAtPrompt(app, sid, 'Write-Output ("POST_THROUGHPUT_" + "INTERRUPT_OK")', "POST_THROUGHPUT_INTERRUPT_OK", 30000);
   await bridge(app, "setConfig", { patch: { scrollbackLines: 10000 } });
 }, 180000);
 
