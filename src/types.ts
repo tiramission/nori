@@ -47,6 +47,7 @@ export interface AppConfig {
   welcomeDismissed: boolean;
   autoCheckUpdates: boolean;
   updateChannel: string;
+  updateMirrorUrl: string;
   windowOpacity: number;
   keybindings: Record<string, string>;
 }

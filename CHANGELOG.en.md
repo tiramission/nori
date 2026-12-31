@@ -7,6 +7,27 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-31
+
+### Added
+- **Unified custom-drawn popup menus** (`src/menu.ts`, `src/PopupMenu.tsx`): the title-bar Shell dropdown, tab context menu and terminal pane context menu share one `PopupMenuHost` overlay with rounded card, icon tiles, shell command descriptions / "默认" badge, shortcut hints, danger tint, disabled states and hover/active/focusVisible feedback; supports ↑/↓ wrap navigation, Enter activation, Esc / backdrop click / right-click dismissal, and clamps to window bounds. Copy is disabled when there is no selection. Removes `nsh/desktop` `Menu.popup` usage so no native white menu appears in dark themes.
+- **Custom GitHub mirror on the About page**: new `updateMirrorUrl` setting (`src/types.ts`, `ext/nori-native/src/config.rs`) with an About-page input plus save / clear / restore-official buttons. Accepts an `https://` mirror prefix (e.g. `https://ghproxy.net/`, trailing `/` added automatically), a URL template containing `{url}` (original URL percent-encoded), or a full `latest.json` manifest URL. Invalid values are rejected on save with a Chinese message; explanatory copy notes signature verification and that changes apply on the next update check.
+- **Live HTTPS regression test**: Rust test `updater::tests::live_https_fetch_uses_system_tls_backend` (`#[ignore]`, run manually to verify system TLS and the Pages manifest).
+
+### Changed
+- **Title bar and window buttons**: `+` and the dropdown arrow now form one rounded button group ("新建" text and arrow hide on narrow windows); minimize / maximize (restore) / close are vector-drawn geometry buttons with consistent hover and keyboard focus feedback; Close is danger-tinted on hover with contrast text; maximize/restore icon follows window mode.
+- **Window close flow**: `Window` sets `closeOnPress={false}` and routes `onClosePress` → `requestWindowClose()`. When idle it releases sessions then calls `w.close()`; when a foreground child process is running it opens the window-level confirmation ("退出 Nori 并终止运行中的任务？") — cancel keeps processes alive, confirm releases sessions and closes the window. `registerMainWindow()` keeps the main window reference so close callbacks no longer depend on `currentWindow()`.
+- **Terminal breathing room**: `term-input` adds 12/4/10/8 px left/right/top/bottom padding so Direct2D text no longer touches pane borders; `fitGrid` computes rows/columns from the padded area minus scrollbar width, and `posToCell`, `updateImePosition` and the IME preview apply the same offsets.
+- **TLS backend for update requests**: `http_agent()` explicitly attaches a `ureq::native_tls::TlsConnector` (Windows SChannel), fixing `Unknown Scheme: cannot make HTTPS request because no TLS backend is configured` caused by `ureq 2.x`'s `native-tls` feature shipping only the adapter.
+- **Multi-source update fallback**: manifests are tried in order official primary → custom mirror → official Pages mirror (deduplicated); assets are tried in order manifest URL → custom mirror rewritten URL. Each source downloads to `.part` and verifies size and SHA-256; failures remove temp files and record reasons, and all-failed errors aggregate Chinese messages. Ed25519 manifest signature and asset hash semantics are unchanged.
+- **Docs**: README, architecture, ADR-026, configuration reference and the Updates & Privacy guide (Chinese and English) describe custom menus, terminal padding, TLS fix and mirror forms.
+
+### Fixed
+- Fixed the title-bar Close button doing nothing (previously relied on `currentWindow()` and the default `Window` close path; the confirmation dialog's window branch closed sessions but never the window).
+- Fixed "Check for updates" always failing with `no TLS backend is configured` for both primary and Pages mirrors.
+- Fixed terminal text touching the top/left pane borders in light and dark themes.
+- Fixed inconsistent title-bar `+`/`▾`, Chinese toolbar actions and window button proportions/icons, and native white Shell dropdown / terminal context menus.
+
 ## [0.1.4] - 2026-12-31
 
 ### Added

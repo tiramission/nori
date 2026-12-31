@@ -1,12 +1,12 @@
 import { effect, signal, Text, View } from "nsh";
 import type { KeyEvent, MouseEvent, PressEvent, ViewRef, WheelEvent } from "nsh";
 import { Button } from "nsh/base";
-import { Menu } from "nsh/desktop";
 import { homedir } from "os";
 import { Term, TerminalSurface } from "nori-native";
 import type { LeafNode, MetaInfo } from "./types";
 import { clamp } from "./types";
 import { Btn, withAlpha } from "./ui";
+import { openPopupMenu } from "./menu";
 import {
   activeTab,
   closePaneNow,
@@ -39,6 +39,14 @@ import {
 
 const U = () => uiSig();
 const C = () => termColorsSig();
+
+// Breathing room around the Direct2D text canvas inside each pane; mouse and IME coordinates
+// are translated by the same offsets so selection, reports and candidate anchoring stay aligned.
+const TERM_PAD_L = 12;
+const TERM_PAD_R = 4;
+const TERM_PAD_T = 10;
+const TERM_PAD_B = 8;
+const TERM_SCROLLBAR_W = 8;
 
 const SPECIAL_KEYS = new Set([
   "enter", "backspace", "tab", "escape",
@@ -98,10 +106,12 @@ export function PaneView(props: PaneProps) {
   const fitGrid = (w: number, h: number) => {
     boundsRect.w = w;
     boundsRect.h = h;
-    if (w < 50 || h < 30) return;
+    const usableW = w - TERM_PAD_L - TERM_PAD_R;
+    const usableH = h - TERM_PAD_T - TERM_PAD_B;
+    if (usableW < 40 || usableH < 20) return;
     const { cw, lh } = cellSize();
-    const cols = clamp(Math.floor((w - 8) / cw), 2, 500);
-    const rows = clamp(Math.floor(h / lh), 1, 200);
+    const cols = clamp(Math.floor((usableW - TERM_SCROLLBAR_W) / cw), 2, 500);
+    const rows = clamp(Math.floor(usableH / lh), 1, 200);
     if (cols !== lastCols || rows !== lastRows) {
       lastCols = cols;
       lastRows = rows;
@@ -127,8 +137,8 @@ export function PaneView(props: PaneProps) {
       const { cw, lh } = cellSize();
       const col = Math.min(meta.cols ?? 100, meta.cursorCol ?? 0);
       const row = Math.min(meta.rows ?? 24, meta.cursorRow ?? 0);
-      const cx = m.pagePosition.x + 4 + col * cw;
-      const cy = m.pagePosition.y + row * lh;
+      const cx = m.pagePosition.x + TERM_PAD_L + col * cw;
+      const cy = m.pagePosition.y + TERM_PAD_T + row * lh;
       Term.setImeCursorPos(cx, cy, cw, lh);
     }).catch(() => {});
   };
@@ -182,8 +192,8 @@ export function PaneView(props: PaneProps) {
   const posToCell = (x: number, y: number) => {
     const { cw, lh } = cellSize();
     const m = readMeta();
-    const col = clamp(Math.floor(x / cw), 0, Math.max(0, (m.cols ?? 80) - 1));
-    const rowOnScreen = clamp(Math.floor(y / lh), 0, Math.max(0, (m.rows ?? 24) - 1));
+    const col = clamp(Math.floor((x - TERM_PAD_L) / cw), 0, Math.max(0, (m.cols ?? 80) - 1));
+    const rowOnScreen = clamp(Math.floor((y - TERM_PAD_T) / lh), 0, Math.max(0, (m.rows ?? 24) - 1));
     const sb = m.scrollbackLen ?? 0;
     const off = m.scrollOffset ?? 0;
     const firstAbsLine = Math.max(0, sb - off);
@@ -313,72 +323,15 @@ export function PaneView(props: PaneProps) {
   };
 
   const openContextMenu = (pagePos: { x: number; y: number }) => {
-    const kb = config().keybindings || {};
-    void Menu.popup(
-      [
-        {
-          label: "复制",
-          shortcut: kb.copy || "ctrl+shift+c",
-          disabled: !Term.hasSelection(sid),
-          onSelect: () => copySelection(sid),
-        },
-        {
-          label: "粘贴",
-          shortcut: kb.paste || "ctrl+shift+v",
-          onSelect: () => void pasteClipboard(sid),
-        },
-        {
-          label: "全选",
-          onSelect: () => Term.selectAll(sid),
-        },
-        {
-          label: "回到底部",
-          onSelect: () => Term.scrollLines(sid, -1000000),
-        },
-        { type: "separator" },
-        {
-          label: "向右分屏",
-          shortcut: kb.splitRight || "ctrl+shift+d",
-          onSelect: () => {
-            focusPane(props.tabKey, paneId);
-            splitPane("row");
-          },
-        },
-        {
-          label: "向下分屏",
-          shortcut: kb.splitDown || "alt+shift+d",
-          onSelect: () => {
-            focusPane(props.tabKey, paneId);
-            splitPane("column");
-          },
-        },
-        { type: "separator" },
-        {
-          label: "搜索回滚…",
-          shortcut: kb.search || "ctrl+f",
-          onSelect: () => runCommand("search"),
-        },
-        {
-          label: "重启 Shell",
-          onSelect: () => restartPane(sid),
-        },
-        {
-          label: "关闭面板",
-          shortcut: kb.closePane || "ctrl+shift+w",
-          onSelect: () => {
-            focusPane(props.tabKey, paneId);
-            requestClosePane(props.tabKey, paneId);
-          },
-        },
-        { type: "separator" },
-        {
-          label: "打开设置",
-          shortcut: kb.settings || "ctrl+alt+s",
-          onSelect: () => runCommand("settings"),
-        },
-      ],
-      pagePos
-    );
+    focusPane(props.tabKey, paneId);
+    openPopupMenu({
+      kind: "terminal",
+      x: pagePos.x,
+      y: pagePos.y,
+      tabKey: props.tabKey,
+      paneId,
+      sessionId: sid,
+    });
   };
 
   return (
@@ -492,7 +445,16 @@ export function PaneView(props: PaneProps) {
           scheduleImeUpdate();
         }}
         onBlur={() => localFocus.set(false)}
-        style={{ flex: 1, position: "relative", backgroundColor: C().background, overflow: "hidden" }}
+        style={{
+          flex: 1,
+          position: "relative",
+          backgroundColor: C().background,
+          overflow: "hidden",
+          paddingLeft: TERM_PAD_L,
+          paddingRight: TERM_PAD_R,
+          paddingTop: TERM_PAD_T,
+          paddingBottom: TERM_PAD_B,
+        }}
         onLayout={(e) => fitGrid(e.bounds.size.width, e.bounds.size.height)}
         onKeyDown={handleKeyDown}
         onTextInput={(e) => {
@@ -534,8 +496,8 @@ export function PaneView(props: PaneProps) {
             testID={`ime-preview-${paneId}`}
             style={{
               position: "absolute",
-              left: 12,
-              bottom: 12,
+              left: 20,
+              bottom: 18,
               backgroundColor: U().elevated,
               borderColor: withAlpha(U().accent, 0.62),
               borderWidth: 1,

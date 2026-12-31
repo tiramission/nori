@@ -1,10 +1,13 @@
-import { Clipboard, Image, Text, View, Scroll } from "nsh";
+import { Clipboard, Image, Scroll, Text, View, signal } from "nsh";
 import type { JSX } from "nsh";
+import { Input } from "nsh/base";
 import { Term } from "nori-native";
 import iconSvg from "../assets/icon.svg";
 import {
   appVersion,
   closeAbout,
+  config,
+  savePatch,
   updateState,
   ui as uiSig,
   showToast,
@@ -91,6 +94,7 @@ const LICENSES: [string, string][] = [
 ];
 
 export function AboutView() {
+  const mirrorDraft = signal(config().updateMirrorUrl || "");
   const engineInfo = (() => {
     try {
       const raw = JSON.parse(Term.nativeEngineInfo());
@@ -192,6 +196,72 @@ export function AboutView() {
             <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 12, lineHeight: 18 }}>
               更新包通过 SHA-256 与内嵌 Ed25519 公钥双重校验；主源为 GitHub Releases，官网提供清单镜像加速。
             </Text>
+            <View
+              style={{
+                backgroundColor: U().surfaceAlt,
+                borderWidth: 1,
+                borderColor: U().border,
+                borderRadius: 8,
+                padding: 11,
+                marginBottom: 12,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "600", color: U().text }}>GitHub 镜像源（可选）</Text>
+              <Text style={{ fontSize: 10.5, color: U().textMuted, marginTop: 3, marginBottom: 8, lineHeight: 16 }}>
+                检查更新与下载安装包时按「官方源 → 自定义镜像 → 官网镜像」依次尝试；镜像内容仍须通过 Ed25519 签名与 SHA-256 校验。支持镜像前缀（如 https://ghproxy.net/）、含 {"{url}"} 的模板，或完整 latest.json 地址。
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Input
+                  testID="update-mirror-input"
+                  value={mirrorDraft()}
+                  placeholder="https://ghproxy.net/"
+                  onChange={(e) => mirrorDraft.set(e.value)}
+                  style={{
+                    flex: 1,
+                    height: 30,
+                    fontSize: 12,
+                    fontFamily: monoFont,
+                    color: U().text,
+                    backgroundColor: U().bg,
+                    borderWidth: 1,
+                    borderColor: U().border,
+                    borderRadius: 6,
+                    paddingHorizontal: 9,
+                  }}
+                />
+                <Btn
+                  label="保存镜像"
+                  testId="update-mirror-save"
+                  small
+                  onPress={() => {
+                    const value = mirrorDraft().trim();
+                    if (savePatch({ updateMirrorUrl: value })) {
+                      showToast(value ? "更新镜像已保存，下次检查更新时生效" : "已清除自定义更新镜像", "success");
+                    }
+                  }}
+                  style={{ marginLeft: 8 }}
+                />
+                {mirrorDraft() || config().updateMirrorUrl ? (
+                  <Btn
+                    label={config().updateMirrorUrl ? "恢复官方源" : "清空"}
+                    testId="update-mirror-clear"
+                    variant="ghost"
+                    small
+                    onPress={() => {
+                      if (config().updateMirrorUrl) {
+                        if (savePatch({ updateMirrorUrl: "" })) {
+                          mirrorDraft.set("");
+                          showToast("已恢复官方更新源", "success");
+                        }
+                      } else {
+                        mirrorDraft.set("");
+                      }
+                    }}
+                    style={{ marginLeft: 6 }}
+                  />
+                ) : null}
+              </View>
+            </View>
             {updateState().notes ? (
               <View
                 style={{

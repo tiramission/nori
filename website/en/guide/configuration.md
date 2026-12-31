@@ -42,6 +42,7 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `welcomeDismissed` | boolean | `false` | Whether the first-launch welcome card has been dismissed |
 | `autoCheckUpdates` | boolean | `true` | Check GitHub Releases `latest.json` once in background after startup |
 | `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
+| `updateMirrorUrl` | string | `""` | Optional custom GitHub mirror: `https://` prefix (e.g. `https://ghproxy.net/`), a template containing `{url}`, or a full `latest.json` URL; empty uses official sources only. Editable on the About page; invalid values are rejected on save |
 | `windowOpacity` | number | `1` | Reserved; fixed at `1` (100%) on NSH 0.12 Win32 host |
 | `keybindings` | object | 20 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
@@ -80,6 +81,7 @@ Each item in `profiles` supports:
   "welcomeDismissed": true,
   "autoCheckUpdates": true,
   "updateChannel": "stable",
+  "updateMirrorUrl": "",
   "windowOpacity": 1,
   "profiles": [
     {

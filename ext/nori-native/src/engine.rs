@@ -1471,6 +1471,9 @@ pub fn save_config_json(input_json: &str) -> String {
         }
     };
     cfg.sanitize();
+    if let Err(e) = crate::updater::validate_update_mirror_setting(&cfg.update_mirror_url) {
+        return json!({"ok": false, "error": format!("更新镜像地址无效：{e}（请填写 https:// 开头的镜像前缀、含 {{url}} 的模板或 latest.json 地址）")}).to_string();
+    }
 
     if let Err(e) = config::save_to_file(&runtime_config_path(), &cfg) {
         log::error!("Failed to persist config: {e}");

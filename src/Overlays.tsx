@@ -547,16 +547,11 @@ export function PasteGuardBanner() {
   );
 }
 
-export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) {
+export function CloseConfirmDialog() {
   const confirmNow = () => {
     const req = confirmClose();
     if (!req) return;
-    if (req.kind === "window") {
-      confirmClose.set(null);
-      props.onConfirmWindowClose();
-    } else {
-      acceptCloseConfirm();
-    }
+    acceptCloseConfirm();
   };
 
   // While the modal is open it owns Escape/Enter even when the terminal hidden input has focus.

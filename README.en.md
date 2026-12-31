@@ -51,22 +51,25 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 - **Shell profiles**: auto-detects PowerShell 7 (`pwsh.exe`), falls back to Windows PowerShell 5.1 and `cmd.exe`, lists installed WSL distributions when present, plus custom command/cwd/environment profiles. On `cmd` with CP936/GBK, `ipconfig` and `ping` Chinese output is decoded with automatic UTF-8 / GBK fallback.
 - **Full VT / ANSI**: 24-bit truecolor, 256 colors, bold/italic/underline/inverse/blink, cursor shapes and visibility, application cursor/keypad modes, bracketed paste, alternate screen (`1049`), scroll regions, OSC 0/2 window titles, OSC 7 current working directory, BEL handling.
 - **CJK & emoji friendly**: Unicode East Asian width (width-2 wide cells + continuation cells), combining characters, font fallback stack (Cascadia Mono → JetBrains Mono / Consolas → Microsoft YaHei / Segoe UI Emoji).
+- **Unified custom-drawn menus & window buttons**: the title-bar Shell dropdown, tab context menu and terminal pane context menu all use one custom-drawn `PopupMenu` (rounded overlay, icon tiles, descriptions/shortcuts/"默认" badge, danger-tinted actions, ↑/↓/Enter/Esc keyboard control, click-outside dismissal) instead of native white menus. Minimize / maximize (restore) / close are geometry-drawn vector buttons with clear hover feedback; Close exits immediately when idle or asks for confirmation when a foreground child process is running, then terminates sessions and closes the window.
+- **Terminal breathing room**: the Direct2D text canvas keeps padding (12/4/10/8 px left/right/top/bottom) so content no longer touches the pane border; grid rows/columns, mouse selection, splits and IME candidate anchoring all account for the same offsets.
 - **Tabs & splits**: multiple tabs (`Ctrl+Tab` / `Ctrl+Shift+Tab`), horizontal (`Ctrl+Shift+D`) and vertical (`Alt+Shift+D`) splits, draggable dividers, `Alt` + arrow-key pane focus navigation, close-confirmation when closing an active pane/tab.
-- **Productivity**: fuzzy command palette (`Ctrl+Shift+P`, resets selection on open and keeps the selected row visible while navigating), scrollback search with match count and prev/next (`Ctrl+F`), right-click context menu, smart `Ctrl+C` (copies selection or sends `^C`) and `Ctrl+V`, mouse wheel and mouse event reporting for TUI apps.
+- **Productivity**: fuzzy command palette (`Ctrl+Shift+P`, resets selection on open and keeps the selected row visible while navigating), scrollback search with match count and prev/next (`Ctrl+F`), custom-drawn right-click context menu, smart `Ctrl+C` (copies selection or sends `^C`) and `Ctrl+V`, mouse wheel and mouse event reporting for TUI apps.
 - **Security-minded paste**: multi-line clipboard pastes preview in an inline banner (real line breaks, total line count and target shell shown) before anything is written to the shell; `Esc` cancels.
 - **Product-grade visual system & accessibility**: clear Chinese toolbar actions (Split / Command / Search / Settings / About), unified hover/active/keyboard-focus states for buttons, tabs, theme cards, encoding segmented controls and switches, and eight built-in themes checked against WCAG AA text contrast.
 - **Workbench polish**: light/dark/system appearance, font family / size / line-height, cursor style, scrollback size, keybinding table with JSON editing, session/workspace restore, Welcome card with keycap hints, About page with transport diagnostics copy and third-party licenses, structured local logs, and graceful shell-exit card (`Enter` / button to restart).
+- **Reliable signed self-update with custom mirrors**: update requests explicitly attach the native OS TLS backend (Windows SChannel), fixing "no TLS backend is configured" failures. The About page accepts a custom GitHub mirror (`https://` prefix such as `https://ghproxy.net/`, a template containing `{url}`, or a full `latest.json` URL); manifests and assets are tried in order official → custom mirror → official Pages mirror, invalid addresses are rejected on save, and every source still has to pass Ed25519 manifest signature and SHA-256 verification.
 - **Explorer integration**: "在此处打开 Nori" on directory and background right-click menus (`HKCU\Software\Classes\...`, zero admin rights required — configured by the installer, or toggled from Settings for portable builds).
 
 ## Download & Install (Windows x64)
 
-Get the latest packages (currently v0.1.4) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+Get the latest packages (currently v0.1.5) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.1.4-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.1.4-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.1.4-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.1.5-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.1.5-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.1.5-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -77,16 +80,16 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.1.4-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.5-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.1.4-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.5-windows-x86_64.msix
   ```
 
-> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.4`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
+> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.5`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
 
   Nori itself **never** imports certificates into your trust store. To remove the trust later: `Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`.
 
@@ -153,7 +156,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.1.4 -Build 1 `
+  -Version 0.1.5 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -163,10 +166,10 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.3 + locally built 0.1.4 packages (-Version010 0.1.3 -Version011 0.1.4) and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.3 + locally built 0.1.5 packages (-Version010 0.1.3 -Version011 0.1.5) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.3 -Version011 0.1.4
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.3 -Version011 0.1.5
 ```
 
 ## Repository layout
@@ -213,7 +216,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`, `windows-latest`): installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification (never `install.ps1` or `nsh upgrade`), copies the tree to short path `C:\mt`, runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests (`NORI_REQUIRE_REAL_CONPTY=1`), `nsh check` (0 errors / 0 warnings), `nsh build`, and `nsh test App.test.tsx` on real ConPTY. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*`): validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.1.4
+## Honest limitations in v0.1.5
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **Window opacity**: NSH 0.12.0's Win32 host does not expose a public layered-window alpha API; Settings shows window opacity fixed at 100% rather than shipping a broken slider.

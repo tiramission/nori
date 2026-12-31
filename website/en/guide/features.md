@@ -20,7 +20,8 @@ Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` +
   - `Ctrl+Shift+V` always pastes (subject to multi-line paste protection).
   - **Smart `Ctrl+C`** (default on): if text is selected, `Ctrl+C` copies and clears the selection; if nothing is selected, `Ctrl+C` sends `^C` to interrupt the foreground process.
   - **Smart `Ctrl+V`** (default on): `Ctrl+V` pastes into the terminal just like a Linux terminal. Turn it off to pass control-V to readline-style tools.
-- **Right-click context menu:** right-clicking inside the terminal opens a menu with Copy, Paste, Select All, Split Right, Split Down, Search, and Settings shortcuts.
+- **Custom-drawn context menu:** right-clicking inside the terminal opens a theme-consistent rounded overlay menu with Copy (disabled without a selection), Paste, Select All, Scroll to Bottom, Split Right / Down, Search Scrollback, Restart Shell, Close Pane and Open Settings, plus monospace shortcut hints; navigate with ↑/↓, activate with Enter, dismiss with Esc or by clicking the backdrop. The title-bar Shell dropdown and tab context menu use the same custom-drawn menu.
+- **Terminal padding and drawn window buttons:** terminal text keeps padding from pane borders; minimize / maximize (restore) / close are vector-drawn buttons with danger hover on Close, which exits immediately when idle or asks first when a foreground child is running.
 - **Mouse reporting:** when a TUI program enables mouse tracking (DECSET 1000/1002/1003 and SGR 1006 encoding), clicks and wheel events are sent to the program as escape sequences — `vim` click-to-position, `less` wheel scrolling and `btop` mouse clicks work. Hold `Shift` while clicking or scrolling to override mouse reporting and use Nori's native selection/scrollback instead.
 
 ## Multi-line paste protection

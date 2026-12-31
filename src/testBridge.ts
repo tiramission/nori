@@ -29,6 +29,9 @@ import {
   resetConfigDefaults,
   requestClosePane,
   requestCloseTab,
+  requestWindowClose,
+  installTestWindowCloseHook,
+  testWindowCloseCount,
   restartPane,
   runCommand,
   savePatch,
@@ -83,6 +86,7 @@ function snapshot() {
     pasteGuard: pasteGuard(),
     confirmClose: confirmClose(),
     updateState: updateState(),
+    windowCloseCalls: testWindowCloseCount(),
     engine: Term.nativeEngineInfo(),
     transport: Term.transportInfoJson(),
   };
@@ -162,6 +166,14 @@ function handle(msg: BridgeMsg): unknown {
       return snapshot();
     case "acceptClose": {
       acceptCloseConfirm();
+      return snapshot();
+    }
+    case "installCloseHook": {
+      installTestWindowCloseHook();
+      return { windowCloseCalls: testWindowCloseCount() };
+    }
+    case "requestWindowClose": {
+      requestWindowClose();
       return snapshot();
     }
     case "setConfig": {

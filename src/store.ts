@@ -1,5 +1,6 @@
 import { Clipboard, colorScheme, computed, setColorScheme, signal } from "nsh";
 import { currentWindow } from "nsh/desktop";
+import type { WindowRef } from "nsh/desktop";
 import { Term } from "nori-native";
 import type {
   AppConfig,
@@ -83,6 +84,7 @@ function loadInitialConfig(): ConfigState {
       welcomeDismissed: false,
       autoCheckUpdates: true,
       updateChannel: "stable",
+      updateMirrorUrl: "",
       windowOpacity: 1.0,
       keybindings: { ...DEFAULT_KEYBINDINGS },
     };
@@ -92,7 +94,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.4",
+      version: "0.1.5",
       systemDark: true,
     };
   }
@@ -101,7 +103,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.4";
+export const appVersion = initialCs.version || "0.1.5";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -484,9 +486,24 @@ export function acceptCloseConfirm(): void {
   if (!req) return;
   if (req.kind === "pane" && req.paneId) closePaneNow(req.tabKey, req.paneId);
   else if (req.kind === "tab") closeTabNow(req.tabKey);
-  else if (req.kind === "window") {
-    Term.closeAllSessions();
-    return;
+  else if (req.kind === "window") closeWindowCleanly();
+}
+
+/** Ask to close the whole window, routing through the running-task confirmation. */
+export function requestWindowClose(): void {
+  if (confirmClose()) return;
+  let busy = false;
+  const allMetas = metas();
+  for (const t of tabs()) {
+    for (const l of collectLeaves(t.tree)) {
+      const m = allMetas[l.sessionId];
+      if (m && m.running && m.hasChild) busy = true;
+    }
+  }
+  if (busy && config().confirmCloseActive) {
+    confirmClose.set({ kind: "window", tabKey: activeTabKey() });
+  } else {
+    closeWindowCleanly();
   }
 }
 
@@ -755,7 +772,28 @@ export function toggleFullscreen(): void {
   }
 }
 
+let registeredMainWindow: WindowRef | null = null;
+let testWindowCloseHook: (() => void) | null = null;
+let testWindowCloseCalls = 0;
+
+/** Remember the main window handle so global close actions work outside render context. */
+export function registerMainWindow(w: WindowRef | null): void {
+  registeredMainWindow = w;
+}
+
+/** Test-only hook: lets headless tests assert window-close requests without killing the app. */
+export function installTestWindowCloseHook(): void {
+  testWindowCloseHook = () => {
+    testWindowCloseCalls += 1;
+  };
+}
+
+export function testWindowCloseCount(): number {
+  return testWindowCloseCalls;
+}
+
 function WindowGetRef() {
+  if (registeredMainWindow) return registeredMainWindow;
   try {
     return currentWindow();
   } catch {
@@ -765,6 +803,10 @@ function WindowGetRef() {
 
 export function closeWindowCleanly(): void {
   Term.closeAllSessions();
+  if (testWindowCloseHook) {
+    testWindowCloseHook();
+    return;
+  }
   const w = WindowGetRef();
   if (w) w.close();
 }

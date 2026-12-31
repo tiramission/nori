@@ -103,7 +103,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 .\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
-运行本地 `127.0.0.1` HTTP 自更新端到端测试（`0.1.3 → 0.1.4` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
+运行本地 `127.0.0.1` HTTP 自更新端到端测试（例如 `0.1.4 → 0.1.5` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
 
 ```powershell
 .\scripts\test-update-e2e.ps1

@@ -4,16 +4,16 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 ## 1. Inno Setup 安装版（`Nori-setup.exe`）
 
-带版本号文件名为 `Nori-<版本>-setup.exe`（例如 `Nori-0.1.4-setup.exe`），同时发布固定名别名 `Nori-setup.exe` 供稳定下载链接使用。
+带版本号文件名为 `Nori-<版本>-setup.exe`（例如 `Nori-0.1.5-setup.exe`），同时发布固定名别名 `Nori-setup.exe` 供稳定下载链接使用。
 
 ### 安装
 
 ```powershell
 # 按用户交互式安装（不弹 UAC）
-.\Nori-0.1.4-setup.exe
+.\Nori-0.1.5-setup.exe
 
 # 静默安装到指定目录
-.\Nori-0.1.4-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
+.\Nori-0.1.5-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
 ```
 
 关键特性：
@@ -63,7 +63,7 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 ## 3. MSIX 包（`Nori.msix`）
 
-带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.1.4.0`）。
+带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.1.5.0`）。
 
 ### 证书信任与 SmartScreen 诚实说明
 
@@ -103,6 +103,6 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 每个 Release 都附带 `SHA256SUMS.txt`、`latest.json` 与 Ed25519 分离签名 `latest.json.sig`。PowerShell 校验：
 
 ```powershell
-Get-FileHash .\Nori-0.1.4-setup.exe -Algorithm SHA256
+Get-FileHash .\Nori-0.1.5-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```

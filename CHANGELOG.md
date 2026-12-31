@@ -4,6 +4,27 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.5] - 2026-12-31
+
+### 新增
+- **统一自绘浮层菜单（`src/menu.ts`、`src/PopupMenu.tsx`）**：标题栏 Shell 下拉、标签页右键与终端面板右键共享同一套 `PopupMenuHost` 浮层——圆角卡片、图标块、Shell 命令描述/「默认」徽标、快捷键提示、危险动作着色、禁用态与 hover/active/键盘焦点态；支持 `↑`/`↓` 循环选择、`Enter` 执行、`Esc`/点击遮罩/右键关闭，并按窗口边界自动 clamp；终端菜单「复制」按是否有选区禁用。移除对 NSH 原生 `Menu.popup` 的依赖，不再出现与深色主题割裂的原生白底菜单。
+- **关于页自定义 GitHub 镜像源**：新增配置项 `updateMirrorUrl`（`src/types.ts`、`ext/nori-native/src/config.rs`）与关于页「GitHub 镜像源（可选）」输入框、保存/清空/恢复官方源按钮；支持 `https://` 镜像前缀（如 `https://ghproxy.net/`，自动补尾 `/`）、含 `{url}` 的 URL 模板（原地址百分号编码）与完整 `latest.json` 清单地址。保存时由 Rust 后端校验并拒绝非法地址（中文错误提示），关于页同步显示下次检查更新生效的签名校验说明。
+- **真实 HTTPS 回归测试**：Rust 新增 `updater::tests::live_https_fetch_uses_system_tls_backend`（`#[ignore]`，可手动运行验证系统 TLS 与 Pages 清单可达）。
+
+### 变更
+- **标题栏与窗口按钮**：`+` 与下拉箭头合并为同一圆角按钮组（窄窗口自动隐藏「新建」文字与箭头），最小化 / 最大化（还原）/ 关闭改为几何矢量自绘按钮，悬停与键盘聚焦反馈统一，关闭按钮悬停使用危险色并自动选择对比前景；最大化/还原图标随窗口模式切换保持同步。
+- **窗口关闭流程**：`Window` 设置 `closeOnPress={false}` 并统一由 `onClosePress` → `requestWindowClose()` 处理；空闲时先释放全部会话再 `w.close()`；存在运行中的前台子进程时弹出窗口级关闭确认框（「退出 Nori 并终止运行中的任务？」），取消不终止任何进程，确认后释放会话并关窗。`registerMainWindow()` 保存主窗口引用，避免关闭回调中 `currentWindow()` 失效。
+- **终端内容留白**：`term-input` 容器增加左 12 / 右 4 / 上 10 / 下 8 px 内边距，Direct2D 文本不再紧贴面板边框；`fitGrid` 按扣除内边距与滚动条宽度后的区域计算行列，`posToCell`、`updateImePosition` 与 IME 预览位置同步偏移，选区与候选框锚点保持准确。
+- **更新请求 TLS 后端**：`updater.rs` 的 `http_agent()` 显式挂载 `ureq::native_tls::TlsConnector`（Windows 走系统 SChannel），修复 `ureq 2.x` 的 `native-tls` feature 仅提供适配器而导致的 `Unknown Scheme: cannot make HTTPS request because no TLS backend is configured`。
+- **多源更新回退**：清单按「官方主源 → 自定义镜像 → 官网 Pages 镜像」顺序去重尝试，资产按「清单内官方 URL → 自定义镜像改写 URL」逐个尝试；每个源独立下载到 `.part` 并校验大小与 SHA-256，失败清理临时文件并记录原因，全部失败时汇总中文错误；Ed25519 清单签名与资产哈希验证语义保持不变。
+- **文档同步**：README、架构文档、ADR-026、配置参考与「自更新与隐私」指南（中英文）同步自绘菜单、终端留白、更新 TLS 修复与自定义镜像写法。
+
+### 修复
+- 修复点击标题栏关闭按钮无响应的问题（此前依赖 `currentWindow()` 与 `Window` 默认关闭路径，确认框的 window 分支只关闭会话未关窗）。
+- 修复「检查更新」始终失败并提示 `no TLS backend is configured` 的问题（主源与 Pages 镜像均受影响）。
+- 修复浅色/深色主题下终端首行与左侧文本紧贴面板边框的问题。
+- 修复标题栏 `+`/`▾` 与中文工具动作、窗口三键比例和图标风格不统一，以及 Shell 下拉与终端右键菜单为原生白底菜单的问题。
+
 ## [0.1.4] - 2026-12-31
 
 ### 新增

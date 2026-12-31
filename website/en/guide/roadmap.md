@@ -72,3 +72,11 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - **Not an Electron app:** we will not bundle Chromium or WebView2 to render terminal cells.
 - **No cloud account or mandatory sync:** your settings and history stay on your machine. Export/import `config.json` manually or use any file-sync tool you trust.
 - **No shell replacement:** Nori is a terminal *emulator* for PowerShell, cmd, WSL and other shells — it does not try to rewrite PowerShell's scripting language.
+
+## v0.1.5 — Custom-drawn menus and window buttons, terminal padding, update HTTPS fix and custom mirrors (2026-12-31)
+
+- Title-bar Shell dropdown, tab context menu and terminal context menu now share one custom-drawn `PopupMenu` overlay (icon tiles, command descriptions / "默认" badge, shortcut hints, danger tint, ↑/↓/Enter/Esc keyboard control, backdrop dismissal); title-bar `+` and `▾` form one rounded button group; minimize/maximize/close are vector-drawn.
+- Fixed the non-working Close button: idle closes immediately after releasing sessions; a running foreground child opens the window-level confirmation, and confirming terminates sessions and closes while Esc cancels; `Window` close routes through `requestWindowClose()`.
+- Terminal content gains padding (12/4/10/8 px left/right/top/bottom); grid rows/columns, mouse coordinates, IME anchor and preview position apply matching offsets.
+- Fixed "Check for updates" failing with `no TLS backend is configured`: `http_agent()` explicitly attaches native OS TLS (Windows SChannel); About adds a "GitHub mirror" setting (prefix / `{url}` template / `latest.json` URL), with manifests and assets falling back official → custom mirror → official Pages mirror while keeping Ed25519 signature and SHA-256 verification.
+- Regenerated 11 real Direct2D screenshots and synced 6 website screenshots plus `og-image.png`; App tests add window-close flow, custom menus and mirror validation/persistence, and Rust adds mirror unit tests plus a live HTTPS test.

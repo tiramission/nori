@@ -42,6 +42,7 @@
 | `welcomeDismissed` | boolean | `false` | 首次启动欢迎卡片是否已关闭 |
 | `autoCheckUpdates` | boolean | `true` | 启动后在后台静默检查一次 GitHub Releases `latest.json` |
 | `updateChannel` | string | `"stable"` | 更新通道标识（稳定版 `"stable"`） |
+| `updateMirrorUrl` | string | `""` | 可选的自定义 GitHub 镜像源：`https://` 前缀（如 `https://ghproxy.net/`）、含 `{url}` 的模板，或完整 `latest.json` 地址；留空仅用官方源。可在关于页可视化配置，非法值会被拒绝保存 |
 | `windowOpacity` | number | `1` | 保留字段；NSH 0.12 Win32 宿主下固定为 `1`（100%） |
 | `keybindings` | object | 20 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
 
@@ -80,6 +81,7 @@
   "welcomeDismissed": true,
   "autoCheckUpdates": true,
   "updateChannel": "stable",
+  "updateMirrorUrl": "",
   "windowOpacity": 1,
   "profiles": [
     {

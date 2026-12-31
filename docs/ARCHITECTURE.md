@@ -70,6 +70,13 @@ ext/nori-native/src/
 - **键盘可达性**：标签页选中区与关闭按钮为兄弟节点避免嵌套；标签、主题卡、编码分段控件、设置页签使用原生 `<Button role="tab|radio|option|switch">`；命令面板每次打开重置选中项并随键盘滚动，粘贴确认条支持 `Esc` 取消，关闭确认框支持点击遮罩取消。
 - **信息层级**：标题栏「分屏 / 命令 / 搜索 / 设置 / 关于」中文动作名；状态栏 26px、11px 字号并显示 `~` 家目录缩写；关于页将 `transportInfoJson` 解析为中文章节与 Badge；粘贴预览保留真实换行并展示总行数与目标 Shell。
 
+## v0.1.5 交互与更新可靠性补强
+
+- **自绘浮层菜单（`src/menu.ts` + `src/PopupMenu.tsx`）**：标题栏 Shell 下拉（`+ ▾` 统一按钮组）、标签页右键、终端面板右键共用一份 `PopupMenuState`（`profile` / `tab` / `terminal` 三种来源）与 `PopupMenuHost` 渲染器；浮层挂载在 `MainShell` 顶层，按窗口宽高 clamp 位置，带 `role="menu"` / `role="menuitem"`、遮罩点击与右键关闭、↑↓ 循环选择、Enter 执行、Esc 关闭；终端菜单的复制项依据 `Term.hasSelection` 禁用，危险项（关闭标签页/关闭面板）使用危险色。窗口尺寸变化时自动收起浮层。
+- **标题栏窗口按钮**：`TitleBar` 中最小化/最大化（还原）/关闭为自绘矢量图形按钮（`Keyboard` 可聚焦、`focusVisible` 焦点环、关闭按钮悬停危险色并自动对比色前景）；`onModeChange` 与窗口状态同步最大化/还原图标。窗口关闭流程统一走 `store.requestWindowClose()`：无前台子进程时先释放会话再请求 `w.close()`；存在 `running && hasChild` 的会话时弹出窗口级关闭确认框，确认后走 `acceptCloseConfirm()` → `closeWindowCleanly()`，Esc 取消；测试通过 `installTestWindowCloseHook()` 拦截真实 `w.close()`。
+- **终端内边距与坐标换算（`src/PaneView.tsx`）**：`term-input` 容器增加左 12 / 右 4 / 上 10 / 下 8 px 内边距，`fitGrid` 用扣除内边距和滚动条宽度后的可用区域计算 `cols`/`rows`，`posToCell`、`updateImePosition` 与 IME 预览位置同步偏移，保证选区、鼠标上报和候选框锚点与 Direct2D 文本一致。
+- **更新 HTTPS 与镜像（`ext/nori-native/src/updater.rs`、`config.rs`、`engine.rs`、`src/AboutView.tsx`）**：`http_agent()` 显式构建 `ureq::native_tls::TlsConnector`（Windows 使用系统 SChannel），修复 `ureq 2.x` 的 `native-tls` feature 不自动挂载连接器导致的 “no TLS backend is configured”。新增 `AppConfig.update_mirror_url`（`updateMirrorUrl`），`parse_update_mirror` 支持 `https://` 前缀（自动补尾 `/`）、含 `{url}` 的模板（原 URL 百分号编码）与完整 `latest.json` 清单地址；保存时由 `validate_update_mirror_setting` 拒绝非法值并返回中文错误提示；清单候选顺序为 `[主源, 自定义镜像, 官网镜像]` 去重，资产候选为 `[清单内官方 URL, 镜像改写 URL]`，逐源校验 SHA-256/大小并清理失败临时文件；Ed25519 清单签名与资产哈希验证语义不变。关于页新增镜像输入、保存、清空/恢复官方源按钮与说明，保存后立即写入配置并在下次检查更新时生效。
+
 ## 验证与测试策略
 
 - **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、便携路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、粘贴预览格式化。

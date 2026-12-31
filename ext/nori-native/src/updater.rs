@@ -288,6 +288,124 @@ pub fn current_channel() -> UpdateChannel {
     channel_for(&crate::sys::exe_dir(), crate::sys::is_msix_package(), false)
 }
 
+/// User-configurable GitHub download accelerator / mirror.
+///
+/// Accepted forms (persisted as `updateMirrorUrl` in config.json):
+/// - URL prefix, e.g. `https://ghproxy.net/` → `<prefix>https://github.com/...`
+/// - URL template containing `{url}`, e.g. `https://mirror.example/proxy?url={url}`
+/// - Complete manifest URL ending in `.json` (served together with its `.json.sig`)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateMirror {
+    Prefix(String),
+    Template(String),
+    Manifest(String),
+}
+
+impl UpdateMirror {
+    /// Returns a URL that fetches `original` through this mirror, if it can be rewritten.
+    pub fn rewrite(&self, original: &str) -> Option<String> {
+        match self {
+            Self::Prefix(prefix) => Some(format!("{prefix}{original}")),
+            Self::Template(template) => {
+                Some(template.replace("{url}", &url_encode_component(original)))
+            }
+            Self::Manifest(_) => None,
+        }
+    }
+}
+
+/// Parse and validate a persisted `updateMirrorUrl` value. Empty input means "disabled".
+pub fn parse_update_mirror(raw: &str) -> Result<Option<UpdateMirror>, String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("更新镜像地址不能包含空白或控制字符".into());
+    }
+    if value.contains("{url}") {
+        validate_manifest_url(&value.replace("{url}", "https://github.com/tiramission/nori"))?;
+        return Ok(Some(UpdateMirror::Template(value.to_string())));
+    }
+    let without_query = value.split(['?', '#']).next().unwrap_or(value);
+    if without_query.to_ascii_lowercase().ends_with(".json") {
+        validate_manifest_url(value)?;
+        return Ok(Some(UpdateMirror::Manifest(value.to_string())));
+    }
+    let prefix = if value.ends_with('/') {
+        value.to_string()
+    } else {
+        format!("{value}/")
+    };
+    validate_manifest_url(&format!("{prefix}https://github.com/tiramission/nori"))?;
+    Ok(Some(UpdateMirror::Prefix(prefix)))
+}
+
+/// Public validation entry used by config saving and the UI bridge.
+pub fn validate_update_mirror_setting(raw: &str) -> Result<(), String> {
+    parse_update_mirror(raw).map(|_| ())
+}
+
+fn url_encode_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 3 / 2);
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Effective mirror from `NORI_UPDATE_MIRROR_URL` (tests/override) or persisted config.
+fn configured_mirror() -> Result<Option<UpdateMirror>, String> {
+    if let Ok(env_mirror) = std::env::var("NORI_UPDATE_MIRROR_URL") {
+        let trimmed = env_mirror.trim();
+        if !trimmed.is_empty() {
+            validate_manifest_url(trimmed)?;
+            // Environment override keeps its historical meaning: a complete manifest URL.
+            return Ok(Some(UpdateMirror::Manifest(trimmed.to_string())));
+        }
+    }
+    let report = crate::config::load_from_file(&crate::engine::runtime_config_path(), Vec::new());
+    parse_update_mirror(&report.config.update_mirror_url)
+}
+
+/// Given a base candidate list (for pure tests), build the deduplicated source order.
+fn build_manifest_urls(
+    primary: &str,
+    official_mirror: &str,
+    mirror: Option<&UpdateMirror>,
+) -> Vec<String> {
+    let mut urls = vec![primary.to_string()];
+    if let Some(m) = mirror {
+        let candidate = match m {
+            UpdateMirror::Manifest(u) => Some(u.clone()),
+            other => other.rewrite(primary),
+        };
+        if let Some(c) = candidate {
+            urls.push(c);
+        }
+    }
+    urls.push(official_mirror.to_string());
+    let mut seen = std::collections::BTreeSet::new();
+    urls.retain(|u| seen.insert(u.clone()));
+    urls
+}
+
+/// Candidate URLs for downloading a manifest asset: official URL first, then configured mirror.
+fn build_asset_urls(asset_url: &str, mirror: Option<&UpdateMirror>) -> Vec<String> {
+    let mut urls = vec![asset_url.to_string()];
+    if let Some(m) = mirror
+        && let Some(rewritten) = m.rewrite(asset_url)
+        && rewritten != asset_url
+    {
+        urls.push(rewritten);
+    }
+    urls
+}
+
 pub fn manifest_urls() -> Result<Vec<String>, String> {
     if let Ok(custom) = std::env::var("NORI_UPDATE_MANIFEST_URL") {
         let u = custom.trim().to_string();
@@ -306,10 +424,18 @@ pub fn manifest_urls() -> Result<Vec<String>, String> {
         }
         return Ok(urls);
     }
-    Ok(vec![
-        PRIMARY_MANIFEST_URL.to_string(),
-        MIRROR_MANIFEST_URL.to_string(),
-    ])
+    let mirror = match configured_mirror() {
+        Ok(m) => m,
+        Err(e) => {
+            log::warn!("忽略无效的更新镜像配置: {e}");
+            None
+        }
+    };
+    Ok(build_manifest_urls(
+        PRIMARY_MANIFEST_URL,
+        MIRROR_MANIFEST_URL,
+        mirror.as_ref(),
+    ))
 }
 
 pub fn validate_manifest_url(url: &str) -> Result<(), String> {
@@ -339,11 +465,22 @@ fn sig_url_for(manifest_url: &str) -> String {
 }
 
 fn http_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
+    let builder = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(15))
         .timeout(Duration::from_secs(180))
-        .user_agent("Nori-Updater/0.1 (https://github.com/tiramission/nori)")
-        .build()
+        .user_agent("Nori-Updater/0.1 (https://github.com/tiramission/nori)");
+    // ureq 2.x's `native-tls` feature only provides the adapter; without explicitly attaching a
+    // connector every https:// request fails with "no TLS backend is configured". Use the OS
+    // TLS stack (SChannel on Windows) so system certificate updates and enterprise roots work.
+    match ureq::native_tls::TlsConnector::builder().build() {
+        Ok(connector) => builder
+            .tls_connector(std::sync::Arc::new(connector))
+            .build(),
+        Err(e) => {
+            log::error!("初始化系统 TLS 失败，更新请求可能无法通过 HTTPS 完成: {e}");
+            builder.build()
+        }
+    }
 }
 
 fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
@@ -398,70 +535,89 @@ pub fn download_asset(
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("创建下载目录失败: {e}"))?;
     }
-    let tmp = dest.with_extension("part");
-    let result = (|| -> Result<(), String> {
-        let resp = http_agent()
-            .get(&asset.url)
-            .call()
-            .map_err(|e| format!("下载更新包失败: {e}"))?;
-        let total = resp
-            .header("Content-Length")
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(asset.size);
-        let mut reader = resp.into_reader();
-        let mut file = fs::File::create(&tmp).map_err(|e| format!("创建临时下载文件失败: {e}"))?;
-        let mut hasher = Sha256::new();
-        let mut buf = vec![0u8; 128 * 1024];
-        let mut received: u64 = 0;
-        loop {
-            let n = reader
-                .read(&mut buf)
-                .map_err(|e| format!("读取下载流失败: {e}"))?;
-            if n == 0 {
-                break;
-            }
-            hasher.update(&buf[..n]);
-            file.write_all(&buf[..n])
-                .map_err(|e| format!("写入更新包失败: {e}"))?;
-            received += n as u64;
-            on_progress(received, total.max(received));
-        }
-        file.sync_all().ok();
-        drop(file);
-        let digest = hasher.finalize();
-        let got_hex = {
-            let mut s = String::with_capacity(64);
-            for b in digest {
-                s.push_str(&format!("{b:02x}"));
-            }
-            s
-        };
-        if got_hex != expected_sha {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!(
-                "更新包 SHA256 校验失败（期望 {expected_sha}，实际 {got_hex}），已拒绝更新"
-            ));
-        }
-        if asset.size > 0 && received != asset.size {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!(
-                "更新包大小不一致（期望 {}，实际 {received}）",
-                asset.size
-            ));
-        }
-        Ok(())
-    })();
-    match result {
-        Ok(()) => {
-            let _ = fs::remove_file(dest);
-            fs::rename(&tmp, dest).map_err(|e| format!("保存下载包失败: {e}"))?;
-            Ok(())
-        }
+    let mirror = match configured_mirror() {
+        Ok(m) => m,
         Err(e) => {
-            let _ = fs::remove_file(&tmp);
-            Err(e)
+            log::warn!("忽略无效的更新镜像配置: {e}");
+            None
+        }
+    };
+    let candidates = build_asset_urls(&asset.url, mirror.as_ref());
+    let tmp = dest.with_extension("part");
+    let mut errors: Vec<String> = Vec::new();
+    for candidate in &candidates {
+        validate_manifest_url(candidate)?;
+        let result = (|| -> Result<(), String> {
+            let resp = http_agent()
+                .get(candidate)
+                .call()
+                .map_err(|e| format!("下载更新包失败: {e}"))?;
+            let total = resp
+                .header("Content-Length")
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(asset.size);
+            let mut reader = resp.into_reader();
+            let mut file =
+                fs::File::create(&tmp).map_err(|e| format!("创建临时下载文件失败: {e}"))?;
+            let mut hasher = Sha256::new();
+            let mut buf = vec![0u8; 128 * 1024];
+            let mut received: u64 = 0;
+            loop {
+                let n = reader
+                    .read(&mut buf)
+                    .map_err(|e| format!("读取下载流失败: {e}"))?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+                file.write_all(&buf[..n])
+                    .map_err(|e| format!("写入更新包失败: {e}"))?;
+                received += n as u64;
+                on_progress(received, total.max(received));
+            }
+            file.sync_all().ok();
+            drop(file);
+            let digest = hasher.finalize();
+            let got_hex = {
+                let mut s = String::with_capacity(64);
+                for b in digest {
+                    s.push_str(&format!("{b:02x}"));
+                }
+                s
+            };
+            if got_hex != expected_sha {
+                return Err(format!(
+                    "更新包 SHA256 校验失败（期望 {expected_sha}，实际 {got_hex}），已拒绝更新"
+                ));
+            }
+            if asset.size > 0 && received != asset.size {
+                return Err(format!(
+                    "更新包大小不一致（期望 {}，实际 {received}）",
+                    asset.size
+                ));
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                let _ = fs::remove_file(dest);
+                fs::rename(&tmp, dest).map_err(|e| format!("保存下载包失败: {e}"))?;
+                return Ok(());
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&tmp);
+                errors.push(format!("{candidate}: {e}"));
+            }
         }
     }
+    Err(if candidates.len() > 1 {
+        format!(
+            "所有下载源均失败（已尝试官方源与镜像）：{}",
+            errors.join("；")
+        )
+    } else {
+        errors.join("；")
+    })
 }
 
 fn is_user_data_rel(rel: &Path) -> bool {
@@ -1167,6 +1323,87 @@ mod tests {
         assert!(validate_manifest_url("http://127.0.0.1:9999/latest.json").is_ok());
         assert!(validate_manifest_url("http://evil.example.com/latest.json").is_err());
         assert!(validate_manifest_url("file:///C:/x.json").is_err());
+    }
+
+    #[test]
+    fn update_mirror_settings_rewrite_manifest_and_assets_safely() {
+        let primary = "https://github.com/tiramission/nori/releases/latest/download/latest.json";
+        let asset =
+            "https://github.com/tiramission/nori/releases/download/v0.1.5/Nori-0.1.5-setup.exe";
+        let official = "https://tiramission.github.io/nori/latest.json";
+
+        // Empty disables the custom mirror.
+        assert_eq!(parse_update_mirror("   ").unwrap(), None);
+        assert!(
+            parse_update_mirror("http://evil.example.com/").is_err(),
+            "plain HTTP mirrors must be rejected"
+        );
+        assert!(parse_update_mirror("ftp://mirror.example/").is_err());
+        assert!(parse_update_mirror("https://bad.example/a b").is_err());
+
+        // Prefix form: trailing slash is added automatically and official sources stay in order.
+        let prefix = parse_update_mirror("https://ghproxy.net").unwrap().unwrap();
+        assert_eq!(prefix, UpdateMirror::Prefix("https://ghproxy.net/".into()));
+        let urls = build_manifest_urls(primary, official, Some(&prefix));
+        assert_eq!(
+            urls,
+            vec![
+                primary.to_string(),
+                format!("https://ghproxy.net/{primary}"),
+                official.to_string()
+            ]
+        );
+        assert_eq!(
+            build_asset_urls(asset, Some(&prefix)),
+            vec![asset.to_string(), format!("https://ghproxy.net/{asset}")]
+        );
+
+        // Template form percent-encodes the original URL.
+        let template = parse_update_mirror("https://mirror.example/proxy?url={url}")
+            .unwrap()
+            .unwrap();
+        let rewritten = template.rewrite(asset).unwrap();
+        assert!(
+            rewritten.starts_with("https://mirror.example/proxy?url=https%3A%2F%2Fgithub.com%2F")
+        );
+        assert!(!rewritten.contains("https://github.com/tiramission"));
+
+        // Complete manifest URL form is used as a sibling source without rewriting assets.
+        let manifest = parse_update_mirror("https://mirror.example/nori/latest.json")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            manifest,
+            UpdateMirror::Manifest("https://mirror.example/nori/latest.json".into())
+        );
+        let urls = build_manifest_urls(primary, official, Some(&manifest));
+        assert_eq!(
+            urls,
+            vec![
+                primary.to_string(),
+                "https://mirror.example/nori/latest.json".to_string(),
+                official.to_string()
+            ]
+        );
+        assert_eq!(
+            build_asset_urls(asset, Some(&manifest)),
+            vec![asset.to_string()]
+        );
+
+        // Duplicate sources are removed when a mirror points at an official URL.
+        let duplicate = UpdateMirror::Manifest(primary.to_string());
+        assert_eq!(
+            build_manifest_urls(primary, official, Some(&duplicate)),
+            vec![primary.to_string(), official.to_string()]
+        );
+    }
+
+    #[test]
+    #[ignore = "requires internet access; run manually to confirm HTTPS TLS backend"]
+    fn live_https_fetch_uses_system_tls_backend() {
+        let bytes = fetch_bytes("https://tiramission.github.io/nori/latest.json")
+            .expect("HTTPS fetch must work once the native-tls connector is attached");
+        assert!(bytes.starts_with(b"{"));
     }
 
     #[test]

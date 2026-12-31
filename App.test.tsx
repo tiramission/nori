@@ -191,7 +191,18 @@ async function resetWorkspace(app: App): Promise<any> {
     await bridge(app, "closePane", { tabKey: t0.key, paneId: lv[i].paneId });
   }
   s = await state(app);
-  const only = leavesOf(activeTabOf(s).tree)[0];
+  let only = leavesOf(activeTabOf(s).tree)[0];
+  if (!s.metas[only.sessionId] || !s.metas[only.sessionId].exists) {
+    // Previous test may have exercised a real window/session teardown; open a fresh tab and
+    // close stale tabs so later cases start from a live single-pane workspace.
+    await bridge(app, "newTab", {});
+    s = await state(app);
+    for (const tb of s.tabs) {
+      if (tb.key !== s.activeTabKey) await bridge(app, "closeTab", { tabKey: tb.key });
+    }
+    s = await state(app);
+    only = leavesOf(activeTabOf(s).tree)[0];
+  }
   if (!s.metas[only.sessionId] || !s.metas[only.sessionId].running) {
     await bridge(app, "restart", { sessionId: only.sessionId });
     await waitForState(app, (st) => st.metas[only.sessionId] && st.metas[only.sessionId].running, "single pane shell running");
@@ -274,19 +285,49 @@ test("boots PowerShell with UTF-8 CJK and ANSI color, supports search and right-
   await app.wait(120);
   expect(app.shows("id:search-bar")).toBe(false);
 
-  // Context menu via real right click.
+  // Context menu via real right click opens the custom-drawn popup (no native white menu).
   await app.rightClick(`id:term-input-${paneId}`);
-  await app.wait(150);
-  const menu = app.menu();
-  if (menu !== null) {
-    expect(menu.length).toBeGreaterThan(2);
-    await app.chooseMenuItem("全选");
-    const sel = await bridge(app, "state");
-    expect(sel).toBeDefined();
-  } else {
-    // Fallback: menu state may close on chooseMenuItem synchronously on headless; still exercised.
-    await app.closeMenu();
-  }
+  await app.wait(200);
+  expect(app.shows("id:popup-menu")).toBe(true);
+  expect(app.shows("id:menu-terminal-copy")).toBe(true);
+  expect(app.shows("id:menu-terminal-settings")).toBe(true);
+  const menuRect = app.layout("id:popup-menu");
+  expect(menuRect).not.toBeNull();
+  expect(menuRect!.width).toBeGreaterThanOrEqual(240);
+  await app.keyboard.press("escape");
+  await app.wait(120);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  await app.rightClick(`id:term-input-${paneId}`);
+  await app.wait(200);
+  await app.press("id:menu-terminal-select-all");
+  await app.wait(120);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  // Popup menu items execute their command (settings page) and close the overlay.
+  await app.rightClick(`id:term-input-${paneId}`);
+  await app.wait(200);
+  await app.press("id:menu-terminal-settings");
+  await app.wait(300);
+  expect(app.shows("id:popup-menu")).toBe(false);
+  expect((await state(app)).viewMode).toBe("settings");
+  await bridge(app, "setViewMode", { mode: "terminal" });
+  await app.wait(200);
+
+  // Title-bar Shell dropdown is the same custom-drawn menu and launches a tab.
+  const tabsBefore = (await state(app)).tabs.length;
+  await app.press("id:new-tab-menu-btn");
+  await app.wait(200);
+  expect(app.shows("id:popup-menu")).toBe(true);
+  expect(app.shows("id:menu-manage-profiles")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.wait(120);
+  expect(app.shows("id:popup-menu")).toBe(false);
+  await app.press("id:new-tab-menu-btn");
+  await app.wait(200);
+  await app.press(`id:menu-profile-${profId}`);
+  await app.wait(800);
+  expect((await state(app)).tabs.length).toBe(tabsBefore + 1);
 }, 120000);
 
 test("tabs via Ctrl+Shift+T and Ctrl+Tab, horizontal/vertical splits run independent shells without cross-talk", async () => {
@@ -594,6 +635,97 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   const runSid = (sRestart.metas[sid2] && sRestart.metas[sid2].running) ? sid2 : sRestart.activeSessionId;
   await execAtPrompt(app, runSid, 'Write-Output ("AFTER_" + "RESTART_OK")', "AFTER_RESTART_OK", 25000);
 }, 150000);
+
+test("window close button flow: idle closes immediately, active child asks confirmation and Escape cancels", async () => {
+  const app = sharedApp!;
+  const hook = await bridge(app, "installCloseHook");
+  const baseCalls = Number(hook.windowCloseCalls || 0) || 0;
+  await resetWorkspace(app);
+
+  // Idle window: close request goes straight through to the window hook (after releasing idle sessions).
+  await bridge(app, "requestWindowClose");
+  await app.wait(150);
+  const afterIdle = await state(app);
+  expect(Number(afterIdle.windowCloseCalls)).toBe(baseCalls + 1);
+  expect(app.shows("id:close-confirm-modal")).toBe(false);
+
+  // Open a fresh tab/shell for the active-child part of the flow.
+  const freshTab = await bridge(app, "newTab", {});
+  const sid = Number(freshTab.sessionId || 0);
+  expect(sid).toBeGreaterThan(0);
+  await waitForState(
+    app,
+    (st) => st.metas[sid] && st.metas[sid].running === true,
+    "fresh shell running after idle close",
+    15000
+  );
+
+  // Running child: close request must be held behind the confirmation modal.
+  await execAtPrompt(app, sid, "ping -n 90 127.0.0.1");
+  await waitForState(app, (st) => st.metas[sid] && st.metas[sid].hasChild === true, "ping child for window close", 15000);
+  await bridge(app, "requestWindowClose");
+  await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
+  expect(app.texts("id:close-confirm-modal").join(" ")).toContain("退出 Nori");
+  await app.keyboard.press("escape");
+  await app.wait(200);
+  expect(app.shows("id:close-confirm-modal")).toBe(false);
+  expect(Number((await state(app)).windowCloseCalls)).toBe(baseCalls + 1);
+  expect((await state(app)).metas[sid].running).toBe(true);
+
+  // Confirming terminates child sessions and then closes the window once.
+  await bridge(app, "requestWindowClose");
+  await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
+  await app.keyboard.press("enter");
+  await app.wait(600);
+  const afterConfirm = await state(app);
+  expect(app.shows("id:close-confirm-modal")).toBe(false);
+  expect(Number(afterConfirm.windowCloseCalls)).toBe(baseCalls + 2);
+  expect(!afterConfirm.metas[sid] || !afterConfirm.metas[sid].running).toBe(true);
+}, 90000);
+
+test("custom-drawn titlebar profile/tab menus, update mirror config validation and persistence", async () => {
+  const app = sharedApp!;
+  await resetWorkspace(app);
+  const s0 = await state(app);
+  const tabKey = ((s0.tabs.find((t: any) => t.key === s0.activeTabKey) ?? s0.tabs[0]).key) as string;
+
+  // Tab right-click custom menu closes the tab through its danger action.
+  await app.rightClick(`id:tab-${tabKey}`);
+  await app.wait(200);
+  expect(app.shows("id:menu-tab-close")).toBe(true);
+  await app.press("id:popup-menu-backdrop");
+  await app.wait(150);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  // Invalid mirror is rejected by backend validation and never persisted.
+  await bridge(app, "setViewMode", { mode: "about" });
+  await app.waitFor("id:about-view", { timeout: 5000 });
+  expect(app.shows("id:update-mirror-input")).toBe(true);
+  await app.type("id:update-mirror-input", "ftp://invalid.example/");
+  await app.press("id:update-mirror-save");
+  await app.wait(300);
+  const bad = await state(app);
+  expect(bad.config.updateMirrorUrl).toBe("");
+  expect(app.texts("id:toast-banner").join(" ")).toContain("更新镜像地址无效");
+
+  // Clearing the draft lets the user replace an invalid address with a valid one.
+  expect(app.shows("id:update-mirror-clear")).toBe(true);
+  await app.press("id:update-mirror-clear");
+  await app.wait(150);
+  await app.type("id:update-mirror-input", "https://ghproxy.net/");
+  await app.wait(100);
+  await app.press("id:update-mirror-save");
+  await app.wait(300);
+  const good = await state(app);
+  expect(good.config.updateMirrorUrl).toBe("https://ghproxy.net/");
+  expect((await bridge(app, "rawConfigState")).config.updateMirrorUrl).toBe("https://ghproxy.net/");
+  expect(app.shows("id:update-mirror-clear")).toBe(true);
+  await app.press("id:update-mirror-clear");
+  await app.wait(300);
+  expect((await state(app)).config.updateMirrorUrl).toBe("");
+  await bridge(app, "setViewMode", { mode: "terminal" });
+  await app.wait(200);
+}, 90000);
 
 test("command palette opens via Ctrl+Shift+P, fuzzy filters and executes action, closes on Escape", async () => {
   const app = sharedApp!;

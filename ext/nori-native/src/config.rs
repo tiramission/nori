@@ -101,6 +101,10 @@ pub struct AppConfig {
     pub auto_check_updates: bool,
     #[serde(default = "default_update_channel")]
     pub update_channel: String,
+    /// Optional GitHub download accelerator prefix (e.g. `https://ghproxy.net/`), `{url}` template,
+    /// or complete `latest.json` mirror URL. Empty uses the built-in sources.
+    #[serde(default)]
+    pub update_mirror_url: String,
     #[serde(default = "default_opacity")]
     pub window_opacity: f32,
     #[serde(default = "default_keybindings")]
@@ -161,6 +165,7 @@ impl AppConfig {
             welcome_dismissed: false,
             auto_check_updates: true,
             update_channel: default_update_channel(),
+            update_mirror_url: String::new(),
             window_opacity: default_opacity(),
             keybindings: default_keybindings(),
         }
@@ -232,6 +237,11 @@ impl AppConfig {
         } else {
             default_theme()
         };
+        self.update_channel = match self.update_channel.trim().to_ascii_lowercase().as_str() {
+            "beta" => "beta".into(),
+            _ => default_update_channel(),
+        };
+        self.update_mirror_url = self.update_mirror_url.trim().to_string();
         for (k, def) in default_keybindings() {
             self.keybindings.entry(k).or_insert(def);
         }

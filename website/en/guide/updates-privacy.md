@@ -11,7 +11,19 @@ Nori implements **real in-app self-update**, not just a link to a download page.
 2. **Mirror source (GitHub Pages):**
    `https://tiramission.github.io/nori/latest.json`
 
-If fetching or parsing from the primary URL fails (for example on networks where `github.com` is unreachable but `*.github.io` works), Nori automatically retries against the mirror URL. Detached signature files (`latest.json.sig`) are fetched from the same host that supplied the manifest.
+If fetching or parsing from the primary URL fails (for example on networks where `github.com` is unreachable but `*.github.io` works), Nori automatically retries against the mirror URL. Detached signature files (`latest.json.sig`) are fetched from the same host that supplied the manifest. HTTPS requests use the native OS TLS backend (Windows SChannel), so no extra certificate bundle is required.
+
+### Custom GitHub mirror
+
+Go to **About → Software Update → GitHub mirror** and enter your own accelerator URL (stored as `updateMirrorUrl`; leave empty to use only official sources). Nori tries sources in the order **official → custom mirror → official Pages mirror**, moving on only when a source fails; anything a mirror serves must still pass Ed25519 signature and SHA-256 verification. Three forms are accepted:
+
+| Form | Example | Scope |
+| --- | --- | --- |
+| Prefix | `https://ghproxy.net/` | Rewrites manifests and release assets to `<prefix><original GitHub URL>` (a trailing `/` is added automatically) |
+| Template | `https://mirror.example/fetch?url={url}` | `{url}` is replaced with the percent-encoded original GitHub URL |
+| Manifest URL | `https://mirror.example/nori/latest.json` | Used only as an extra manifest candidate; assets still download from the official URLs inside the manifest |
+
+The URL must start with `https://`; invalid values are rejected with a reason. `NORI_UPDATE_MIRROR_URL` remains available for local testing (takes precedence over the setting and is treated as a manifest URL).
 
 ### Cryptographic verification
 

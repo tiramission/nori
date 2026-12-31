@@ -11,8 +11,8 @@ import {
 } from "nsh";
 import { Button } from "nsh/base";
 import type { ViewRef } from "nsh";
-import type { WindowRef } from "nsh/desktop";
-import { Menu, Window, currentWindow } from "nsh/desktop";
+import type { WindowMode, WindowRef } from "nsh/desktop";
+import { Window, currentWindow } from "nsh/desktop";
 import { homedir } from "os";
 import { Term } from "nori-native";
 import iconSvg from "./assets/icon.svg";
@@ -21,12 +21,13 @@ import {
   activeTab,
   activeTabKey,
   appVersion,
-  closeWindowCleanly,
   closeSearchBar,
   commandOpen,
   config,
   confirmClose,
   requestCloseTab,
+  requestWindowClose,
+  registerMainWindow,
   dispatchAction,
   focusNonce,
   initStoreOnce,
@@ -45,6 +46,8 @@ import {
   updateState,
   viewMode,
 } from "./src/store";
+import { activePopupMenu, closePopupMenu, openPopupMenu } from "./src/menu";
+import { PopupMenuHost } from "./src/PopupMenu";
 import { SplitTreeView } from "./src/SplitTreeView";
 import { SettingsView } from "./src/SettingsView";
 import { AboutView } from "./src/AboutView";
@@ -58,7 +61,7 @@ import {
 } from "./src/Overlays";
 import { installTestBridge } from "./src/testBridge";
 import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/types";
-import { Badge, Btn, IconBtn, ToolButton, withAlpha } from "./src/ui";
+import { Badge, Btn, contrastText, ToolButton, withAlpha } from "./src/ui";
 
 let savedWindowRef: WindowRef | null = null;
 
@@ -71,27 +74,9 @@ function getWindow(): WindowRef | null {
   }
 }
 
-function closeAppWindowNow(): void {
-  closeWindowCleanly();
-}
-
-function requestWindowClose(): void {
-  let busy = false;
-  const allMetas = metas();
-  for (const t of tabs()) {
-    for (const l of collectLeaves(t.tree)) {
-      const m = allMetas[l.sessionId];
-      if (m && m.running && m.hasChild) busy = true;
-    }
-  }
-  if (busy && config().confirmCloseActive) {
-    confirmClose.set({ kind: "window", tabKey: activeTabKey() });
-  } else {
-    closeAppWindowNow();
-  }
-}
-
 const winWidth = signal(1240);
+const winHeight = signal(780);
+const winMode = signal<WindowMode>("normal");
 
 function normalizeKeymapStroke(ks: string): string {
   const parts = ks.toLowerCase().split("+");
@@ -138,16 +123,7 @@ function TabPill(props: { tabKey: string }) {
   return (
     <View
       onContextMenu={(e) => {
-        void Menu.popup(
-          [
-            { label: "新建标签页", onSelect: () => newTab() },
-            { label: "向右分屏", onSelect: () => splitPane("row") },
-            { label: "向下分屏", onSelect: () => splitPane("column") },
-            { type: "separator" },
-            { label: "关闭标签页", onSelect: () => requestCloseTab(props.tabKey) },
-          ],
-          e.pagePosition
-        );
+        openPopupMenu({ kind: "tab", x: e.pagePosition.x, y: e.pagePosition.y, tabKey: props.tabKey });
       }}
       style={{
         height: 30,
@@ -252,15 +228,137 @@ function TabWorkspace(props: { tabKey: string }) {
   );
 }
 
+function WindowButton(props: {
+  testId: string;
+  kind: "min" | "max" | "restore" | "close";
+  tooltip: string;
+  onPress: () => void;
+}) {
+  const hovered = signal(false);
+  const fg = () => {
+    if (props.kind === "close") return hovered() ? contrastText(ui().danger) : ui().textSecondary;
+    return hovered() ? ui().text : ui().textSecondary;
+  };
+  const bg = () => {
+    if (hovered()) return props.kind === "close" ? ui().danger : ui().hover;
+    return "transparent";
+  };
+  return (
+    <Button
+      testID={props.testId}
+      accessibilityLabel={props.tooltip}
+      onPress={props.onPress}
+      onMouseEnter={() => hovered.set(true)}
+      onMouseLeave={() => hovered.set(false)}
+      hoverStyle={{ backgroundColor: props.kind === "close" ? ui().danger : ui().hover }}
+      activeStyle={{ opacity: 0.72 }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
+      style={{
+        width: props.kind === "close" ? 38 : 34,
+        height: 30,
+        borderRadius: 6,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: bg(),
+        cursor: "pointer",
+        flexShrink: 0,
+      }}
+    >
+      {props.kind === "min" ? (
+        <View style={{ width: 10, height: 1.3, borderRadius: 1, backgroundColor: fg() }} />
+      ) : null}
+      {props.kind === "max" ? (
+        <View
+          style={{
+            width: 9.5,
+            height: 8.5,
+            borderWidth: 1.3,
+            borderColor: fg(),
+            borderRadius: 1.5,
+          }}
+        />
+      ) : null}
+      {props.kind === "restore" ? (
+        <View style={{ width: 12, height: 12, position: "relative" }}>
+          <View
+            style={{
+              position: "absolute",
+              left: 3.5,
+              top: 1,
+              width: 7,
+              height: 6,
+              borderWidth: 1.3,
+              borderColor: fg(),
+              borderRadius: 1.5,
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              left: 1,
+              top: 3.5,
+              width: 7,
+              height: 6,
+              borderWidth: 1.3,
+              borderColor: fg(),
+              borderRadius: 1.5,
+              backgroundColor: bg(),
+            }}
+          />
+        </View>
+      ) : null}
+      {props.kind === "close" ? (
+        <View style={{ width: 12, height: 12, position: "relative" }}>
+          <View
+            style={{
+              position: "absolute",
+              left: 0.5,
+              top: 5.3,
+              width: 11,
+              height: 1.4,
+              borderRadius: 1,
+              backgroundColor: fg(),
+              transform: "rotate(45deg)",
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              left: 0.5,
+              top: 5.3,
+              width: 11,
+              height: 1.4,
+              borderRadius: 1,
+              backgroundColor: fg(),
+              transform: "rotate(-45deg)",
+            }}
+          />
+        </View>
+      ) : null}
+    </Button>
+  );
+}
+
 function TitleBar() {
-  const openProfileMenu = (pagePos: { x: number; y: number }) => {
-    const items = (config().profiles || []).map((p) => ({
-      label: `${p.name}${config().defaultProfileId === p.id ? "（默认）" : ""}`,
-      onSelect: () => {
-        newTab(p.id);
-      },
-    }));
-    void Menu.popup(items, pagePos);
+  let newTabAnchor: ViewRef | null = null;
+
+  const openProfileMenu = () => {
+    if (newTabAnchor) {
+      newTabAnchor
+        .measure()
+        .then((m) => {
+          if (m) {
+            openPopupMenu({
+              kind: "profile",
+              x: m.pagePosition.x,
+              y: m.pagePosition.y + m.bounds.size.height + 6,
+            });
+          }
+        })
+        .catch(() => {});
+    } else {
+      openPopupMenu({ kind: "profile", x: 180, y: 44 });
+    }
   };
 
   return (
@@ -299,23 +397,76 @@ function TitleBar() {
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 6, flexShrink: 0 }}>
-        <IconBtn
-          testId="new-tab-btn"
-          glyph="+"
-          fontSize={16}
-          tooltip="新建标签页"
-          onPress={() => newTab()}
-        />
-        {winWidth() >= 700 ? (
-          <IconBtn
-            testId="new-tab-menu-btn"
-            glyph="▾"
-            fontSize={10}
-            tooltip="选择 Shell 配置新建标签页"
-            onPress={(e) => openProfileMenu(e.pagePosition)}
-            style={{ width: 20, marginRight: 3 }}
-          />
-        ) : null}
+        <View
+          ref={(r: ViewRef | null) => { newTabAnchor = r; }}
+          style={{
+            height: 30,
+            flexDirection: "row",
+            alignItems: "center",
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: ui().border,
+            backgroundColor: ui().surfaceAlt,
+            overflow: "hidden",
+            marginRight: 4,
+            flexShrink: 0,
+          }}
+        >
+          <Button
+            testID="new-tab-btn"
+            accessibilityLabel="新建标签页"
+            onPress={() => newTab()}
+            hoverStyle={{ backgroundColor: ui().hover }}
+            activeStyle={{ opacity: 0.78 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
+            style={{
+              height: 28,
+              paddingLeft: 9,
+              paddingRight: 9,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 15,
+                lineHeight: 17,
+                fontWeight: "500",
+                color: ui().textSecondary,
+                marginRight: winWidth() >= 620 ? 5 : 0,
+              }}
+            >
+              ＋
+            </Text>
+            {winWidth() >= 620 ? (
+              <Text style={{ fontSize: 12, fontWeight: "600", color: ui().text }}>新建</Text>
+            ) : null}
+          </Button>
+          {winWidth() >= 700 ? (
+            <View style={{ width: 1, height: 16, backgroundColor: ui().border, flexShrink: 0 }} />
+          ) : null}
+          {winWidth() >= 700 ? (
+            <Button
+              testID="new-tab-menu-btn"
+              accessibilityLabel="选择 Shell 配置新建标签页"
+              onPress={() => openProfileMenu()}
+              hoverStyle={{ backgroundColor: ui().hover }}
+              activeStyle={{ opacity: 0.78 }}
+              focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
+              style={{
+                width: 25,
+                height: 28,
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              <Text style={{ fontSize: 9, lineHeight: 11, color: ui().textSecondary }}>▾</Text>
+            </Button>
+          ) : null}
+        </View>
 
         {winWidth() >= 860 ? (
           <ToolButton
@@ -358,37 +509,32 @@ function TitleBar() {
 
         <View style={{ width: 1, height: 16, backgroundColor: ui().border, marginLeft: 6, marginRight: 6, flexShrink: 0 }} />
         <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}>
-          <IconBtn
+          <WindowButton
             testId="win-min"
-            glyph="─"
-            fontSize={13}
+            kind="min"
             tooltip="最小化"
             onPress={() => {
               try { getWindow()?.minimize(); } catch { /* ignore */ }
             }}
-            style={{ width: 34, height: 30, borderRadius: 4 }}
           />
-          <IconBtn
+          <WindowButton
             testId="win-max"
-            glyph="□"
-            fontSize={11}
-            tooltip="最大化 / 还原"
+            kind={winMode() === "maximized" ? "restore" : "max"}
+            tooltip={winMode() === "maximized" ? "还原" : "最大化"}
             onPress={() => {
               const w = getWindow();
               if (!w) return;
               const st = w.state();
-              w.setMode(st?.mode === "maximized" ? "normal" : "maximized");
+              const next: WindowMode = st?.mode === "maximized" ? "normal" : "maximized";
+              w.setMode(next);
+              winMode.set(next);
             }}
-            style={{ width: 34, height: 30, borderRadius: 4 }}
           />
-          <IconBtn
+          <WindowButton
             testId="win-close"
-            glyph="×"
-            fontSize={14}
+            kind="close"
             tooltip="关闭"
-            dangerHover
             onPress={() => requestWindowClose()}
-            style={{ width: 36, height: 30, borderRadius: 4 }}
           />
         </View>
       </View>
@@ -611,9 +757,16 @@ function MainShell() {
     <View
       testID="app-root"
       onLayout={(e) => {
+        let changed = false;
         if (e.bounds.size.width > 0 && Math.abs(e.bounds.size.width - winWidth()) >= 1) {
           winWidth.set(e.bounds.size.width);
+          changed = true;
         }
+        if (e.bounds.size.height > 0 && Math.abs(e.bounds.size.height - winHeight()) >= 1) {
+          winHeight.set(e.bounds.size.height);
+          changed = true;
+        }
+        if (changed && activePopupMenu()) closePopupMenu();
       }}
       style={{
         flex: 1,
@@ -642,7 +795,8 @@ function MainShell() {
       <StatusBar />
 
       <CommandPalette />
-      <CloseConfirmDialog onConfirmWindowClose={closeAppWindowNow} />
+      <PopupMenuHost boundsWidth={winWidth()} boundsHeight={winHeight()} />
+      <CloseConfirmDialog />
       <ToastBanner />
     </View>
   );
@@ -747,7 +901,16 @@ mount(() => (
     id="main"
     title="Nori"
     open={true}
-    ref={(w: WindowRef) => { savedWindowRef = w; }}
+    closeOnPress={false}
+    ref={(w: WindowRef) => {
+      savedWindowRef = w;
+      registerMainWindow(w);
+      try {
+        const mode = w.state()?.mode;
+        if (mode) winMode.set(mode);
+      } catch { /* state not ready yet; onModeChange will report it */ }
+    }}
+    onModeChange={(e) => winMode.set(e.mode)}
     onClosePress={() => requestWindowClose()}
   >
     <ErrorBoundary fallback={(err: unknown, reset: () => void) => <ErrorFallback err={err} reset={reset} />}>

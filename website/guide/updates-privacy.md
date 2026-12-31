@@ -11,7 +11,19 @@ Nori 实现的是**真正可用的应用内自更新**，而不是只放几个�
 2. **镜像源（GitHub Pages 静态镜像）：**
    `https://tiramission.github.io/nori/latest.json`
 
-如果从主源拉取或解析清单失败（例如某些国内网络访问 `github.com` 不稳定，但 `*.github.io` 可访问），Nori 会自动回退到镜像 URL。分离签名文件 `latest.json.sig` 会从与清单同一个主机地址获取。
+如果从主源拉取或解析清单失败（例如某些国内网络访问 `github.com` 不稳定，但 `*.github.io` 可访问），Nori 会自动回退到镜像 URL。分离签名文件 `latest.json.sig` 会从与清单同一个主机地址获取。HTTPS 请求由系统原生 TLS 后端（Windows SChannel）完成，不依赖额外证书包。
+
+### 自定义 GitHub 镜像源
+
+在 **关于 → 软件更新 → GitHub 镜像源** 中可填写自己的加速地址（保存到配置项 `updateMirrorUrl`，留空即仅使用官方源）。检查更新与下载安装包时按「官方源 → 自定义镜像 → 官网镜像」依次尝试，前一个源失败才尝试下一个；任何镜像下发的清单与资产仍须通过 Ed25519 签名与 SHA-256 校验，校验失败不会被采用。支持三种写法：
+
+| 写法 | 示例 | 作用范围 |
+| --- | --- | --- |
+| 镜像前缀 | `https://ghproxy.net/` | 清单与 Release 资产都改写为 `<前缀><原始 GitHub URL>`（末尾自动补 `/`） |
+| URL 模板 | `https://mirror.example/fetch?url={url}` | `{url}` 会被替换为百分号编码的原始 GitHub 地址 |
+| 清单地址 | `https://mirror.example/nori/latest.json` | 仅作为清单候选源，资产仍从清单内的官方 URL 下载 |
+
+地址必须以 `https://` 开头；填写非法地址会被设置页拒绝并提示原因。环境变量 `NORI_UPDATE_MIRROR_URL` 仍可用于本地测试（优先于配置项，按清单地址处理）。
 
 ### 密码学校验（绝不裸下载裸替换）
 
