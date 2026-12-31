@@ -36,13 +36,16 @@
   2. 标准模式（`portable=False`）：配置位于漫游 `Nori`、日志位于本地 `Nori\logs`、版本 `0.1.5`；
   3. `/VERYSILENT` 卸载干净：程序、开始菜单、卸载项与 HKCU 右键菜单均移除；
   4. 绿色便携包（`portable.flag`）：`dataDir` 严格为 `<exe-dir>\data`，零 `%APPDATA%` 写入，退出后残留进程 0；
-  5. MSIX 解包：`Name=io.github.tiramission.nori`、`Publisher=CN=Nori`、`Version=0.1.5.0`、存在 `Nori.exe` 与 5 个图像资产（解包实际 3 个 PNG 资源，与脚本统计口径一致）；
+  5. MSIX 解包：`Name=io.github.tiramission.nori`、`Publisher=CN=Nori`、`Version=0.1.5.0`，存在 `Nori.exe` 与清单引用的图标资源（包内实际 3 个 PNG 图标）；
   6. MSIX 自签名校验：`Get-AuthenticodeSignature` 指纹匹配 `496C979AA52EFE7804B83E9EDCFF459978F77774`（`CN=Nori`）；`signtool` 仅报自签名根不受信任（预期）；**未向任何 Windows 信任存储导入证书，未在本机执行 `Add-AppxPackage`**。
 - `scripts/test-update-e2e.ps1 -Version010 0.1.4 -Version011 0.1.5`：**5/5 场景通过**（0.1.4 → 0.1.5 正向上新并完整保留 `portable.flag` 与 `data/`；篡改 zip 被 SHA-256 拒绝；伪造 Ed25519 签名被拒绝并提示所有更新源失败；模拟复制失败自动回滚恢复旧版与数据；主源 404 回退镜像成功更新到 0.1.5）。
 
 ## 推送与发布验收
 
-_待 main 分支推送、CI、正式 Release、Pages 与线上验收完成后更新。_
+- **提交与标签**：功能提交 `9a662c546c5f8e5c0925050ce0c30f8d101181b3`（`release: Nori 0.1.5 自绘菜单与窗口按钮、终端留白、更新 HTTPS 与镜像配置、关闭流程修复`）与文档计数修正 `712e137fa9b526ed0fb0f346bd1141a1249dced4` 已推送 `origin main`；annotated tag `v0.1.5`（tag 对象 `abc4be11c56898b21190b9c7e020dc2ca8dfb48d`）指向 `712e137`，已推送；`v0.1.0`–`v0.1.4` 的 tag 与 Release 均未改动。
+- **CI / Pages**：main CI（run `52915279979`，head `712e137`）**success**，云端 `windows-latest` 以 `NORI_REQUIRE_REAL_CONPTY=1` 通过真实 ConPTY 测试与 12 个 `App.test.tsx`；main 触发的 Pages（run `52915209342`）**success**。
+- **正式 Release**：Release workflow（run `52917358396`，head `712e137`）**success**；[v0.1.5](https://github.com/tiramission/nori/releases/tag/v0.1.5) 为正式版（非草稿、非预发布），**10 个资产齐全**：`Nori-0.1.5-setup.exe`（12,288,669 B，`29456aa1…57c2`）、`Nori-0.1.5-windows-x86_64.zip`（14,320,053 B，`ce9a0773…b852`）、`Nori-0.1.5-windows-x86_64.msix`（32,994,753 B，`7e723684…876d`）、三个固定别名 `Nori-setup.exe` / `Nori-portable.zip` / `Nori.msix`、`Nori.cer`（969 B，`7f2c25a1…08f1`）、`latest.json`（5,222 B，`6da0a11d…288d`）、`latest.json.sig`（88 B，`b768900a…02ab`）、`SHA256SUMS.txt`（765 B，`9712d27c…d2d3`，9 条逐项一致）。Release 正文与 `make-release-notes.mjs` 生成的中文优先模板逐字一致（8,685 字符）。
+- **Pages 与线上验收**：Release 触发的 Pages（run `52919580948`，head `712e137`）**success**；线上验收 **85/85 PASS**（`online-v0.1.5-all-verifications.json`、`online-verify-0.1.5.log`）：主源与 Pages 镜像 `latest.json(.sig)` 逐字节一致，Ed25519 清单签名与逐资产签名有效且拒绝篡改，下载资产 SHA-256/大小与 GitHub Release API digest 一致，MSIX 身份 `io.github.tiramission.nori` / `CN=Nori` / `0.1.5.0` 与 `Nori.cer` 指纹匹配；官网 24 页、中英文各 10 篇指南、6 张截图（与本地 Direct2D 截图逐字节一致）与 `og-image.png` 均可达。详细证据见仓库外 `C:\dev\nori-local-verification-evidence\VERIFICATION-0.1.5.md`。
 
 ## 已知限制（如实记录）
 
