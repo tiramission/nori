@@ -14,6 +14,7 @@ import {
   refreshUpdateState,
   applyUpdateNow,
   checkUpdatesManual,
+  materialActive,
 } from "./store";
 import { Badge, Btn, monoFont, withAlpha } from "./ui";
 import { Icon } from "./Icon";
@@ -134,7 +135,7 @@ export function AboutView() {
     ["ready", "downloaded", "ready-to-apply", "readyToApply", "available"].includes(updateState().status);
 
   return (
-    <View testID="about-view" style={{ flex: 1, backgroundColor: U().bg }}>
+    <View testID="about-view" style={{ flex: 1, backgroundColor: materialActive() ? "transparent" : U().bg }}>
       <Scroll style={{ flex: 1, width: "100%" }}>
         <View style={{ width: "100%", alignItems: "center", paddingVertical: 28 }}>
         <View style={{ width: "100%", maxWidth: 952, paddingHorizontal: 26 }}>

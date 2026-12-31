@@ -316,6 +316,32 @@ pub fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Windows build number from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+/// (`CurrentBuildNumber`); `None` on non-Windows or if the value is unreadable.
+pub fn windows_build_number() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        let s = regops::get_string(
+            windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            Some("CurrentBuildNumber"),
+        )?;
+        s.trim().parse::<u32>().ok()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// NSH's system window backdrop (`backdrop: "window" | "sidebar"` -> DWM
+/// `DWMWA_SYSTEMBACKDROP_TYPE` Mica / Mica Alt) requires Windows 11 build 22621+.
+/// Below that NSH leaves the window opaque, so the settings UI disables the
+/// material choices instead of pretending they apply.
+pub fn window_backdrop_supported() -> bool {
+    windows_build_number().is_some_and(|b| b >= 22_621)
+}
+
 /// Parses `--cwd <dir>` or `--cwd=<dir>` from command-line arguments.
 pub fn parse_launch_cwd_from<I: Iterator<Item = String>>(mut args: I) -> Option<String> {
     while let Some(arg) = args.next() {
@@ -1043,6 +1069,18 @@ pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_backdrop_support_follows_22621_build_threshold() {
+        #[cfg(windows)]
+        {
+            let build = windows_build_number().expect("Windows build number must be readable");
+            assert!(build >= 10_240, "unexpected Windows build {build}");
+            assert_eq!(window_backdrop_supported(), build >= 22_621);
+        }
+        #[cfg(not(windows))]
+        assert!(!window_backdrop_supported());
+    }
 
     #[test]
     fn detects_pwsh_and_cmd_profiles_without_recursion() {

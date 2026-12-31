@@ -48,9 +48,14 @@ export interface AppConfig {
   autoCheckUpdates: boolean;
   updateChannel: string;
   updateMirrorUrl: string;
+  /** Legacy compatibility field; NSH 0.12 has no numeric whole-window alpha. */
   windowOpacity: number;
+  /** Window background material: "solid" (default), "mica" or "mica-alt". */
+  windowBackdrop: string;
   keybindings: Record<string, string>;
 }
+
+export type WindowBackdropChoice = "solid" | "mica" | "mica-alt";
 
 export interface TerminalColors {
   background: string;
@@ -116,6 +121,8 @@ export interface ConfigState {
   msix: boolean;
   version: string;
   systemDark: boolean;
+  /** Windows 11 build 22621+ where NSH's system window backdrops are available. */
+  backdropSupported: boolean;
 }
 
 export interface MetaInfo {

@@ -1381,6 +1381,52 @@ test("mouse drag selects text across multiple terminal rows and Escape clears it
   expect(afterEsc.has).toBe(false);
 }, 120000);
 
+test("window backdrop setting persists, updates the settings UI and resets to solid", async () => {
+  const app = sharedApp!;
+  await resetWorkspace(app);
+  try {
+    const raw0 = await bridge(app, "rawConfigState");
+    expect(raw0.config.windowBackdrop).toBe("solid");
+    expect(typeof raw0.backdropSupported).toBe("boolean");
+
+    const set = await bridge(app, "setConfig", { patch: { theme: "nori-paper", windowBackdrop: "mica" } });
+    expect(set.ok).toBe(true);
+    expect(set.config.windowBackdrop).toBe("mica");
+    expect(set.saved.windowBackdrop).toBe("mica");
+
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-appearance");
+    await app.waitFor("id:window-backdrop-options", { timeout: 5000 });
+    expect(app.shows("id:window-backdrop-solid")).toBe(true);
+    expect(app.shows("id:window-backdrop-mica")).toBe(true);
+    expect(app.shows("id:window-backdrop-mica-alt")).toBe(true);
+    // The old misleading fixed-opacity notice is gone from the System tab.
+    await app.press("id:settings-tab-system");
+    await app.wait(200);
+    expect(app.shows("id:window-backdrop-options")).toBe(false);
+
+    await app.press("id:settings-tab-appearance");
+    await app.wait(150);
+    await app.press("id:window-backdrop-mica-alt");
+    await app.wait(250);
+    let raw = await bridge(app, "rawConfigState");
+    expect(raw.config.windowBackdrop).toBe("mica-alt");
+    // Reload from disk round-trips the new material choice.
+    await bridge(app, "reloadConfig");
+    raw = await bridge(app, "rawConfigState");
+    expect(raw.config.windowBackdrop).toBe("mica-alt");
+
+    await app.press("id:window-backdrop-solid");
+    await app.wait(250);
+    raw = await bridge(app, "rawConfigState");
+    expect(raw.config.windowBackdrop).toBe("solid");
+  } finally {
+    await bridge(app, "setViewMode", { mode: "terminal" }).catch(() => {});
+    await bridge(app, "setConfig", { patch: { windowBackdrop: "solid", theme: "nori-aurora" } }).catch(() => {});
+  }
+}, 120000);
+
 afterAll(async () => {
   for (const a of openedApps) {
     try {

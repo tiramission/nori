@@ -98,10 +98,18 @@ ext/nori-native/src/
 - **MSIX 自更新（`ext/nori-native/src/updater.rs`）**：删除隐藏 PowerShell `Add-AppxPackage` 子进程方案；`apply_msix_package_update()` 在当前进程内调用 `PackageManager::AddPackageByUriAsync` + `AddPackageOptions`（`ForceTargetAppShutdown`/`ForceAppShutdown`），更新前 `RegisterApplicationRestart(null, 0)` 注册重启，同步 `join()` 检查 `DeploymentResult` 并回写 `error` 状态；`path_to_file_uri()` 负责本地/UNC 路径到合法 `file:///` URI 的百分号编码。`run_download_and_apply` 的 MSIX 分支置 `applying`（progress 100）后部署、清理并退出。
 - **MSIX 物理路径（`ext/nori-native/src/sys.rs`、`paths.rs`）**：`package_family_name()` 读取 `GetCurrentPackageFamilyName`；`AppPaths::resolve_with_msix()` 在非便携且有包身份时把配置/会话、日志与缓存解析到 `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\{Roaming,Local}\Nori`，使设置页显示真实路径、外部记事本可打开，并与 Windows 虚拟化原本落盘位置一致；未打包环境与便携版解析保持不变。Rust 单测共 64 项通过（1 项既有 ignored）。
 - **关于页文案**：`applying` 改为「正在安装更新，应用将自动重启…」，`error` 前缀改为「更新失败：」；`NativeShot.test.tsx` 重新生成 12 张 `0.1.8` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`。
+## v0.1.9 窗口背景材质与 NSH backdrop 接入
+
+- **能力探测（`ext/nori-native/src/sys.rs`、`engine.rs`）**：`windows_build_number()` 读取 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion` 的 `CurrentBuildNumber`，`window_backdrop_supported()` 以 22621 为阈值（对齐 NSH `nsh-platform-windows` 中 Mica/Mica Alt 系统材质的最小 Windows 11 版本）；`load_config_state_json()` 输出 `backdropSupported`，设置页据此禁用旧系统上的材质选项并显示回退说明。
+- **配置与状态（`src/config.rs`、`src/store.ts`、`src/types.ts`）**：`AppConfig.windowBackdrop`（`solid` 默认 / `mica` / `mica-alt`）由 Rust `sanitize()` 归一化；`windowOpacity` 仅作为旧 `config.json` 兼容字段保留，不再控制窗口。`store.ts` 派生 `windowBackdropChoice`、`backdropSupported`、`materialActive`、`windowBackdropAttr`（`mica → "window"`、`mica-alt → "sidebar"`、`solid → "none"`）。
+- **窗口与材质着色（`App.tsx`、`src/ui.tsx`、`src/PaneView.tsx`、`src/SettingsView.tsx`、`src/AboutView.tsx`）**：`<Window backdrop={windowBackdropAttr()}>` 交给 NSH 原生 DWM 系统背景材质（Windows 11 build 22621+）。仅 `materialActive()` 为真时窗口根容器、设置/关于页根背景与工作区背景转为透明，`materialColor(hex, alpha)` 为标题栏/状态栏（0.78）、窗格标题（0.72–0.78）、活动/悬停标签（0.58/0.55）追加 alpha，使材质透出在窗口外壳、窗格间隙与设置/关于页背景；终端原生画布、设置卡片、弹窗、菜单与命令面板保持实色，保证终端文字与表单对比度不依赖壁纸。实色模式下所有颜色输出与旧版一致。
+- **设置页**：外观与字体页在配色主题后新增「窗口背景材质」三卡单选（实色 / Mica / Mica Alt，含迷你材质预览、选中勾选、禁用态与说明）；系统页删除旧的固定 100% 静态卡片。
+- **测试与截图**：Rust 66 项（新增配置归一化/旧字段兼容与系统阈值 2 项），`App.test.tsx` 17 项（新增背景材质设置持久化与 UI 回归）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`。
+
 ## 验证与测试策略
 
-- **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码、粘贴预览格式化。
-- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化与终端跨行拖拽选区，共 **16 个**端到端用例。
+- **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、窗口背景材质归一化与旧字段兼容、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码、粘贴预览格式化。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化与终端跨行拖拽选区，共 **17 个**端到端用例。
 - **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。

@@ -4,6 +4,19 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.9] - 2026-12-31
+
+### 新增
+- **窗口背景材质（实色 / Mica / Mica Alt）**：调研确认 NSH 0.12.0 虽不提供整窗数值 alpha / 分层窗口调光接口，但公开支持 `WindowAttributes.backdrop`（`"window"` → DWM `DWMSBT_MAINWINDOW` 云母；`"sidebar"` → `DWMSBT_TABBEDWINDOW` 标签页云母）与 `transparent` 透明合成窗口。Nori 在设置 → 外观与字体新增「窗口背景材质」三选一卡片（带材质预览与选中态，说明文案如实写明 Windows 11 build 22621+ 要求），`AppConfig` 新增 `windowBackdrop`（`"solid"` 默认 / `"mica"` / `"mica-alt"`，Rust `sanitize()` 归一化非法值），通过 `<Window backdrop={windowBackdropAttr()}>` 响应式驱动 NSH 原生系统材质。材质激活时窗口根容器清为透明，仅标题栏、标签栏、状态栏、窗格标题、窗格间隙与设置/关于页背景按 0.72–0.78 alpha 透出系统材质，终端正文画布、输入卡片与弹窗保持实色以保证可读性与对比度；`config.json` 中旧字段 `windowOpacity` 保留以兼容既有配置但不再有可调语义。`ext/nori-native` 新增 `sys::windows_build_number()` / `sys::window_backdrop_supported()`（读取 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CurrentBuildNumber`，阈值 22621），并在配置状态 JSON 输出 `backdropSupported`；旧版 Windows 上自动回退实色并禁用 Mica 选项，避免出现看似生效实则空转的开关。切换即时生效、原子写入 `config.json` 并弹出 toast 反馈。
+
+### 文档与评审修正
+- **如实修正 NSH 透明度能力描述**：原 ADR-013、README/STATUS、官网特性/FAQ/配置指南把「NSH 0.12.0 未开放整窗分层窗口 alpha 接口」写成了隐含「NSH 无任何窗口透明度能力」。现已统一改为准确表述：NSH 0.12.0 不提供整窗 0–100% 数值 alpha，但提供 `transparent` 布尔透明合成、`backdrop` 系统材质（Mica / Mica Alt / Acrylic）与视图级半透明/`opacity`；Nori 采用其中官方支持的 `backdrop` 实现窗口背景材质，并移除系统页原先那条固定 100% 的静态说明。
+
+### 测试与截图
+- **Rust**：配置新增 `window_backdrop_defaults_sanitizes_and_keeps_legacy_opacity_field` 单测（覆盖旧 `config.json` 仅含 `windowOpacity` 的兼容加载与非法材质值归一化），系统模块新增 `windows_backdrop_support_follows_22621_build_threshold`；合计 **66 passed / 0 failed / 1 ignored**。
+- **Native 端到端**：`App.test.tsx` 新增 `window backdrop setting persists, updates the settings UI and resets to solid`（校验默认 `solid`、设置页三张材质卡存在、系统页不再出现旧静态不透明度提示、切换 `mica-alt` 与 `solid` 即时持久化到磁盘）；合计 **17 passed / 0 failed**。
+- **真实 Direct2D 截图**：`NativeShot.test.tsx` 重新生成 12 张带 `0.1.9` 版本号与 `66 项 Rust 单元测试 · 17 项 Native 端到端测试` 自检文案的截图（`08-settings-light.png` 展示新的窗口背景材质卡片，单屏含配色主题 + 背景材质 + 字体与排版开头），官网同步 7 张截图与 `og-image.png`；新增 ADR-031 并同步中英文 README/STATUS/ARCHITECTURE/DECISIONS/官网指南。
+
 ## [0.1.8] - 2026-12-31
 
 ### 修复

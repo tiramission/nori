@@ -56,8 +56,8 @@
 - **决策**：`latest.json` 由 `latest.json.sig` 中的 base64 Ed25519 分离签名保护（覆盖精确原始字节），每个资产在清单内另带 `sha256`、`size` 与 Ed25519 `signature`。发布签名脚本（`scripts/make-manifest.mjs`，Node 内置 `crypto`）先核对私钥/公钥与内嵌 `keys/release.pub` 的对应关系并自验所有签名；客户端解析前先验 `latest.json.sig`，下载后验 SHA256 与资产签名，环境变量覆盖仅限 `https://` 或 `127.0.0.1`/`localhost`。
 - **镜像与 CI 部署**：主源为 GitHub Releases，自动回退官网 Pages 镜像以改善中国大陆网络可达性；`pages.yml` 每次构建把 `latest.json`/`.sig` 镜像进 `website/public/`。由于 `GITHUB_TOKEN` 触发的 release 事件不会级联其他工作流，`release.yml` 在发布稳定版后通过 GitHub API 显式派发 `pages.yml`。
 
-## ADR-013 — 如实披露 NSH 0.12 Win32 上的窗口不透明度
-- **决策**：NSH 0.12.0 Win32 宿主未暴露公开的窗口级 alpha / 分层窗口接口。与其交付不可靠的 DWM hack 或无效滑块，`AppConfig.windowOpacity` 保留为固定 `1` 的字段，设置页明确显示 100% 并说明当前 NSH Win32 运行时不支持原生窗口透明。
+## ADR-013 — 如实披露 NSH 0.12 Win32 上的窗口透明度能力（2026-12-31 由 ADR-031 修正）
+- **决策（修正后）**：NSH 0.12.0 Win32 宿主**不提供**公开的整窗数值 alpha / 分层窗口（`WS_EX_LAYERED` + `SetLayeredWindowAttributes`）调光接口，`WindowAttributes` 无 `opacity` 字段，`transparent` 仅可在创建时设为布尔值；因此 `AppConfig.windowOpacity` 保留为固定 `1` 的旧配置兼容字段，不提供 0–100% 滑块。但 NSH 0.12.0 **确实提供**窗口透明度相关能力：`transparent: true`（预乘 alpha 透明合成窗口）、`backdrop: "window" | "sidebar" | "popover" | "hud"`（Windows 11 build 22621+ 映射到 DWM Mica / Mica Alt / Acrylic 系统材质，支持运行时切换）以及视图级 `.windows_backdrop(...)` / ARGB 颜色 / `opacity` 样式。自 v0.1.9 起 Nori 采用官方 `backdrop` 能力提供「窗口背景材质」（实色 / Mica / Mica Alt），完整决策见 ADR-031。
 
 ## ADR-014 — 零私有预编译二进制、零专有 blob
 - **决策**：Nori 仅依赖 crates.io Rust 依赖、NSH 0.12.0 官方发布/运行组件和 Windows 内置系统 API（`kernel32`、`advapi32`、`d2d1`、`dwrite` 等）。刻意不打包自定义 `conpty.dll`（`openconsole.exe`）或私有 `.lib`：`CreatePseudoConsole` 来自系统（Windows 11 / Windows 10 1809+），管道回退覆盖控制台驱动不可用的环境。全部构建在 `windows-latest` 上从干净源码编译。
@@ -213,3 +213,15 @@
   - **关于页文案**：`applying` 改为「正在安装更新，应用将自动重启…」；`error` 前缀改为「更新失败：」。
   - **测试与截图**：Rust 新增 2 项单测（MSIX 物理路径映射与便携优先、`file:///` URI 编码）共 64 项通过；`App.test.tsx` 新增拖拽跨行选区回归（共 16 项）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.8` 真实 Direct2D 截图（自检 `64 项 Rust 单元测试 · 16 项 Native 端到端测试`），官网同步 7 张截图与 `og-image.png`；`tests/fixtures/shot-hero.ps1`、`shot-narrow.ps1` 版本与计数同步。
 - **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥/签名更新机制与 `UpdatePlan::MsixPackageUpdate` 不覆盖沙箱 exe 的契约；未新增遥测或常驻网络请求；本机按约束不执行 `Add-AppxPackage`、不导入证书，MSIX 安装与自更新链路由 Windows 官方部署 API 契约、Rust 单测与三包结构验证覆盖，真实包安装路径仍受本机不自签名导入/无管理员权限限制而无法本机实测；已发布 `v0.1.0`~`v0.1.7` 的 tag 与 Release 不改写、不删除。
+## ADR-031 — v0.1.9 窗口背景材质（Solid / Mica / Mica Alt）与 NSH 透明度能力事实修正
+
+- **状态**：Accepted（2026-12-31）
+- **背景**：用户就设置页「窗口不透明度固定 100%」的说明提出核查：NSH 0.12.0 是否真的没有窗口透明度能力。核查 `nsh-core` 0.12.0 `WindowAttributes`、`nsh-platform-windows` 0.12.0 `app.rs` / `shell.rs` / `app_window.rs` 后确认：NSH 没有整窗数值 alpha 属性或运行时 setter（`WS_EX_LAYERED` 仅内部用于 click-through overlay 且 alpha 固定 255），原 ADR-013 中「无公开分层窗口 alpha 接口」成立；但 NSH 公开支持 `transparent: true` 透明合成窗口、`backdrop: none|window|sidebar|popover|hud` 系统背景材质（Windows 11 build 22621+ DWM `DWMWA_SYSTEMBACKDROP_TYPE` Mica / Mica Alt / Acrylic，可运行时切换）、视图级 `.windows_backdrop(...)`、ARGB 半透明色与子树 `opacity`。原文档暗示「NSH 完全没有透明度能力」不准确，设置页也只放了一条静态说明而没有可用能力。
+- **决策**：
+  - **配置**：`AppConfig` 新增 `windowBackdrop`（`"solid"` 默认 / `"mica"` / `"mica-alt"`），`sanitize()` 把大小写/下划线变体归一化、非法值回退 `solid`；旧 `windowOpacity` 字段保留以兼容旧 `config.json`（serde 默认 1.0，无运行时语义）。TS `AppConfig` / `ConfigState` 增加对应类型与 `backdropSupported`。
+  - **系统能力检测**：Rust `sys::windows_build_number()`（读取 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CurrentBuildNumber`）与 `sys::window_backdrop_supported()`（>= 22621），`load_config_state_json()` 输出 `backdropSupported`；Windows 10 等旧系统上设置页禁用 Mica / Mica Alt 并显示回退说明。
+  - **窗口驱动**：`store.ts` 导出 `windowBackdropChoice`、`backdropSupported`、`materialActive`、`windowBackdropAttr`；`App.tsx` 的 `<Window backdrop={windowBackdropAttr()}>` 将 `mica → "window"`、`mica-alt → "sidebar"`、`solid → "none"` 交给 NSH 原生属性。仅当 `materialActive()` 时窗口根容器与 `SettingsView`/`AboutView` 根背景切为透明，`ui.tsx` 的 `materialColor(hex, alpha)` 仅在材质激活时给颜色追加 alpha（实色模式输出与原来逐字节一致）。
+  - **材质层次与可读性**：标题栏/状态栏 0.78 alpha、窗格标题 0.72–0.78 alpha、活动标签 0.58 alpha、悬停标签 0.55 alpha；工作区背景与窗格容器透明以在窗格间隙显示材质，终端原生画布、输入卡片、设置卡片、弹窗、菜单与命令面板保持实色，保证终端文字/表单对比度不受壁纸影响。
+  - **设置 UI**：设置 → 外观与字体在「配色主题」之后新增「窗口背景材质」卡片：实色 / Mica / Mica Alt 三张等宽 radio 卡片，每张含迷你可视预览（实色为纯色窗格，Mica/Mica Alt 为主题强调色/成功/警示色渐变叠加半透明窗格）、选中勾选圆标、禁用态与说明；点击即时 `savePatch({ windowBackdrop })` 并 toast 提示；移除系统页旧的静态「窗口不透明度」卡片。
+  - **测试与截图**：Rust 新增配置与系统阈值 2 项单测（66 passed / 1 ignored）；`App.test.tsx` 新增窗口背景材质持久化与 UI 回归（17 passed）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`。README/STATUS/ARCHITECTURE/CHANGELOG/官网特性/FAQ/配置指南中英文同步修正。
+- **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与签名更新机制；材质只在 Windows 11 build 22621+ 生效，旧系统回退实色；不引入整窗半透明文字（避免终端文字随壁纸降低对比度），也不使用未公开的 `WS_EX_LAYERED` hack；已发布 `v0.1.0`~`v0.1.8` 的 tag 与 Release 不改写、不删除。

@@ -24,6 +24,9 @@ import {
   settingsTab,
   shortcutDisplay,
   closeSettings,
+  backdropSupported,
+  materialActive,
+  windowBackdropChoice,
 } from "./store";
 import { Btn, IconBtn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
 import { Icon } from "./Icon";
@@ -262,7 +265,7 @@ export function SettingsView() {
   });
 
   return (
-    <View testID="settings-view" style={{ flex: 1, backgroundColor: U().bg, alignItems: "center" }}>
+    <View testID="settings-view" style={{ flex: 1, backgroundColor: materialActive() ? "transparent" : U().bg, alignItems: "center" }}>
       <View style={{ width: "100%", maxWidth: 1032, flex: 1 }}>
         <View
           style={{
@@ -407,6 +410,102 @@ export function SettingsView() {
                         </Button>
                       );
                     })}
+                  </View>
+                </SectionCard>
+
+                <SectionCard
+                  title="窗口背景材质"
+                  subtitle="通过 NSH 的 Windows 11 系统背景材质（Mica / Mica Alt）透出桌面壁纸；终端文字区域保持实色，外壳与设置页随材质变化，切换立即生效并写入 config.json"
+                >
+                  <View testID="window-backdrop-options" style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 4 }}>
+                    {[
+                      { id: "solid" as const, label: "实色", desc: "默认 · 不透明实色" },
+                      { id: "mica" as const, label: "Mica", desc: "桌面壁纸云母材质" },
+                      { id: "mica-alt" as const, label: "Mica Alt", desc: "标签页层次云母材质" },
+                    ].map((opt) => {
+                      const active = windowBackdropChoice() === opt.id;
+                      const disabled = opt.id !== "solid" && !backdropSupported();
+                      const tinted = opt.id !== "solid";
+                      const previewBg = tinted
+                        ? withAlpha(U().bg, 0.72)
+                        : U().bg;
+                      const previewImage = tinted
+                        ? `linear-gradient(135deg, ${withAlpha(U().accent, opt.id === "mica" ? 0.55 : 0.78)}, ${withAlpha(U().success, 0.30)} 55%, ${withAlpha(U().warning, 0.30)})`
+                        : undefined;
+                      return (
+                        <Button
+                          testID={`window-backdrop-${opt.id}`}
+                          role="radio"
+                          selected={active}
+                          disabled={disabled}
+                          accessibilityLabel={`窗口背景材质：${opt.label}`}
+                          onPress={() => {
+                            if (disabled) return;
+                            if (savePatch({ windowBackdrop: opt.id })) {
+                              showToast(`窗口背景材质已切换为 ${opt.label}`, "success");
+                            }
+                          }}
+                          hoverStyle={{ borderColor: disabled ? U().border : U().accent }}
+                          activeStyle={{ opacity: disabled ? 1 : 0.88 }}
+                          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
+                          style={{
+                            width: 208,
+                            height: 92,
+                            borderWidth: active ? 2 : 1,
+                            borderColor: active ? U().accent : U().border,
+                            borderRadius: 10,
+                            padding: 11,
+                            marginRight: 10,
+                            marginBottom: 10,
+                            backgroundColor: U().surfaceAlt,
+                            opacity: disabled ? 0.45 : 1,
+                            cursor: disabled ? "default" : "pointer",
+                            flexDirection: "row",
+                            alignItems: "center",
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 62,
+                              height: 48,
+                              borderRadius: 7,
+                              borderWidth: 1,
+                              borderColor: withAlpha(U().text, 0.18),
+                              overflow: "hidden",
+                              marginRight: 11,
+                              flexShrink: 0,
+                              backgroundColor: previewBg,
+                              backgroundImage: previewImage,
+                            }}
+                          >
+                            <View style={{ height: 9, backgroundColor: withAlpha(U().surface, 0.80), borderBottomWidth: 1, borderBottomColor: withAlpha(U().border, 0.8) }} />
+                            <View style={{ flex: 1, flexDirection: "row", padding: 4 }}>
+                              <View style={{ flex: 1, borderRadius: 3, marginRight: 3, backgroundColor: opt.id === "solid" ? U().surface : withAlpha(U().surface, 0.82) }} />
+                              <View style={{ flex: 1, borderRadius: 3, backgroundColor: opt.id === "solid" ? U().elevated : withAlpha(U().elevated, 0.76) }} />
+                            </View>
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                              <Text style={{ fontSize: 12, fontWeight: "600", color: U().text }}>{opt.label}</Text>
+                              {active ? (
+                                <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: U().accent, alignItems: "center", justifyContent: "center" }}>
+                                  <Icon name="check" size={11} color={contrastText(U().accent)} />
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={{ fontSize: 10, color: U().textSecondary, marginTop: 5, lineHeight: 15 }}>{opt.desc}</Text>
+                          </View>
+                        </Button>
+                      );
+                    })}
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 2 }}>
+                    <Icon name={backdropSupported() ? "monitor" : "triangle-alert"} size={13} color={backdropSupported() ? U().textMuted : U().warning} style={{ marginTop: 2, marginRight: 6 }} />
+                    <Text style={{ fontSize: 11, color: backdropSupported() ? U().textMuted : U().warning, flex: 1, lineHeight: 17 }}>
+                      {backdropSupported()
+                        ? "需要 Windows 11 build 22621 及以上；材质显示在标题栏、标签栏、状态栏、窗格标题与设置页背景，终端正文保持实色高对比。"
+                        : "当前系统不支持 Windows 11 系统背景材质（需要 build 22621+），已自动回退为实色表面。"}
+                    </Text>
                   </View>
                 </SectionCard>
 
@@ -1106,11 +1205,6 @@ export function SettingsView() {
                   </View>
                 </SectionCard>
 
-                <SectionCard title="窗口不透明度">
-                  <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 20 }}>
-                    当前 NSH 0.12.0 原生 Win32 宿主不提供逐像素分层窗口透明度接口，Nori 固定使用实色表面（不透明度 100%）以保证文字清晰度。
-                  </Text>
-                </SectionCard>
               </>
             ) : null}
           </View>

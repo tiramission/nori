@@ -27,9 +27,9 @@ You must import the release's `Nori.cer` into **TrustedPeople** for your current
 
 Nori is an open-source project without a paid commercial EV/OV code-signing certificate, so new releases do not have SmartScreen reputation built up yet. Verify the SHA256 checksum against `SHA256SUMS.txt` on the release page, then click **More info → Run anyway**. Nori will never ask you to disable Windows Defender or SmartScreen globally.
 
-### Does Nori support window background opacity?
+### Does Nori support window background transparency?
 
-No — and it won't pretend to. NSH 0.12's Win32 native host does not expose layered window alpha compositing for app windows. Nori fixes opacity at `1` (100% opaque) and shows a clear note in Settings instead of a non-functional slider.
+In two parts. **Numeric 0–100% whole-window dimming: no** — NSH 0.12's Win32 host exposes no layered-window alpha / whole-window opacity API, so Nori ships no misleading opacity slider; `windowOpacity` stays only as a legacy config field. **System backdrop materials: yes** — NSH 0.12.0 publicly supports Windows 11 DWM system backdrops (build 22621+), and Nori offers **Solid (default) / Mica / Mica Alt** in Settings → Appearance & Fonts (`windowBackdrop` in `config.json`). The material shows through window chrome and Settings/About canvases while terminal text keeps its solid high-contrast background; older Windows builds fall back to solid.
 
 ### How do I open Nori from Windows File Explorer?
 

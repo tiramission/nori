@@ -60,6 +60,9 @@ fn default_update_channel() -> String {
 fn default_opacity() -> f32 {
     1.0
 }
+fn default_window_backdrop() -> String {
+    "solid".into()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -105,8 +108,14 @@ pub struct AppConfig {
     /// or complete `latest.json` mirror URL. Empty uses the built-in sources.
     #[serde(default)]
     pub update_mirror_url: String,
+    /// Legacy compatibility field: NSH 0.12.0 exposes no numeric whole-window
+    /// alpha, so this stays at `1.0`. Kept so older `config.json` files load unchanged.
     #[serde(default = "default_opacity")]
     pub window_opacity: f32,
+    /// Window background material: `"solid"` (default), `"mica"` or `"mica-alt"`
+    /// (Windows 11 build 22621+ system backdrops through NSH's `backdrop` attribute).
+    #[serde(default = "default_window_backdrop")]
+    pub window_backdrop: String,
     #[serde(default = "default_keybindings")]
     pub keybindings: BTreeMap<String, String>,
 }
@@ -167,6 +176,7 @@ impl AppConfig {
             update_channel: default_update_channel(),
             update_mirror_url: String::new(),
             window_opacity: default_opacity(),
+            window_backdrop: default_window_backdrop(),
             keybindings: default_keybindings(),
         }
     }
@@ -188,6 +198,12 @@ impl AppConfig {
             self.window_opacity = 1.0;
         }
         self.window_opacity = self.window_opacity.clamp(0.5, 1.0);
+        self.window_backdrop = match self.window_backdrop.trim().to_ascii_lowercase().as_str() {
+            "mica" => "mica",
+            "mica-alt" | "mica_alt" | "micaalt" => "mica-alt",
+            _ => "solid",
+        }
+        .into();
         self.scrollback_lines = self.scrollback_lines.clamp(100, 200_000);
         if !matches!(self.cursor_style.as_str(), "block" | "bar" | "underline") {
             self.cursor_style = "block".into();
@@ -569,6 +585,36 @@ mod tests {
         assert_eq!(r.config.scrollback_lines, 10_000);
         assert_eq!(r.config.profiles.len(), 2);
         assert_eq!(r.config.default_profile_id, "powershell7");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn window_backdrop_defaults_sanitizes_and_keeps_legacy_opacity_field() {
+        let dir = std::env::temp_dir().join(format!("nori-cfg-backdrop-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+
+        // Older config.json with only windowOpacity still loads; backdrop defaults to solid.
+        fs::write(&p, r#"{"windowOpacity": 0.85}"#).unwrap();
+        let r = load_from_file(&p, sample_profiles());
+        assert_eq!(r.warning, None);
+        assert_eq!(r.config.window_opacity, 0.85);
+        assert_eq!(r.config.window_backdrop, "solid");
+
+        let mut cfg = AppConfig::with_profiles(sample_profiles());
+        for (raw, want) in [
+            ("  Mica ", "mica"),
+            ("mica-alt", "mica-alt"),
+            ("mica_alt", "mica-alt"),
+            ("micaAlt", "mica-alt"),
+            ("acrylic", "solid"),
+            ("", "solid"),
+        ] {
+            cfg.window_backdrop = raw.into();
+            cfg.sanitize();
+            assert_eq!(cfg.window_backdrop, want, "input {raw:?}");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

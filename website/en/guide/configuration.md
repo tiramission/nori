@@ -43,7 +43,8 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `autoCheckUpdates` | boolean | `true` | Check GitHub Releases `latest.json` once in background after startup |
 | `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
 | `updateMirrorUrl` | string | `""` | Optional custom GitHub mirror: `https://` prefix (e.g. `https://ghproxy.net/`), a template containing `{url}`, or a full `latest.json` URL; empty uses official sources only. Editable on the About page; invalid values are rejected on save |
-| `windowOpacity` | number | `1` | Reserved; fixed at `1` (100%) on NSH 0.12 Win32 host |
+| `windowBackdrop` | string | `"solid"` | Window backdrop material: `"solid"` (default), `"mica"` (Windows 11 Mica) or `"mica-alt"` (Mica Alt). NSH 0.12.0 has no numeric whole-window alpha, only system materials; requires Windows 11 build 22621+ and falls back to `solid` on older builds. Switchable in Settings → Appearance & Fonts |
+| `windowOpacity` | number | `1` | Legacy compatibility field; NSH 0.12.0 has no numeric whole-window alpha dimming API and Nori no longer uses it to control the window |
 | `keybindings` | object | 20 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
 ## Profile object fields
@@ -82,6 +83,7 @@ Each item in `profiles` supports:
   "autoCheckUpdates": true,
   "updateChannel": "stable",
   "updateMirrorUrl": "",
+  "windowBackdrop": "solid",
   "windowOpacity": 1,
   "profiles": [
     {

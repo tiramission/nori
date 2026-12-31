@@ -5,7 +5,7 @@ import { homedir } from "os";
 import { Term, TerminalSurface } from "nori-native";
 import type { LeafNode, MetaInfo } from "./types";
 import { clamp } from "./types";
-import { Btn, tip, withAlpha } from "./ui";
+import { Btn, materialColor, tip, withAlpha } from "./ui";
 import { Icon } from "./Icon";
 import { openPopupMenu } from "./menu";
 import {
@@ -23,6 +23,7 @@ import {
   pasteGuard,
   setImeComposition,
   isAppShortcutEvent,
+  materialActive,
   metas,
   pasteClipboard,
   profileFor,
@@ -417,7 +418,7 @@ export function PaneView(props: PaneProps) {
       style={{
         flex: 1,
         flexDirection: "column",
-        backgroundColor: C().background,
+        backgroundColor: materialActive() ? "transparent" : C().background,
         borderWidth: 1,
         borderColor: props.isFocused ? U().accent : U().border,
         borderRadius: 6,
@@ -431,7 +432,7 @@ export function PaneView(props: PaneProps) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          backgroundColor: props.isFocused ? U().surfaceAlt : U().surface,
+          backgroundColor: materialColor(props.isFocused ? U().surfaceAlt : U().surface, props.isFocused ? 0.78 : 0.72),
           paddingLeft: 10,
           paddingRight: 5,
           borderBottomWidth: 1,

@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button, Tooltip } from "nsh/base";
-import { ui } from "./store";
+import { materialActive, ui } from "./store";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 
@@ -12,6 +12,15 @@ export function withAlpha(hex: string, alpha: number): string {
     .toString(16)
     .padStart(2, "0");
   return hex.length === 7 ? `${hex}${a}` : hex;
+}
+
+/**
+ * Translucent variant of a theme color only while a system window backdrop
+ * (Mica / Mica Alt) is active; otherwise returns the original opaque color so
+ * the solid theme rendering is byte-for-byte unchanged.
+ */
+export function materialColor(hex: string, alpha: number): string {
+  return materialActive() ? withAlpha(hex, alpha) : hex;
 }
 
 /** Themed desktop tooltip bubble for a Button/View `tooltip` prop (NSH expects a JSX element, never a raw string). */

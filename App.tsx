@@ -31,6 +31,7 @@ import {
   dispatchAction,
   focusNonce,
   initStoreOnce,
+  materialActive,
   metas,
   newTab,
   openAbout,
@@ -45,6 +46,7 @@ import {
   ui,
   updateState,
   viewMode,
+  windowBackdropAttr,
 } from "./src/store";
 import { activePopupMenu, closePopupMenu, openPopupMenu } from "./src/menu";
 import { PopupMenuHost } from "./src/PopupMenu";
@@ -61,7 +63,7 @@ import {
 } from "./src/Overlays";
 import { installTestBridge } from "./src/testBridge";
 import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/types";
-import { Badge, Btn, contrastText, tip, ToolButton, withAlpha } from "./src/ui";
+import { Badge, Btn, contrastText, materialColor, tip, ToolButton, withAlpha } from "./src/ui";
 import { Icon } from "./src/Icon";
 import type { IconName } from "./src/Icon";
 
@@ -147,7 +149,7 @@ function TabPill(props: { tabKey: string }) {
         borderRadius: 6,
         paddingLeft: 2,
         paddingRight: 2,
-        backgroundColor: isActive() ? ui().bg : "transparent",
+        backgroundColor: isActive() ? materialColor(ui().bg, 0.58) : "transparent",
         borderWidth: 1,
         borderColor: isActive() ? ui().border : "transparent",
         flexDirection: "row",
@@ -160,7 +162,7 @@ function TabPill(props: { tabKey: string }) {
         selected={isActive()}
         accessibilityLabel={fullLabel()}
         onPress={() => selectTab(props.tabKey)}
-        hoverStyle={{ backgroundColor: isActive() ? "transparent" : ui().surfaceAlt }}
+        hoverStyle={{ backgroundColor: isActive() ? "transparent" : materialColor(ui().surfaceAlt, 0.55) }}
         activeStyle={{ opacity: 0.82 }}
         focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
         style={{
@@ -305,7 +307,7 @@ function TitleBar() {
         height: 40,
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: ui().surface,
+        backgroundColor: materialColor(ui().surface, 0.78),
         borderBottomWidth: 1,
         borderBottomColor: ui().border,
         paddingLeft: 10,
@@ -498,7 +500,7 @@ function StatusBar() {
       testID="status-bar"
       style={{
         height: 26,
-        backgroundColor: ui().surface,
+        backgroundColor: materialColor(ui().surface, 0.78),
         borderTopWidth: 1,
         borderTopColor: ui().border,
         paddingHorizontal: 12,
@@ -715,14 +717,22 @@ function MainShell() {
       }}
       style={{
         flex: 1,
-        backgroundColor: ui().bg,
+        backgroundColor: materialActive() ? "transparent" : ui().bg,
         flexDirection: "column",
         overflow: "hidden",
       }}
     >
       <TitleBar />
 
-      <View style={{ flex: 1, minWidth: 0, minHeight: 0, position: "relative", backgroundColor: termColors().background }}>
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          position: "relative",
+          backgroundColor: materialActive() ? "transparent" : termColors().background,
+        }}
+      >
         <Each of={tabs()} key={(t) => t.key}>
           {(item) => <TabWorkspace tabKey={item().key} />}
         </Each>
@@ -857,6 +867,7 @@ mount(() => (
     }}
     onModeChange={(e) => winMode.set(e.mode)}
     onClosePress={() => requestWindowClose()}
+    backdrop={windowBackdropAttr()}
   >
     <ErrorBoundary fallback={(err: unknown, reset: () => void) => <ErrorFallback err={err} reset={reset} />}>
       <MainShell />

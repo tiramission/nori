@@ -1442,6 +1442,7 @@ pub fn load_config_state_json() -> String {
         "msix": sys::is_msix_package(),
         "version": sys::app_version(),
         "systemDark": system_is_dark(),
+        "backdropSupported": sys::window_backdrop_supported(),
     })
     .to_string()
 }

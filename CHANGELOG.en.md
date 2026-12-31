@@ -7,6 +7,19 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-12-31
+
+### Added
+- **Window backdrop material (Solid / Mica / Mica Alt)**: research confirmed that NSH 0.12.0 has no numeric whole-window alpha / layered-window dimming API, but it does expose `WindowAttributes.backdrop` (`"window"` → DWM `DWMSBT_MAINWINDOW` Mica; `"sidebar"` → `DWMSBT_TABBEDWINDOW` Mica Alt) and `transparent` composition windows. Settings → Appearance & Fonts gains a three-card "Window backdrop material" control with previews, selected state and an honest Windows 11 build 22621+ note. `AppConfig.windowBackdrop` (`"solid"` default / `"mica"` / `"mica-alt"`, normalized by Rust `sanitize()`) drives the reactive `<Window backdrop={windowBackdropAttr()}>` NSH attribute. While a material is active the window root becomes transparent and only title bar, tab bar, status bar, pane headers, pane gaps and Settings/About canvases reveal the system material at 0.72–0.78 alpha; terminal text canvases, input cards and dialogs stay opaque for legibility and contrast. The legacy `windowOpacity` field stays in `config.json` for compatibility but no longer has adjustable semantics. `ext/nori-native` adds `sys::windows_build_number()` / `sys::window_backdrop_supported()` (reads `CurrentBuildNumber` under `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, threshold 22621) and exposes `backdropSupported` in the config-state JSON; older Windows builds fall back to solid and disable the Mica choices instead of showing a no-op switch. Switching applies immediately, atomically writes `config.json` and raises a toast.
+
+### Documentation and review corrections
+- **Accurate NSH transparency wording**: ADR-013, README/STATUS and the website features/FAQ/configuration guides previously implied that NSH has no window transparency at all. They now state precisely that NSH 0.12.0 lacks numeric 0–100% whole-window alpha, while offering `transparent` boolean composition, `backdrop` system materials (Mica / Mica Alt / Acrylic) and view-level translucency/`opacity`; Nori uses the official `backdrop` capability for its window material and removes the old fixed 100% static note from the System tab.
+
+### Tests and screenshots
+- **Rust**: new `window_backdrop_defaults_sanitizes_and_keeps_legacy_opacity_field` config test (legacy `windowOpacity`-only config still loads, invalid materials normalize to `solid`) and `windows_backdrop_support_follows_22621_build_threshold`; **66 passed / 0 failed / 1 ignored**.
+- **Native E2E**: `App.test.tsx` adds `window backdrop setting persists, updates the settings UI and resets to solid` (default `solid`, three material cards present, old static opacity note gone from the System tab, `mica-alt` and `solid` persist to disk); **17 passed / 0 failed**.
+- **Real Direct2D screenshots**: `NativeShot.test.tsx` regenerates 12 screenshots with `0.1.9` and `66 Rust unit tests · 17 Native E2E tests` (including `08-settings-light.png` showing the new window backdrop card together with theme cards and the start of typography); 7 screenshots plus `og-image.png` are synced to the website; ADR-031 added and bilingual README/STATUS/ARCHITECTURE/DECISIONS/website guides updated.
+
 ## [0.1.8] - 2026-12-31
 
 ### Fixed

@@ -13,6 +13,7 @@ import type {
   TabModel,
   TreeNode,
   UpdateInfo,
+  WindowBackdropChoice,
 } from "./types";
 import { canonicalKeystroke, clamp, collectLeaves, findLeaf, normalizeKeystrokeString, shortCwd } from "./types";
 
@@ -86,6 +87,7 @@ function loadInitialConfig(): ConfigState {
       updateChannel: "stable",
       updateMirrorUrl: "",
       windowOpacity: 1.0,
+      windowBackdrop: "solid",
       keybindings: { ...DEFAULT_KEYBINDINGS },
     };
     return {
@@ -94,8 +96,9 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.8",
+      version: "0.1.9",
       systemDark: true,
+      backdropSupported: true,
     };
   }
 }
@@ -103,7 +106,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.8";
+export const appVersion = initialCs.version || "0.1.9";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -130,6 +133,28 @@ export const palette = computed<Palette>(() => {
 
 export const ui = computed(() => palette().ui);
 export const termColors = computed(() => palette().terminal);
+
+/** Normalize the persisted window backdrop setting to one of the supported choices. */
+export function normalizeWindowBackdrop(value: unknown): WindowBackdropChoice {
+  const s = String(value ?? "").trim().toLowerCase();
+  if (s === "mica") return "mica";
+  if (s === "mica-alt" || s === "mica_alt" || s === "micaalt") return "mica-alt";
+  return "solid";
+}
+
+export const windowBackdropChoice = computed<WindowBackdropChoice>(() =>
+  normalizeWindowBackdrop(config().windowBackdrop)
+);
+export const backdropSupported = computed(() => configState().backdropSupported !== false);
+/** True when a system material is selected and the OS can actually draw it. */
+export const materialActive = computed(
+  () => backdropSupported() && windowBackdropChoice() !== "solid"
+);
+/** NSH `<Window backdrop>` attribute value for the active material. */
+export const windowBackdropAttr = computed<"none" | "window" | "sidebar">(() => {
+  if (!materialActive()) return "none";
+  return windowBackdropChoice() === "mica-alt" ? "sidebar" : "window";
+});
 
 export const tabs = signal<TabModel[]>([]);
 export const activeTabKey = signal<string>("");
