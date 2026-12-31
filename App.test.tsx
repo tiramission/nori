@@ -1229,6 +1229,127 @@ test("Lucide icons replace character stand-ins and FontPicker selects installed 
   await app.wait(150);
 }, 120000);
 
+test("popup menu rows highlight immediately on hover and keep a single highlight with keyboard navigation", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const paneId = activeTabOf(s0).activePaneId as string;
+  const bg = (id: string): string | null => app.viewStyle(`id:${id}`)?.backgroundColor ?? null;
+
+  // Titlebar Shell dropdown: first profile focused on open, hover moves the highlight at once.
+  await app.press("id:new-tab-menu-btn");
+  await app.waitFor("id:popup-menu", { timeout: 5000 });
+  await app.wait(200);
+  const profiles = s0.config.profiles as any[];
+  const firstId = `menu-profile-${profiles[0].id}`;
+  const secondId = `menu-profile-${profiles[1].id}`;
+  expect(app.shows(`id:${firstId}`)).toBe(true);
+  expect(app.shows(`id:${secondId}`)).toBe(true);
+  expect(bg(firstId)).toBeTruthy();
+  await app.hover(`id:${secondId}`);
+  await app.wait(100);
+  expect(bg(secondId)).toBeTruthy();
+  expect(bg(firstId)).toBeNull();
+  await app.keyboard.press("escape");
+  await app.wait(150);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  // Terminal context menu: the hovered row stays visibly highlighted while the pointer rests on it.
+  await app.rightClick(`id:term-input-${paneId}`);
+  await app.waitFor("id:popup-menu", { timeout: 5000 });
+  await app.wait(200);
+  expect(bg("menu-terminal-paste")).toBeTruthy();
+  await app.hover("id:menu-terminal-select-all");
+  await app.wait(100);
+  expect(bg("menu-terminal-select-all")).toBeTruthy();
+  expect(bg("menu-terminal-paste")).toBeNull();
+  await app.hover("id:menu-terminal-bottom");
+  await app.wait(100);
+  expect(bg("menu-terminal-bottom")).toBeTruthy();
+  expect(bg("menu-terminal-select-all")).toBeNull();
+  // Keyboard navigation away from the parked pointer still leaves a single highlighted row.
+  await app.keyboard.press("down");
+  await app.wait(100);
+  expect(bg("menu-terminal-split-right")).toBeTruthy();
+  expect(bg("menu-terminal-bottom")).toBeNull();
+  await app.keyboard.press("escape");
+  await app.wait(150);
+  expect(app.shows("id:popup-menu")).toBe(false);
+}, 60000);
+
+test("terminal delivers arrow keys and other navigation keys with modifier combinations", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const prevProfiles = s0.config.profiles as any[];
+  const probe = {
+    id: "key-probe",
+    name: "键盘探针",
+    command: "node",
+    args: [
+      "-e",
+      'const s=process.stdin;if(s.isTTY){try{s.setRawMode(true)}catch{}}s.resume();s.on("data",d=>console.log("HEX:"+Buffer.from(d).toString("hex")));',
+    ],
+    cwd: null,
+    env: {},
+    encoding: "utf8",
+    icon: "powershell",
+  };
+  let probeTabKey = "";
+  try {
+    await bridge(app, "setConfig", { patch: { profiles: [...prevProfiles, probe] } });
+    await app.wait(200);
+    const created = await bridge(app, "newTab", { profileId: "key-probe" });
+    probeTabKey = created.tabKey as string;
+    const sid = created.sessionId as number;
+    await waitForState(app, (st) => !!(st.metas[sid] && st.metas[sid].running), "key probe tab running", 15000);
+    const st = await state(app);
+    const leaf = leavesOf(activeTabOf(st).tree)[0];
+    await bridge(app, "focusPane", { tabKey: probeTabKey, paneId: leaf.paneId });
+    await app.wait(300);
+
+    const hexLines = async (): Promise<string[]> => {
+      const txt = await getBuffer(app, sid);
+      return txt
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^HEX:[0-9a-f]+$/i.test(l))
+        .map((l) => l.slice(4).toLowerCase());
+    };
+    const pressAndCapture = async (key: string): Promise<string> => {
+      const before = (await hexLines()).length;
+      await app.keyboard.press(key);
+      const deadline = Date.now() + 6000;
+      while (Date.now() < deadline) {
+        await app.wait(100);
+        const lines = await hexLines();
+        if (lines.length > before) return lines[lines.length - 1];
+      }
+      throw new Error(`Terminal received no bytes for key "${key}"`);
+    };
+
+    const up = await pressAndCapture("up");
+    const down = await pressAndCapture("down");
+    const left = await pressAndCapture("left");
+    const right = await pressAndCapture("right");
+    for (const seq of [up, down, left, right]) expect(seq.length).toBeGreaterThanOrEqual(4);
+    expect(new Set([up, down, left, right]).size).toBe(4);
+    const shiftUp = await pressAndCapture("shift+up");
+    expect(shiftUp).not.toBe(up);
+    const ctrlUp = await pressAndCapture("ctrl+up");
+    expect(ctrlUp).not.toBe(up);
+    expect(ctrlUp).not.toBe(shiftUp);
+    // Non-arrow navigation keys keep working alongside the arrow-key fix.
+    const home = await pressAndCapture("home");
+    const pageUp = await pressAndCapture("pageup");
+    expect(home).not.toBe(pageUp);
+  } finally {
+    if (probeTabKey) {
+      await bridge(app, "closeTab", { tabKey: probeTabKey }).catch(() => {});
+    }
+    await bridge(app, "setConfig", { patch: { profiles: prevProfiles } }).catch(() => {});
+    await resetWorkspace(app).catch(() => {});
+  }
+}, 120000);
+
 afterAll(async () => {
   for (const a of openedApps) {
     try {

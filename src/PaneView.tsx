@@ -49,8 +49,11 @@ const TERM_PAD_T = 10;
 const TERM_PAD_B = 8;
 const TERM_SCROLLBAR_W = 8;
 
+// NSH delivers named keys in DOM spelling ("ArrowUp", "PageDown", "Enter"); keep both the DOM
+// names and the legacy short aliases so navigation keys always reach the PTY encoder.
 const SPECIAL_KEYS = new Set([
   "enter", "backspace", "tab", "escape",
+  "arrowup", "arrowdown", "arrowleft", "arrowright",
   "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "delete", "insert",
   "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
 ]);

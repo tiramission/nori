@@ -189,3 +189,15 @@
   - **验证**：用 `actionlint` 校验三个工作流 0 错误；在 PR 与 `main` 上分别实测冷/热缓存 CI，核对零告警与各 job 耗时；`workflow_dispatch dry_run=true` 验证 Release 缓存恢复与全流程构建签名且不产生/修改 Release；合并后验证 Pages 构建部署与官网 `latest.json(.sig)` 镜像；确认旧前缀缓存清理后仓库缓存总量可控。
 - **后果与约束**：不改变任何构建产物内容、版本号、App ID、`Nori.exe`、`CN=Nori`、Ed25519 密钥与签名机制，不改写已发布 tag/Release 与页面路由；缓存只含公开依赖与编译中间产物，不含任何密钥，Release 的签名临时文件仍在 `always()` 步骤清理；`windows-release-runner` 在 `main` 的首次运行需冷编译一次 release runner，其后均增量；旧前缀（`ci-nsh-cargo-*`、`release-nsh-cargo-*`）缓存将在新缓存生效后通过 API 清理，避免触达 GitHub 仓库 10GB 缓存上限。
 
+
+## ADR-029 — v0.1.7 浮层菜单悬停高亮、终端方向键投递与官网首屏自绘 Hero
+
+- **状态**：Accepted（2026-12-31）
+- **背景**：v0.1.6 发布后用户反馈三件事：① 自绘下拉/右键菜单鼠标悬浮在选项上时背景高亮不能及时变化；② 终端接收不到方向键等按键事件；③ 官网标题区（Hero）风格不好看，需要一并优化布局与内容。根因：① NSH 的 `hoverStyle` 会在 hover 状态覆盖内联 `style`，`PopupMenu` 行项同时写死透明 `hoverStyle` 与响应式内联 `backgroundColor`，指针进入新行时 `focusIndex` 已切走，导致新旧两行都没有高亮，移出鼠标后才显示；② `KeyEvent.key` 为 DOM 拼写（`ArrowUp` 等），`PaneView` 的 `SPECIAL_KEYS` 只认 `up` 等短别名，`encode_key` 虽已支持对应序列但 TSX 侧提前丢弃；③ 官网首页同时渲染 VitePress 默认 `hero`（渐变大字、居中 logo、3 个按钮）与 `features` 卡片，下方又接 `LandingPage.vue` 的 6 个支柱，内容重复且视觉风格割裂。
+- **决策**：
+  - **菜单高亮单一数据源**：`PopupMenu` 抽出 `highlightBg()`（危险项用 `withAlpha(danger, 0.13)`，普通项用 `withAlpha(accent, 0.11)`），`hoverStyle.backgroundColor` 与内联 `style.backgroundColor` 均取自 `hovered() ? highlightBg() : "transparent"`，由框架在响应式更新时重新应用 `hoverStyle`；`onMouseEnter` 只更新 `focusIndex`。诊断验证：悬停立即亮、旧行熄灭；键盘 ↓ 在指针停留时只保留键盘目标项高亮；Esc 正常关闭。
+  - **按键分发补全 DOM 拼写**：`SPECIAL_KEYS` 加入 `arrowup`/`arrowdown`/`arrowleft`/`arrowright`，保留旧别名；不改变以 `Key`/`Digit` 开头的字母数字映射与其他功能键。回归测试通过临时 node 探针 profile 读取 raw stdin 十六进制输出，断言四个方向、Shift+Up、Ctrl+Up、Home、PageUp 各自产生非空且互不相同的转义序列。
+  - **官网 Hero 自绘与去重**：删除 `index.md`/`en/index.md` 的 `hero:` 与 `features:` frontmatter，由 `LandingPage.vue` 的 `.nori-hero` 提供唯一首屏：品牌徽标、双行渐变标题、说明、三个等宽高按钮（安装版 / 便携 zip / 文档，内联 SVG 图标）、四条事实、右侧带实机截图与图注的卡片；页面顺序为 Hero → 下载三卡 → 截图 → 设计支柱 → 快捷键 → CTA。`.VPHome > .vp-doc.container` 改为全宽零内边距，各区块自行 `max-width: 1152px` 居中，不再使用 `calc(50% - 50vw)` 负边距，真实滚动条下无横向溢出。
+  - **响应式断点**：`≥1240px` 两栏（1.05fr / 0.95fr，gap 44px）；`≤1239px` 单列居中（避免 1024/960 宽度下三个按钮折行与「零遥测」孤行）；`≤640px` 移动端标题 32px、按钮纵向满宽、截图内边距收紧；`prefers-reduced-motion` 关闭按钮位移与箭头动画。
+  - **测试与截图同步**：`App.test.tsx` 新增 2 个回归用例（总数 15）；`NativeShot.test.tsx` 重新生成 12 张真实 Direct2D 截图（`0.1.7`，自检 `62 项 Rust 单元测试 · 15 项 Native 端到端测试`），官网 7 张截图与 `og-image.png` 逐一同步并比对 SHA-256；版本号同步 `nsh.json`/`nsh.lock`/`Cargo.toml`/`website/package.json` 等。
+- **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与签名更新机制；菜单修复仅影响样式与交互、不改变菜单项动作与键盘语义；按键修复不放宽任何快捷键冲突判定；官网首屏不新增第三方脚本或远程字体，全部图片与图标本地打包；已发布 `v0.1.0`~`v0.1.6` 的 tag 与 Release 不改写、不删除。

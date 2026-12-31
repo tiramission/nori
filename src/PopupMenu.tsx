@@ -377,6 +377,8 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                 }
                 const rowIndex = () => entries().findIndex((x) => x.key === e.key);
                 const hovered = () => focusIndex() === rowIndex() && rowIndex() >= 0;
+                const highlightBg = () =>
+                  e.danger ? withAlpha(U().danger, 0.13) : withAlpha(U().accent, 0.11);
                 const iconTint = () => {
                   if (e.disabled) return U().textMuted;
                   if (hovered()) return e.danger ? U().danger : e.tone ? toneColor(e.tone) : U().accent;
@@ -396,7 +398,10 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                       closePopupMenu();
                       e.onSelect();
                     }}
-                    hoverStyle={{ backgroundColor: "transparent" }}
+                    // Keep hoverStyle on the same highlight as the focused row: NSH paints hoverStyle
+                    // over inline styles, so a transparent hoverStyle used to mask the row highlight
+                    // until the pointer left the item.
+                    hoverStyle={{ backgroundColor: hovered() ? highlightBg() : "transparent" }}
                     activeStyle={{ backgroundColor: e.danger ? withAlpha(U().danger, 0.16) : U().hover }}
                     focusVisibleStyle={{
                       outlineWidth: 2,
@@ -410,11 +415,7 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                       borderRadius: 6,
                       flexDirection: "row",
                       alignItems: "center",
-                      backgroundColor: hovered()
-                        ? e.danger
-                          ? withAlpha(U().danger, 0.13)
-                          : withAlpha(U().accent, 0.11)
-                        : "transparent",
+                      backgroundColor: hovered() ? highlightBg() : "transparent",
                       cursor: e.disabled ? "default" : "pointer",
                     }}
                   >

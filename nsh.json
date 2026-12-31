@@ -1,7 +1,7 @@
 {
   "name": "Nori",
   "id": "io.github.tiramission.nori",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "build": 1,
   "entry": "App.tsx",
   "icon": "assets/icon.svg",

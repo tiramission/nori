@@ -103,7 +103,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 .\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
-运行本地 `127.0.0.1` HTTP 自更新端到端测试（例如 `0.1.5 → 0.1.6` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
+运行本地 `127.0.0.1` HTTP 自更新端到端测试（例如 `0.1.6 → 0.1.7` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
 
 ```powershell
 .\scripts\test-update-e2e.ps1
@@ -114,7 +114,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 ```
 C:\dev\nori
 ├── App.tsx                     # 根 TSX 组件
-├── App.test.tsx                # 无头原生端到端测试（10 个场景）
+├── App.test.tsx                # 无头原生端到端测试（15 个场景）
 ├── nsh.json                    # NSH 应用清单（id、version、capabilities、windows）
 ├── ext/nori-native/            # Rust nshm 原生扩展
 ├── src/                        # TSX 壳组件、store、设计系统原语 ui.tsx、types、testBridge

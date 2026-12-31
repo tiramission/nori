@@ -85,10 +85,16 @@ ext/nori-native/src/
 - **Tooltip 与 Toast 命中规则**：`ui.tsx` `tip()` 返回 `nsh/base` `<Tooltip>` 元素给 `tooltip` 属性；`ToastBanner` 在 `style` 上设置 `pointerEvents: "none"`，保留 `role="status"` 朗读但永不拦截鼠标点击。
 - **官网布局一致性**：下载卡底栏 `margin-top: auto` 压底对齐，链接行短标签单行不换行（完整文件名放 `title`）；下载卡在 >1024px 保持 3 列、≤1024px 直接 1 列（既避免 901–1024px 出现 2+1 落单，也避免窄卡链接挤压溢出）；新增 `12-font-picker.png` 截图页签，官网同步 7 张 Direct2D 截图与 `og-image.png`。
 
+## v0.1.7 浮层菜单悬停反馈、方向键分发与官网首屏 Hero
+
+- **浮层菜单高亮（`src/PopupMenu.tsx`）**：行项高亮背景统一由 `highlightBg()` 派生（普通项强调色 11% alpha、危险项危险色 13% alpha），同时写入 `hoverStyle.backgroundColor` 与内联 `style.backgroundColor`，二者都由 `hovered()` 响应式驱动。NSH 的 `hoverStyle` 在悬停时覆盖内联样式，因此必须随响应式更新保持同源；修复后鼠标移入立即高亮并熄灭旧行，键盘 ↑↓ 导航与指针悬停始终共享唯一高亮项。
+- **按键分发（`src/PaneView.tsx`）**：`SPECIAL_KEYS` 同时接受 DOM 拼写 `ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight` 与旧短别名 `up`/`down`/`left`/`right`，经 `Term.encodeKey` 交给 Rust `keys.rs::encode_key` 输出 `ESC[A–D` 及带 Shift/Ctrl/Alt 修饰的 CSI `1;<mod>` 序列。`ext/nori-native/src/keys.rs` 无需改动。
+- **官网首页首屏（`website/.vitepress/theme/LandingPage.vue`、`custom.css`）**：`index.md`/`en/index.md` 不再声明 VitePress 默认 `hero`/`features`，首页唯一首屏由 `.nori-hero` 自绘：左侧徽标、双行渐变标题、价值说明、三个 46px 等高按钮（安装版 / 便携 zip / 文档，内联 SVG 图标）、四条事实清单；右侧真实 `01-hero-dark.png` 实机截图（圆角边框与柔光阴影）及图注。`.VPHome > .vp-doc.container` 改为全宽零内边距，各区块自行限制 1152px 最大宽度并居中，消除 `100vw` 负边距在真实滚动条下的 8px 横向溢出。断点为 `≥1240px` 两栏、`≤1239px` 单列居中、`≤640px` 移动端纵向满宽按钮；`prefers-reduced-motion` 关闭位移动画。
+- **测试与截图**：`App.test.tsx` 新增菜单悬停高亮（含键盘导航单一高亮）与方向键/修饰键 raw stdin 十六进制转义序列两个回归用例（共 15 项）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.7` 截图为官网 7 张截图与 `og-image.png` 来源；版本号同步至 `0.1.7`。
 ## 验证与测试策略
 
 - **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、便携路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、粘贴预览格式化。
-- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化，共 **13 个**端到端用例。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化，共 **15 个**端到端用例。
 - **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。

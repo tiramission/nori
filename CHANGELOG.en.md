@@ -7,6 +7,16 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-12-31
+
+### Fixed
+- **Popup menu hover highlight lag**: the shared `PopupMenu` (`src/PopupMenu.tsx`) for the title-bar Shell dropdown, tab context menu and terminal context menu wrote a dynamic inline `backgroundColor` alongside a fixed `hoverStyle={{ backgroundColor: "transparent" }}`. NSH applies `hoverStyle` over inline styles: on pointer enter `onMouseEnter` moved `focusIndex`, the previous row lost its inline highlight, and the new row was covered by the transparent `hoverStyle` — no row appeared highlighted while the pointer rested on it, and keyboard ↑/↓ navigation left stale hover states. A single `highlightBg()` (accent for normal items, danger for destructive ones) now drives both `hoverStyle` and inline `style`; hover highlights immediately and clears the previous row, and pointer/keyboard always share exactly one highlighted row.
+- **Terminal ignored arrow keys**: `SPECIAL_KEYS` in `src/PaneView.tsx` only listed short aliases (`"up"`, `"down"`, `"left"`, `"right"`), while NSH `KeyEvent.key` uses DOM spellings (`"ArrowUp"`, `"ArrowDown"`, `"ArrowLeft"`, `"ArrowRight"`). Arrow keys (including Shift/Ctrl combinations) were silently dropped. The four DOM spellings are now included while keeping the legacy aliases; Rust `encode_key` emits `ESC[A/B/D/C` and CSI `1;<mod> A` sequences for modified arrows. Home/End/PageUp/PageDown/Insert/Delete/F1–F12 paths are unchanged.
+
+### Changed
+- **Website home hero redesign**: `website/index.md` and `website/en/index.md` drop the duplicated VitePress default `hero` / `features` frontmatter, and `LandingPage.vue` renders a complete product header: a version badge, a two-line gradient headline, a value proposition, three equal-height aligned action buttons (Windows installer, portable `.zip`, documentation) and four fact chips on the left; a real Direct2D screenshot (`01-hero-dark.png`) with caption on the right. Full-bleed dotted gradient background, dedicated light/dark palettes and Chinese/English copy; two columns at ≥1240px with buttons aligned to the title on one baseline, centered single column at ≤1239px, full-width stacked buttons at ≤640px. The home content wrapper is now full-width so sections own their max width, eliminating the 8px horizontal overflow caused by `100vw` negative margins under a real scrollbar.
+- **Tests and screenshots**: `App.test.tsx` grows to **15 Native E2E tests** (two new regressions: immediate popup hover highlight with a single highlight under keyboard navigation; arrow keys and Shift/Ctrl combinations delivered as correct escape sequences). `NativeShot.test.tsx` keeps 6 tests and regenerates 12 real Direct2D screenshots with `0.1.7` and the `15 Native E2E tests` self-check line; 7 screenshots plus `og-image.png` are synced to the website. ADR-029 and docs/guides updated.
+
 ## [0.1.6] - 2026-12-31
 
 ### Added

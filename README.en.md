@@ -68,13 +68,13 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 
 ## Download & Install (Windows x64)
 
-Get the latest packages (currently v0.1.6) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+Get the latest packages (currently v0.1.7) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.1.6-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.1.6-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.1.6-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.1.7-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.1.7-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.1.7-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -85,16 +85,16 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.1.6-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.7-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.1.6-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.7-windows-x86_64.msix
   ```
 
-> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.6`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
+> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.7`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
 
   Nori itself **never** imports certificates into your trust store. To remove the trust later: `Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`.
 
@@ -144,7 +144,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml
 cargo clippy --manifest-path ext/nori-native/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path ext/nori-native/Cargo.toml --all -- --check
 
-# Headless TSX integration suite (10 scenarios: PTY, VT, IME bridge, paste guard, splits, settings, command palette, search, 100k-line throughput)
+# Headless TSX integration suite (15 scenarios: PTY/pipe sessions, horizontal/vertical split dragging, VT, IME bridge, paste guard, close confirmation, menus and arrow keys, mirror persistence, command palette, throughput, layout, font picker and icons)
 $env:NSH_RUSTC_CACHE = "0"
 nsh test App.test.tsx --headless --reporter default
 
@@ -161,7 +161,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.1.6 -Build 1 `
+  -Version 0.1.7 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -171,17 +171,17 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.5 + locally built 0.1.6 packages (-Version010 0.1.5 -Version011 0.1.6) and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.6 + locally built 0.1.7 packages (-Version010 0.1.6 -Version011 0.1.7) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.5 -Version011 0.1.6
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.6 -Version011 0.1.7
 ```
 
 ## Repository layout
 
 ```text
 App.tsx                       Entry mount + top-level layout (title bar / tabs / status bar / empty & error states)
-App.test.tsx                  10 end-to-end headless integration tests
+App.test.tsx                  15 end-to-end headless integration tests
 NativeShot.test.tsx           Offscreen real Win32 Direct2D screenshot & TUI verification suite
 src/
   ui.tsx                      Design-system primitives (buttons, icon buttons, badges, keycaps, switch, contrast helpers)
@@ -211,7 +211,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 
 - [STATUS.md](STATUS.md) — current milestone and acceptance evidence (Chinese primary; English: [STATUS.en.md](STATUS.en.md))
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture and modules (English: [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md))
-- [docs/DECISIONS.md](docs/DECISIONS.md) — ADR-001 to ADR-028 (English: [docs/DECISIONS.en.md](docs/DECISIONS.en.md))
+- [docs/DECISIONS.md](docs/DECISIONS.md) — ADR-001 to ADR-029 (English: [docs/DECISIONS.en.md](docs/DECISIONS.en.md))
 - [CHANGELOG.md](CHANGELOG.md) — release history (English: [CHANGELOG.en.md](CHANGELOG.en.md))
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contribution guide (English: [CONTRIBUTING.en.md](CONTRIBUTING.en.md))
 - [SECURITY.md](SECURITY.md) — security policy (English: [SECURITY.en.md](SECURITY.en.md))
@@ -221,7 +221,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`, `windows-latest`): three parallel jobs — `windows-rust` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests with `NORI_REQUIRE_REAL_CONPTY=1`), `windows-nsh` (installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification — never `install.ps1` or `nsh upgrade` — runs `nsh check` with 0 errors / 0 warnings, `nsh build`, and `nsh test App.test.tsx` on real ConPTY) and a non-PR `windows-release-runner` job that warms the release runner cache. Each job copies the tree to short path `C:\mt` before restoring layered caches keyed by a version-normalized dependency hash (`actions/cache` v6 on the Node 24 runtime). No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*` or manual dispatch with a tag and optional `dry_run`): restores the NSH and release-runner caches from `main`, validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.1.6
+## Honest limitations in v0.1.7
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **Window opacity**: NSH 0.12.0's Win32 host does not expose a public layered-window alpha API; Settings shows window opacity fixed at 100% rather than shipping a broken slider.

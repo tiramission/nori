@@ -107,7 +107,7 @@ Or portable only (much faster for updater E2E):
 .\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
-To run the local `127.0.0.1` HTTP self-update end-to-end test (`e.g. 0.1.5 → 0.1.6` positive update preserving `data/`, plus tampered zip, forged signature, copy-failure rollback and mirror fallback negative tests):
+To run the local `127.0.0.1` HTTP self-update end-to-end test (`e.g. 0.1.6 → 0.1.7` positive update preserving `data/`, plus tampered zip, forged signature, copy-failure rollback and mirror fallback negative tests):
 
 ```powershell
 .\scripts\test-update-e2e.ps1

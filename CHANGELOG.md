@@ -4,6 +4,16 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.7] - 2026-12-31
+
+### 修复
+- **浮层菜单悬停高亮不及时**：标题栏 Shell 下拉、标签页右键与终端面板右键共用的 `PopupMenu`（`src/PopupMenu.tsx`）此前同时写动态内联 `backgroundColor` 与固定 `hoverStyle={{ backgroundColor: "transparent" }}`。NSH 的 `hoverStyle` 会覆盖内联样式：指针进入某一行时 `onMouseEnter` 把 `focusIndex` 切到新行，旧行失去内联高亮，新行又被 `hoverStyle` 的透明背景盖住，导致「鼠标停在选项上整张菜单没有高亮、移出后才亮」；键盘 ↑↓ 导航时旧行还会残留悬停态。现抽出统一 `highlightBg()`（强调色 / 危险色按主题派生），`hoverStyle` 与内联 `style` 使用同一响应式条件——鼠标悬停立即高亮并熄灭旧行，键盘导航始终保持唯一高亮项，危险项使用危险色高亮。
+- **终端收不到方向键等按键事件**：`src/PaneView.tsx` 的 `SPECIAL_KEYS` 只列了 `"up"`/`"down"`/`"left"`/`"right"` 短别名，而 NSH `KeyEvent.key` 使用 DOM 拼写（`"ArrowUp"`、`"ArrowDown"`、`"ArrowLeft"`、`"ArrowRight"`），`e.key.toLowerCase()` 不在集合内且 `e.code` 不以 `Key` 开头，方向键（含 Shift/Ctrl+方向键）被静默丢弃。现将四种 DOM 拼写加入 `SPECIAL_KEYS` 并保留旧短别名，Rust `encode_key` 按终端惯例输出 `ESC[A/B/D/C`，带修饰键时输出 CSI `1;<mod> A` 序列；Home/End/PageUp/PageDown/Insert/Delete/F1–F12 等原有投递路径保持不变。
+
+### 变更
+- **官网首页标题区（Hero）重做**：`website/index.md` 与 `website/en/index.md` 移除与 `LandingPage.vue` 重复的 VitePress 默认 `hero` / `features` frontmatter，改由 `LandingPage.vue` 顶部自绘完整产品头图——左侧品牌徽标（`v{版本} · 开源 Windows 原生终端`）、双行大标题（第二行主题渐变）、一段价值说明、三个等高对齐的行动按钮（下载 Windows 安装版、绿色便携版 `.zip`、阅读中文文档）、四条事实清单（Windows 10/11 x64、免管理员安装、MIT 开源、零遥测）；右侧为带圆角边框与柔光阴影的真实 Direct2D 实机截图（`01-hero-dark.png`）及图注。全宽点阵渐变背景、浅色/深色主题各自配色、中英文案完整；`≥1240px` 两栏布局（按钮与标题左缘对齐、同一水平线），`≤1239px` 单列居中并改用整块布局避免按钮折行与孤立元信息，`≤640px` 移动端按钮纵向满宽。首页内容区容器改为全宽、由各区块自行约束最大宽度，彻底避免 `100vw` 负外边距在真实滚动条下产生 8px 横向溢出。
+- **测试与截图**：`App.test.tsx` 扩至 **15 个 Native 端到端测试**（新增「浮层菜单鼠标悬停立即高亮且键盘导航保持单一高亮」「终端方向键及 Shift/Ctrl 组合以正确转义序列投递」两个回归用例）；`NativeShot.test.tsx` 保持 6 个测试，重新生成 12 张带 `0.1.7` 版本号与 `15 项 Native 端到端测试` 自检文案的真实 Direct2D 截图，官网同步 7 张截图与 `og-image.png`；新增 ADR-029 并同步文档与官网指南。
+
 ## [0.1.6] - 2026-12-31
 
 ### 新增

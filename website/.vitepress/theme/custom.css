@@ -14,6 +14,13 @@
   --nori-cta-bg: #0369a1;
   --nori-cta-fg: #ffffff;
   --nori-cta-bg-hover: #075985;
+  --nori-link: #0369a1;
+  --nori-check: #0f766e;
+  --nori-hero-glow-a: rgba(2, 132, 199, 0.1);
+  --nori-hero-glow-b: rgba(13, 148, 136, 0.08);
+  --nori-hero-dots: rgba(15, 23, 42, 0.1);
+  --nori-hero-accent-from: #0369a1;
+  --nori-hero-accent-to: #0f766e;
 
   --vp-c-bg: #f7f9fc;
   --vp-c-bg-soft: #eef3f9;
@@ -46,103 +53,286 @@
   --nori-cta-bg: #38bdf8;
   --nori-cta-fg: #04111d;
   --nori-cta-bg-hover: #7dd3fc;
+  --nori-link: #7dd3fc;
+  --nori-check: #2dd4bf;
+  --nori-hero-glow-a: rgba(56, 189, 248, 0.16);
+  --nori-hero-glow-b: rgba(45, 212, 191, 0.1);
+  --nori-hero-dots: rgba(148, 163, 184, 0.16);
+  --nori-hero-accent-from: #7dd3fc;
+  --nori-hero-accent-to: #5eead4;
 }
 
-/* Top nav & hero polish */
+/* Top nav */
 .VPNavBar {
   border-bottom: 1px solid var(--vp-c-divider) !important;
   backdrop-filter: none !important;
   background-color: var(--vp-c-bg) !important;
 }
 
-.VPHero {
-  padding-top: 48px !important;
-}
-
-.VPHero .name {
+/* Home hero: two-column product header (copy + real native screenshot) */
+/* VitePress wraps home markdown in a 1152px doc box; let the hero and landing
+   sections own their widths so the hero background spans the full viewport
+   without 100vw negative-margin scrollbar overflow. */
+.VPHome > .vp-doc.container {
+  width: 100% !important;
   max-width: none !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.04em !important;
-  font-size: 76px !important;
-  line-height: 1.02 !important;
-}
-
-.VPHero .name .clip,
-.VPHero .text {
-  max-width: 760px;
-  background: linear-gradient(120deg, #38bdf8 0%, #2dd4bf 55%, #93c5fd 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent !important;
-}
-
-.VPHero .text {
-  font-weight: 750 !important;
-  font-size: 38px !important;
-  line-height: 1.15 !important;
-  margin-top: 10px !important;
-}
-
-.VPHero .tagline {
-  max-width: 720px !important;
-  color: var(--vp-c-text-2) !important;
-  font-size: 17px !important;
-  line-height: 1.7 !important;
-}
-
-.VPHero .image-bg {
-  background-image: none !important;
-  filter: none !important;
-  opacity: 0 !important;
-}
-
-.VPHero .image-src {
-  max-height: 196px !important;
-  width: auto;
-}
-
-/* Hero action buttons: exact equal height, aligned in a row, stacked full-width on phones */
-.VPHero .actions {
-  display: flex !important;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 0 !important;
-  padding-top: 28px !important;
-}
-
-.VPHero .actions .action {
   margin: 0 !important;
   padding: 0 !important;
 }
 
-.VPHero .actions .VPButton {
-  display: inline-flex !important;
-  align-items: center !important;
+.nori-hero {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--vp-c-divider);
+  background:
+    radial-gradient(52% 80% at 6% 0%, var(--nori-hero-glow-a), transparent 68%),
+    radial-gradient(46% 74% at 96% 6%, var(--nori-hero-glow-b), transparent 70%),
+    var(--vp-c-bg);
+}
+
+.nori-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--nori-hero-dots) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.6), transparent 72%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.6), transparent 72%);
+}
+
+.nori-hero-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: 44px;
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 60px 24px 52px;
+}
+
+.nori-hero-copy {
+  min-width: 0;
+}
+
+.nori-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.nori-hero-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vp-c-brand-1);
+  box-shadow: 0 0 0 4px var(--vp-c-brand-soft);
+  flex: none;
+}
+
+.nori-hero-title {
+  margin: 20px 0 16px;
+  font-size: clamp(34px, 4.2vw, 52px);
+  line-height: 1.14;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--vp-c-text-1);
+}
+
+.nori-hero-title > span {
+  display: block;
+}
+
+.nori-hero-accent {
+  background: linear-gradient(100deg, var(--nori-hero-accent-from), var(--nori-hero-accent-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.nori-hero-lead {
+  margin: 0 0 28px;
+  max-width: 34em;
+  font-size: 15.5px;
+  line-height: 1.8;
+  color: var(--vp-c-text-2);
+}
+
+.nori-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 24px;
+}
+
+.nori-hero-btn {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  height: 46px !important;
-  min-height: 46px;
-  padding: 0 22px !important;
-  border-radius: 10px !important;
-  font-size: 14px !important;
-  font-weight: 650 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-  box-sizing: border-box !important;
+  gap: 8px;
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
   text-decoration: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
-@media (max-width: 959px) {
-  .VPHero .actions {
-    justify-content: center;
-  }
+.nori-hero-btn-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
-/* Feature cards */
-.VPFeatures .VPFeature {
-  border-radius: 14px !important;
-  border: 1px solid var(--vp-c-divider) !important;
-  background-color: var(--vp-c-bg-soft) !important;
+.nori-hero-btn-icon.arrow {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.15s ease;
+}
+
+.nori-hero-btn.primary {
+  background: var(--nori-cta-bg);
+  color: var(--nori-cta-fg) !important;
+}
+
+.nori-hero-btn.primary:hover {
+  background: var(--nori-cta-bg-hover);
+  transform: translateY(-1px);
+}
+
+.nori-hero-btn.secondary {
+  background: var(--vp-c-bg-elv);
+  border-color: var(--vp-c-divider);
+  color: var(--vp-c-text-1) !important;
+}
+
+.nori-hero-btn.secondary:hover {
+  border-color: var(--vp-c-brand-1);
+  transform: translateY(-1px);
+}
+
+.nori-hero-btn.ghost {
+  background: transparent;
+  color: var(--nori-link) !important;
+  padding: 0 10px;
+}
+
+.nori-hero-btn.ghost:hover {
+  background: var(--vp-c-brand-soft);
+}
+
+.nori-hero-btn.ghost:hover .arrow {
+  transform: translateX(2px);
+}
+
+.nori-hero-btn:active {
+  transform: translateY(0);
+}
+
+.nori-hero a:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+.nori-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nori-hero-meta li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+
+.nori-hero-check {
+  width: 14px;
+  height: 14px;
+  color: var(--nori-check);
+  flex: none;
+}
+
+.nori-hero-visual {
+  min-width: 0;
+}
+
+.nori-hero-figure {
+  position: relative;
+  margin: 0;
+}
+
+.nori-hero-figure::before {
+  content: "";
+  position: absolute;
+  inset: 6% -7% -10%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--nori-hero-glow-a), transparent);
+  filter: blur(18px);
+}
+
+.nori-hero-shot {
+  position: relative;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--vp-c-divider);
+  background: #070b14;
+  box-shadow:
+    0 34px 80px -34px var(--nori-hero-glow-a),
+    0 18px 40px -24px rgba(0, 0, 0, 0.5);
+}
+
+.nori-hero-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+.nori-hero-caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--vp-c-text-3);
+}
+
+.nori-hero-caption-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nori-check);
+  flex: none;
 }
 
 /* Landing custom sections */
@@ -527,17 +717,43 @@
   }
 }
 
+@media (max-width: 1239px) {
+  .nori-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 44px 24px 40px;
+  }
+  .nori-hero-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .nori-hero-lead {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .nori-hero-actions {
+    justify-content: center;
+  }
+  .nori-hero-meta {
+    justify-content: center;
+  }
+  .nori-hero-visual {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .nori-hero-caption {
+    justify-content: center;
+  }
+}
+
 @media (max-width: 900px) {
   .nori-dl-grid,
   .nori-kbd-grid,
   .nori-pillars {
     grid-template-columns: 1fr;
-  }
-  .VPHero .name {
-    font-size: 52px !important;
-  }
-  .VPHero .text {
-    font-size: 26px !important;
   }
 }
 
@@ -591,24 +807,45 @@
     font-size: 12px;
     padding: 12px 14px;
   }
-  .VPHero {
-    padding-top: 28px !important;
+  .nori-hero-inner {
+    gap: 26px;
+    padding: 32px 16px;
   }
-  .VPHero .name {
-    font-size: 44px !important;
+  .nori-hero-title {
+    margin: 16px 0 12px;
+    font-size: 32px;
   }
-  .VPHero .text {
-    font-size: 22px !important;
+  .nori-hero-lead {
+    margin-bottom: 22px;
+    font-size: 14.5px;
+    line-height: 1.75;
   }
-  .VPHero .actions {
+  .nori-hero-actions {
     flex-direction: column;
     align-items: stretch;
     width: 100%;
     gap: 10px;
+    margin-bottom: 20px;
   }
-  .VPHero .actions .action,
-  .VPHero .actions .VPButton {
+  .nori-hero-btn {
     width: 100%;
+  }
+  .nori-hero-meta {
+    gap: 8px 14px;
+  }
+  .nori-hero-meta li {
+    font-size: 12px;
+  }
+  .nori-hero-shot {
+    padding: 6px;
+    border-radius: 12px;
+  }
+  .nori-hero-shot img {
+    border-radius: 8px;
+  }
+  .nori-hero-caption {
+    margin-top: 10px;
+    font-size: 11.5px;
   }
 }
 
@@ -617,13 +854,20 @@
   .nori-landing .nori-dl-btn,
   .nori-landing .nori-cta,
   .nori-shot-tab,
-  .nori-pillar {
+  .nori-pillar,
+  .nori-hero-btn,
+  .nori-hero-btn-icon.arrow {
     transition: none;
   }
   .nori-dl-card:hover,
   .nori-dl-card:focus-within,
   .nori-landing .nori-dl-btn:active,
-  .nori-landing .nori-cta:active {
+  .nori-landing .nori-cta:active,
+  .nori-hero-btn:hover,
+  .nori-hero-btn:active {
+    transform: none;
+  }
+  .nori-hero-btn.ghost:hover .arrow {
     transform: none;
   }
   .nori-shot-frame img {

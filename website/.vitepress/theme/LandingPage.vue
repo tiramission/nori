@@ -11,6 +11,12 @@ const downloadBase = 'https://github.com/tiramission/nori/releases/latest/downlo
 const repoUrl = 'https://github.com/tiramission/nori';
 const releaseUrl = `${repoUrl}/releases/latest`;
 
+const heroFacts = computed(() =>
+  isZh.value
+    ? ['Windows 10/11 x64', '免管理员安装', 'MIT 开源', '零遥测']
+    : ['Windows 10/11 x64', 'No admin required', 'MIT licensed', 'Zero telemetry'],
+);
+
 const shots = computed(() => [
   {
     key: 'hero',
@@ -115,6 +121,64 @@ const keys = computed(() =>
 </script>
 
 <template>
+  <div class="nori-home">
+    <section class="nori-hero" aria-labelledby="nori-hero-title">
+      <div class="nori-hero-inner">
+        <div class="nori-hero-copy">
+          <span class="nori-hero-badge">
+            <span class="nori-hero-dot" aria-hidden="true"></span>
+            {{ isZh ? `v${version} · 开源 Windows 原生终端` : `v${version} · Open-source native Windows terminal` }}
+          </span>
+          <h1 id="nori-hero-title" class="nori-hero-title">
+            <span>{{ isZh ? '原生 Windows 终端' : 'Native Windows terminal' }}</span>
+            <span class="nori-hero-accent">{{ isZh ? '按产品级标准打造' : 'built like a real product' }}</span>
+          </h1>
+          <p class="nori-hero-lead">
+            {{ isZh
+              ? '基于 NSH 0.12 原生 Win32 + Direct2D/DirectWrite 渲染，搭配 TSX 工作台与 Rust ConPTY 核心：绿色便携、多标签分屏、中文编码友好，并支持 Ed25519 签名自更新。'
+              : 'NSH 0.12 native Win32 + Direct2D/DirectWrite rendering, a TSX workbench and a Rust ConPTY core — portable mode, tabs & splits, Chinese-friendly encoding and Ed25519-signed self-updates.' }}
+          </p>
+          <div class="nori-hero-actions">
+            <a class="nori-hero-btn primary" :href="`${downloadBase}/Nori-setup.exe`">
+              <svg class="nori-hero-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              {{ isZh ? '下载 Windows 安装版' : 'Download for Windows' }}
+            </a>
+            <a class="nori-hero-btn secondary" :href="`${downloadBase}/Nori-portable.zip`">
+              <svg class="nori-hero-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+              {{ isZh ? '绿色便携版 (.zip)' : 'Portable (.zip)' }}
+            </a>
+            <a class="nori-hero-btn ghost" :href="withBase(isZh ? '/guide/getting-started.html' : '/en/guide/getting-started.html')">
+              {{ isZh ? '阅读中文文档' : 'Read the docs' }}
+              <svg class="nori-hero-btn-icon arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+          <ul class="nori-hero-meta" :aria-label="isZh ? '产品要点' : 'Product highlights'">
+            <li v-for="item in heroFacts" :key="item">
+              <svg class="nori-hero-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              {{ item }}
+            </li>
+          </ul>
+        </div>
+        <div class="nori-hero-visual">
+          <figure class="nori-hero-figure">
+            <div class="nori-hero-shot">
+              <img
+                :src="withBase('/screenshots/01-hero-dark.png')"
+                :alt="isZh ? 'Nori 深色主界面实机截图' : 'Nori dark workspace screenshot'"
+                width="1860"
+                height="1170"
+                fetchpriority="high"
+              />
+            </div>
+            <figcaption class="nori-hero-caption">
+              <span class="nori-hero-caption-dot" aria-hidden="true"></span>
+              {{ isZh ? `Windows 11 实机截图 · Nori v${version}` : `Captured on Windows 11 · Nori v${version}` }}
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
   <div class="nori-landing">
     <section class="nori-section" aria-labelledby="nori-dl-title">
       <h2 id="nori-dl-title">{{ isZh ? `下载 Nori ${version}` : `Download Nori ${version}` }}</h2>
@@ -298,5 +362,6 @@ const keys = computed(() =>
         </a>
       </div>
     </section>
+  </div>
   </div>
 </template>
