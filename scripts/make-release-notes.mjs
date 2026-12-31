@@ -18,7 +18,8 @@ for (const a of process.argv.slice(2)) {
   if (m) args[m[1]] = m[2];
 }
 
-const version = args.version || "0.1.1";
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, "nsh.json"), "utf8")).version;
+const version = args.version || pkgVersion;
 const tag = args.tag || `v${version}`;
 const outPath = path.resolve(args.out || path.join(repoRoot, "dist", "release-notes.md"));
 
@@ -26,6 +27,16 @@ const changelog = fs.readFileSync(path.join(repoRoot, "CHANGELOG.md"), "utf8");
 const re = new RegExp(`(^|\\n)##\\s+\\[?${version.replace(/\./g, "\\.")}\\]?[^\\n]*\\n([\\s\\S]*?)(?=\\n##\\s+\\[|$)`);
 const m = re.exec(changelog);
 const section = m ? m[2].trim() : `Initial public release of Nori ${version}.`;
+
+// Build the compare link from the next (older) changelog version, if any.
+const headingRe = /^##\s+\[?(\d+\.\d+\.\d+)\]?/gm;
+const versions = [];
+let hm;
+while ((hm = headingRe.exec(changelog)) !== null) versions.push(hm[1]);
+const prevVersion = versions[versions.indexOf(version) + 1] || "";
+const changelogLink = prevVersion
+  ? `https://github.com/tiramission/nori/compare/v${prevVersion}...${tag}`
+  : `https://github.com/tiramission/nori/releases/tag/${tag}`;
 
 const text = `## Nori ${version}
 
@@ -41,7 +52,7 @@ ${section}
 
 | Package | File | Best for |
 | --- | --- | --- |
-| **Installer (recommended)** | \`Nori-${version}-setup.exe\` | Per-user Inno Setup installer. Installs to \`%LOCALAPPDATA%\\Programs\\Nori\` with **no administrator prompt**, Start Menu shortcut, Explorer "在此处打开 Nori" right-click menu, self-update support. |
+| **Installer (recommended)** | \`Nori-${version}-setup.exe\` | Per-user Inno Setup installer (Chinese-first wizard, English selectable). Installs to \`%LOCALAPPDATA%\\Programs\\Nori\` with **no administrator prompt**, Start Menu shortcut, Explorer "在此处打开 Nori" right-click menu, self-update support. |
 | **Portable (green)** | \`Nori-${version}-windows-x86_64.zip\` | Unzip anywhere and run \`Nori.exe\`. Ships with \`portable.flag\`: config, logs, and cache stay in \`data\` folder next to the exe — nothing written to \`%APPDATA%\` or the registry. |
 | **MSIX package** | \`Nori-${version}-windows-x86_64.msix\` + \`Nori.cer\` | Windows app package for sideloading with self-signed certificate trust. |
 | Update metadata | \`latest.json\`, \`latest.json.sig\`, \`SHA256SUMS.txt\` | Signed update manifest (Ed25519 detached signature), per-asset SHA-256 hashes. |
@@ -80,7 +91,7 @@ Get-FileHash -Algorithm SHA256 .\\Nori-${version}-setup.exe
 # Compare with SHA256SUMS.txt from this release.
 \`\`\`
 
-${version === "0.1.1" ? `### Upgrade note (MSIX package identity)\n\nStarting with \`0.1.1\`, Nori's App ID / MSIX identity is \`io.github.tiramission.nori\` (previously \`io.github.tiramission.mytermnsh\`). If you installed the \`0.1.0\` MSIX package, run \`Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage\` once before installing the \`0.1.1\` MSIX. Your \`%APPDATA%\\\\Nori\` settings are preserved. Portable \`.zip\` and Inno \`setup.exe\` in-place self-updates work across repositories via GitHub's automatic redirects (and future versions read the new \`nori\` endpoints directly).\n\n` : ""}**Full Changelog**: ${version === "0.1.1" ? `https://github.com/tiramission/nori/compare/v0.1.0...${tag}` : `https://github.com/tiramission/nori/releases/tag/${tag}`}
+${version === "0.1.1" ? `### Upgrade note (MSIX package identity)\n\nStarting with \`0.1.1\`, Nori's App ID / MSIX identity is \`io.github.tiramission.nori\` (previously \`io.github.tiramission.mytermnsh\`). If you installed the \`0.1.0\` MSIX package, run \`Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage\` once before installing the \`0.1.1\` MSIX. Your \`%APPDATA%\\\\Nori\` settings are preserved. Portable \`.zip\` and Inno \`setup.exe\` in-place self-updates work across repositories via GitHub's automatic redirects (and future versions read the new \`nori\` endpoints directly).\n\n` : ""}**Full Changelog**: ${changelogLink}
 `;
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });

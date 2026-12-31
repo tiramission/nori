@@ -20,11 +20,13 @@ import {
   isAppShortcutEvent,
   metas,
   pasteClipboard,
+  profileFor,
   refreshMetas,
   requestClosePane,
   restartPane,
   runCommand,
   searchOpen,
+  shortcutDisplay,
   splitPane,
   termColors as termColorsSig,
   ui as uiSig,
@@ -146,7 +148,7 @@ export function PaneView(props: PaneProps) {
     const t = setTimeout(() => {
       localFocus.set(shouldFocus);
       if (shouldFocus) {
-        rootRef?.focus();
+        (innerRef ?? rootRef)?.focus();
         scheduleImeUpdate();
       }
     }, shouldFocus ? 10 : 0);
@@ -170,7 +172,7 @@ export function PaneView(props: PaneProps) {
   const focusAndSync = () => {
     localFocus.set(true);
     focusPane(props.tabKey, paneId);
-    setTimeout(() => rootRef?.focus(), 0);
+    setTimeout(() => (innerRef ?? rootRef)?.focus(), 0);
   };
 
   const posToCell = (x: number, y: number) => {
@@ -193,6 +195,12 @@ export function PaneView(props: PaneProps) {
     const alt = m.alt || m.altGraph;
     const shift = m.shift;
     const lk = e.key.toLowerCase();
+    const exitedMeta = metas()[sid];
+    if (exitedMeta && exitedMeta.exists && !exitedMeta.running && lk === "enter" && !ctrl && !alt) {
+      // Matches the exited placeholder copy: Enter restarts the shell.
+      restartPane(sid);
+      return;
+    }
 
     // Smart Ctrl+C / Ctrl+V
     if (ctrl && !alt && lk === "c") {
@@ -426,7 +434,7 @@ export function PaneView(props: PaneProps) {
             {paneTitleText(sid, props.pane.profileId)}
           </Text>
           {metas()[sid]?.transport === "pipe-fallback" ? (
-            <Text style={{ fontSize: 9, color: U().textMuted, marginLeft: 8, flexShrink: 0 }}>pipe</Text>
+            <Text style={{ fontSize: 9, color: U().textMuted, marginLeft: 8, flexShrink: 0 }}>管道后备</Text>
           ) : null}
         </View>
         <View
@@ -455,6 +463,12 @@ export function PaneView(props: PaneProps) {
         ref={(r: ViewRef | null) => { innerRef = r; }}
         testID={`term-input-${paneId}`}
         focusable={true}
+        onFocus={() => {
+          localFocus.set(true);
+          focusPane(props.tabKey, paneId);
+          scheduleImeUpdate();
+        }}
+        onBlur={() => localFocus.set(false)}
         style={{ flex: 1, position: "relative", backgroundColor: C().background, overflow: "hidden" }}
         onLayout={(e) => fitGrid(e.bounds.size.width, e.bounds.size.height)}
         onKeyDown={handleKeyDown}
@@ -519,6 +533,11 @@ export function PaneView(props: PaneProps) {
         {metas()[sid] && metas()[sid].exists && !metas()[sid].running ? (
           <View
             testID={`pane-exited-${paneId}`}
+            focusable={true}
+            onPressDown={() => {
+              focusAndSync();
+            }}
+            onKeyDown={handleKeyDown}
             style={{
               position: "absolute",
               top: 16,
@@ -535,7 +554,7 @@ export function PaneView(props: PaneProps) {
               {`进程已退出（退出码 ${metas()[sid].exitCode}）`}
             </Text>
             <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 6 }}>
-              按 Enter 重启 Shell，或 Ctrl+Shift+W 关闭当前面板。
+              {`按 Enter 重启 Shell，或 ${shortcutDisplay(config().keybindings?.closePane || "ctrl+shift+w")} 关闭当前面板。`}
             </Text>
             <View style={{ flexDirection: "row", marginTop: 12 }}>
               <View
@@ -577,9 +596,15 @@ export function PaneView(props: PaneProps) {
   );
 }
 
-function paneTitleText(sid: number, fallbackProfile: string): string {
+function paneTitleText(sid: number, profileId: string): string {
   const m = metas()[sid];
-  const base = m?.profileName || fallbackProfile || "Shell";
+  let profileName = "";
+  try {
+    profileName = profileId ? profileFor(profileId).name : "";
+  } catch {
+    profileName = profileId;
+  }
+  const base = m?.profileName || profileName || "Shell";
   const cwd = m?.cwd || "";
   if (!cwd) return base;
   const norm = cwd.replace(/\//g, "\\").replace(/\\+$/, "");

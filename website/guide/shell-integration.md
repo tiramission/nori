@@ -1,10 +1,10 @@
-# Shell Integration
+# Shell 与提示符集成
 
-Nori automatically extracts the current working directory from **OSC 7** escape sequences and window titles from **OSC 0 / OSC 2**, showing them in tab labels, the pane header and session restore. Adding a small prompt hook makes working-directory tracking and shell prompts noticeably cleaner.
+Nori 会自动解析终端输出中的 **OSC 7** 序列获取当前工作目录，通过 **OSC 0 / OSC 2** 获取窗口标题，并显示在标签页标题、面板标题栏和会话恢复状态中。添加一小段提示符钩子（Prompt Hook）可以让目录跟踪与提示符显示更准确。
 
 ## PowerShell 7 / Windows PowerShell `$PROFILE`
 
-Open your PowerShell profile in an editor:
+打开你的 PowerShell 配置文件：
 
 ```powershell
 if (-not (Test-Path $PROFILE.CurrentUserAllHosts)) {
@@ -13,7 +13,7 @@ if (-not (Test-Path $PROFILE.CurrentUserAllHosts)) {
 notepad $PROFILE.CurrentUserAllHosts
 ```
 
-Append the Nori integration snippet below. It emits OSC 7 (`ESC ] 7 ; file://HOST/C:/path ST`) on every prompt and OSC 133 semantic prompt marks (`A` = prompt start, `B` = command start, `C` = pre-execution, `D;exitCode` = command finished), while keeping `$LastExitCode` behavior intact and using UTF-8 without BOM:
+在文件末尾加入以下代码。它在每次提示符输出时发送 OSC 7（`ESC ] 7 ; file://HOST/C:/path ST`）和 OSC 133 语义提示符标记（`A` = 提示符开始，`B` = 提示符结束/命令开始，`C` = 预执行，`D;退出码` = 命令结束），并保持 `$LastExitCode` 语义不变，文件以 UTF-8 无 BOM 保存：
 
 ```powershell
 # --- Nori shell integration (OSC 7 cwd + OSC 133 prompt marks) ---
@@ -21,26 +21,20 @@ if ($env:NORI_SHELL_INTEGRATION_DISABLED -ne '1') {
     $global:__NoriOriginalPrompt = $function:prompt
 
     function global:prompt {
+        $esc = [char]27
         $loc = $executionContext.SessionState.Path.CurrentLocation
         if ($loc.Provider.Name -eq 'FileSystem') {
             $p = $loc.ProviderPath -replace '\\', '/'
             if ($p -notmatch '^/') { $p = '/' + $p }
-            # OSC 7: report current working directory (URL-encode spaces minimally)
             $pEsc = $p -replace ' ', '%20'
-            [Console]::Write("$([char]27)]7;file://$env:COMPUTERNAME$pEsc$([char]27)\\")
+            [Console]::Write("$esc]7;file://$env:COMPUTERNAME$pEsc$esc\")
         }
-
-        $esc = [char]27
-        # OSC 133 A: start of prompt
-        [Console]::Write("$esc]133;A$esc\\")
-
+        [Console]::Write("$esc]133;A$esc\")
         $prevPrompt = & $global:__NoriOriginalPrompt
-        # Insert OSC 133 B right after the prompt string ends so PSReadLine cursor math sees plain text
         if ($null -eq $prevPrompt) { $prevPrompt = 'PS> ' }
-        return "$prevPrompt$esc]133;B$esc\\"
+        return "$prevPrompt$esc]133;B$esc\"
     }
 
-    # OSC 133 C (pre-exec) & D (exit status) around Enter
     if (Get-Module -ListAvailable PSReadLine) {
         try {
             $esc = [char]27
@@ -48,49 +42,57 @@ if ($env:NORI_SHELL_INTEGRATION_DISABLED -ne '1') {
                 $line = $null
                 [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$null)
                 if (-not [string]::IsNullOrWhiteSpace($line)) {
-                    [Console]::Write("$esc]133;C$esc\\")
+                    [Microsoft.PowerShell.PSConsoleReadLine]::Insert('')
+                    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
+                } else {
+                    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
                 }
-                [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
             }
-        } catch {
-            # Non-interactive or restricted hosts: ignore PSReadLine hook errors safely
-        }
+        } catch {}
     }
 }
+# --- end Nori integration ---
 ```
 
-::: tip Windows path format
-Nori parses `file:///C:/Users/name/...` and `file://localhost/C:/...` URIs emitted by OSC 7, decodes percent-encoding, and uses the resulting path for **New Tab in same directory**, tab tooltips and session restoration. Paths under non-filesystem PowerShell providers (registry, certificates) are safely ignored.
-:::
+> 上面用 `[char]27` 拼接 ESC 字符和反斜杠 ST 终止符（`ESC \`），兼容 Windows PowerShell 5.1 与 PowerShell 7，不依赖源码里的裸 ESC 控制字符。
 
-## WSL integration
+重新加载 Profile（开一个新标签页或执行 `. $PROFILE`）后，标签页会随 `cd` 实时更新当前目录名。
 
-When WSL is installed, Nori lists each installed distribution as its own profile (for example `Ubuntu` → `wsl.exe -d Ubuntu`). Inside your Linux distribution's shell, OSC 7 works out of the box on most modern distros — add this to `~/.bashrc` if your prompt does not already emit it:
+## 在 pipe-fallback 下的说明
+
+当系统 ConPTY 正常时，PowerShell 的 PSReadLine 会直接处理提示符与 ANSI 序列。若内核 `condrv` 异常导致 Nori 回退到 `pipe-fallback`（详见[常见问题 FAQ](./faq.html)），PowerShell 会由内置交互式引导循环驱动。OSC 0/2/7 若由子进程主动输出也会被解析，OSC 133 钩子不是必须的。
+
+## WSL 发行版集成
+
+Nori 会自动列出 `wsl.exe -l -q` 中检测到的每个 WSL 发行版，也可手动在 `config.json` 的 `profiles` 中添加自定义命令：
+
+```json
+{
+  "profiles": [
+    {
+      "id": "wsl-ubuntu",
+      "name": "Ubuntu (WSL)",
+      "command": "wsl.exe",
+      "args": ["-d", "Ubuntu"],
+      "encoding": "utf8",
+      "icon": "wsl"
+    }
+  ]
+}
+```
+
+在 WSL 内，把下面片段加入 `~/.bashrc` 或 `~/.zshrc`，Nori 就能跟踪 Linux 内部的工作目录：
 
 ```bash
-__nori_cwd_report() {
-    local p
-    p=$(printf '%s' "$PWD" | sed 's/ /%20/g')
-    printf '\033]7;file://%s%s\033\\' "${WSL_DISTRO_NAME:-wsl}" "/mnt/c${p}" 2>/dev/null || \
-    printf '\033]7;file://%s%s\033\\' "$(hostname)" "$p"
+# Nori / OSC 7 cwd reporting for WSL
+__nori_osc7() {
+    local pwd_esc
+    pwd_esc=$(printf '%s' "$PWD" | sed 's/ /%20/g')
+    printf '\033]7;file://%s%s\033\\' "$(hostname)" "$pwd_esc"
 }
-PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND; }__nori_cwd_report"
+PROMPT_COMMAND="__nori_osc7;${PROMPT_COMMAND:-}"
 ```
 
-Because WSL is launched through `wsl.exe` inside ConPTY on supported Windows builds, TUI applications inside WSL (`vim`, `top`, `htop`, `tmux`) render with full alternate-screen and color support.
+## SSH 远程会话
 
-## Traditional `cmd.exe` and GBK output
-
-In legacy Windows locales, `cmd.exe` (code page 936) and built-in utilities like `ipconfig` and `ping` write GBK-encoded text. When attached to a real ConPTY, Windows converts console UTF-16 text into UTF-8 VT bytes automatically — Nori decodes ConPTY streams strictly as UTF-8.
-
-In `pipe-fallback` transport (when the OS `condrv` driver fails to create a pseudoconsole), Nori reads raw pipe bytes from the child process and applies the profile's encoding mode:
-
-- `auto` (default for `powershell.exe` and `cmd`): accepts UTF-8 and falls back to GBK for non-UTF-8 byte sequences, so `ipconfig` / `ping` output stays legible.
-- `gbk`: decodes CP936 bytes explicitly — ideal for `cmd` on Chinese Windows when output mixes GBK native tools and UTF-8 scripts.
-- `utf8` (default for PowerShell 7): decodes UTF-8 without heuristic switching.
-
-You can also run `chcp 65001` inside `cmd` to switch `cmd` itself to UTF-8 code page.
-
-## Disabling integration
-
-Set `NORI_SHELL_INTEGRATION_DISABLED=1` in the environment variables of your custom profile, or remove the snippet from `$PROFILE` to revert to stock prompts.
+通过 `ssh user@host` 连接到远端时，如果远端 shell 配置里也加上了 OSC 7，Nori 会优先记录远端提示的路径。为避免本地“打开资源管理器/恢复本地目录”时误用 Linux 风格路径，Nori 在检测到远端路径不是本机盘符时会保留进程原始工作目录用于本地会话恢复。

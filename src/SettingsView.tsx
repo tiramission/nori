@@ -4,6 +4,7 @@ import { Input } from "nsh/base";
 import { Term } from "nori-native";
 import type { AppConfig, Profile } from "./types";
 import {
+  DEFAULT_KEYBINDINGS,
   KEYBINDING_LABELS,
   appVersion,
   config,
@@ -395,7 +396,10 @@ export function SettingsView() {
                       label={f}
                       testId={`font-preset-${f.split(" ")[0].toLowerCase()}`}
                       onPress={() => {
-                        const next = `${f}, Microsoft YaHei, monospace`;
+                        const stack = [f];
+                        if (!/microsoft yahei/i.test(f)) stack.push("Microsoft YaHei");
+                        stack.push("monospace");
+                        const next = stack.join(", ");
                         fontFamilyDraft.set(next);
                         fontSizeDraft.set(fontSizeDraft() || "14");
                         applyDisplay();
@@ -692,7 +696,7 @@ export function SettingsView() {
                     }}
                   >
                     <Text style={{ fontSize: 11, color: U().accent, fontFamily: "Consolas, monospace" }}>
-                      {shortcutDisplay(action)}
+                      {shortcutDisplay(config().keybindings?.[action]) || "未绑定"}
                     </Text>
                   </View>
                 </View>
@@ -739,7 +743,6 @@ export function SettingsView() {
                       }
                       saveShortcutsDraft(JSON.stringify(parsed));
                       shortcutsError.set("");
-                      showToast("快捷键已保存并生效");
                     } catch (err) {
                       shortcutsError.set(`JSON 格式错误：${String(err)}`);
                     }
@@ -749,30 +752,8 @@ export function SettingsView() {
                   label="恢复默认快捷键"
                   testId="shortcuts-reset-btn"
                   onPress={() => {
-                    const def: Record<string, string> = {
-                      newTab: "ctrl+shift+t",
-                      closePane: "ctrl+shift+w",
-                      closeTab: "ctrl+shift+f4",
-                      splitRight: "ctrl+shift+d",
-                      splitDown: "alt+shift+d",
-                      commandPalette: "ctrl+shift+p",
-                      search: "ctrl+f",
-                      copy: "ctrl+shift+c",
-                      paste: "ctrl+shift+v",
-                      nextTab: "ctrl+tab",
-                      prevTab: "ctrl+shift+tab",
-                      focusLeft: "alt+left",
-                      focusRight: "alt+right",
-                      focusUp: "alt+up",
-                      focusDown: "alt+down",
-                      settings: "ctrl+alt+s",
-                      zoomIn: "ctrl+equal",
-                      zoomOut: "ctrl+minus",
-                      zoomReset: "ctrl+0",
-                      toggleFullscreen: "alt+enter",
-                    };
-                    shortcutsDraft.set(JSON.stringify(def, null, 2));
-                    saveShortcutsDraft(JSON.stringify(def));
+                    shortcutsDraft.set(JSON.stringify(DEFAULT_KEYBINDINGS, null, 2));
+                    saveShortcutsDraft(JSON.stringify(DEFAULT_KEYBINDINGS));
                     showToast("快捷键已恢复默认");
                   }}
                 />

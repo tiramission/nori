@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { useData, withBase } from 'vitepress';
 
+declare const __NORI_VERSION__: string;
+const version = __NORI_VERSION__;
 const { lang } = useData();
 const isZh = computed(() => (lang.value || '').startsWith('zh'));
 
@@ -99,7 +101,7 @@ const keys = computed(() =>
 <template>
   <div class="nori-landing">
     <section class="nori-section" aria-labelledby="nori-dl-title">
-      <h2 id="nori-dl-title">{{ isZh ? '下载 Nori 0.1.1' : 'Download Nori 0.1.1' }}</h2>
+      <h2 id="nori-dl-title">{{ isZh ? `下载 Nori ${version}` : `Download Nori ${version}` }}</h2>
       <p class="nori-sub">
         {{ isZh
           ? 'Windows 10 (1809+) / Windows 11 x64 · 免管理员安装可选 · 绿色包解压即用'
@@ -194,7 +196,7 @@ const keys = computed(() =>
             : 'ConPTY streams follow the native UTF-8 contract while legacy GBK/CP936 pipe scenarios get auto or per-profile fallback. CJK width-2 cells and font fallback stay aligned.' }}</p>
         </div>
         <div class="nori-pillar">
-          <h3>{{ isZh ? '断连容错与 Pipe 后备' : 'Resilient PTY & pipe fallback' }}</h3>
+          <h3>{{ isZh ? '断连容错与管道后备' : 'Resilient PTY & pipe fallback' }}</h3>
           <p>{{ isZh
             ? '标准路径走 Windows ConPTY；在虚拟化或精简内核导致 CreatePseudoConsole 异常时，自动后备到独立管道会话，Shell 退出后原地提示一键重启，绝不闪退白屏。'
             : 'Uses Windows ConPTY by default and falls back automatically to isolated pipe sessions on kernels where CreatePseudoConsole fails. Exited shells show an in-place restart card.' }}</p>
@@ -202,7 +204,7 @@ const keys = computed(() =>
         <div class="nori-pillar">
           <h3>{{ isZh ? '抗注入剪贴板与智能键位' : 'Safe clipboard & smart keys' }}</h3>
           <p>{{ isZh
-            ? '多行粘贴默认弹出内联确认条，支持 bracketed paste 与防 \x1b[201~ 注入过滤。Ctrl+C 无选中时发中断、有选中时复制，符合终端直觉。'
+            ? '多行粘贴默认弹出内联确认条，支持 bracketed paste 与注入序列过滤（防伪造 ESC[201~ 结束标记）。Ctrl+C 无选中时发中断、有选中时复制，符合终端直觉。'
             : 'Multi-line pastes ask for confirmation inline, with bracketed paste and escape-marker stripping. Ctrl+C copies when a selection exists and interrupts otherwise.' }}</p>
         </div>
         <div class="nori-pillar">
@@ -239,11 +241,11 @@ const keys = computed(() =>
         {{ isZh ? '三分钟跑起来，或用 PowerShell $PROFILE 接入 OSC 7 与提示符集成。' : 'Up and running in three minutes — wire up OSC 7 and prompt integration in your PowerShell $PROFILE.' }}
       </p>
       <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:20px">
-        <a class="nori-dl-btn" style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;background:#0284c7;color:#fff;font-weight:600" :href="withBase(isZh ? '/zh/guide/getting-started.html' : '/guide/getting-started.html')">
+        <a class="nori-dl-btn" style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;background:#0284c7;color:#fff;font-weight:600" :href="withBase(isZh ? '/guide/getting-started.html' : '/en/guide/getting-started.html')">
           {{ isZh ? '阅读快速开始文档 →' : 'Read the Quick Start →' }}
         </a>
         <a style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;border:1px solid var(--vp-c-divider);font-weight:600" :href="releaseUrl">
-          GitHub Releases (v0.1.1)
+          GitHub Releases (v{{ version }})
         </a>
       </div>
     </section>

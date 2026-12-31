@@ -1,40 +1,40 @@
 ---
 layout: home
-title: Nori — Native Windows Terminal
-titleTemplate: 'Nori — Native Windows Terminal Built with NSH, Rust & TSX'
-description: Nori is a fast, open-source native Windows terminal emulator built on NSH 0.12 (Win32 + Direct2D/DirectWrite), TypeScript TSX and a Rust ConPTY core. Portable, tabs & splits, multi-line paste protection and signed self-updates.
+title: Nori — Windows 原生终端
+titleTemplate: false
+description: Nori 是全新的开源 Windows 原生终端模拟器：NSH 0.12 原生 Win32 + Direct2D/DirectWrite 渲染，TSX 壳层 + Rust ConPTY 核心，支持绿色便携模式、分屏标签、多行粘贴保护与 Ed25519 签名自更新。
 
 hero:
   name: Nori
-  text: Native Windows terminal. Built like a real product.
-  tagline: NSH 0.12 native Win32 + Direct2D/DirectWrite rendering, TSX shell UI and a Rust ConPTY core — portable mode, split panes, Chinese-friendly encoding, and Ed25519-signed self-updates.
+  text: 原生 Windows 终端，按产品级标准打造
+  tagline: NSH 0.12 原生 Win32 + Direct2D/DirectWrite 绘制，TSX 壳层与 Rust ConPTY 核心 —— 绿色便携、多标签分屏、友好中文编码与 Ed25519 签名自更新。
   image:
     src: /logo.svg
-    alt: Nori logo
+    alt: Nori 标志
   actions:
     - theme: brand
-      text: Download for Windows
+      text: 下载 Windows 安装版
       link: https://github.com/tiramission/nori/releases/latest/download/Nori-setup.exe
     - theme: alt
-      text: Portable (.zip)
+      text: 绿色便携版 (.zip)
       link: https://github.com/tiramission/nori/releases/latest/download/Nori-portable.zip
     - theme: alt
-      text: Documentation
+      text: 阅读中文文档
       link: /guide/getting-started.html
 
 features:
-  - title: Native Direct2D Rendering
-    details: Rust nshm native view paints cells, backgrounds and the cursor straight through Direct2D/DirectWrite with 60fps batched dirty snapshots. No browser web view wrapper.
-  - title: ConPTY & Chinese Encoding
-    details: Real ConPTY UTF-8 streams on Windows, automatic fallback on broken condrv kernels, and auto / UTF-8 / GBK encoding modes for legacy cmd and CJK workflows.
-  - title: Tabs, Splits & Workspaces
-    details: Multi-tab workflows, horizontal and vertical split trees with draggable ratios, session restore, command palette and scrollback search.
-  - title: Portable & Private
-    details: Drop portable.flag next to Nori.exe and all state stays in the sibling data folder. Zero telemetry, zero crash uploads, MIT open source.
-  - title: Clipboard Safety & Smart Keys
-    details: Multi-line paste confirmation, bracketed-paste injection stripping, smart Ctrl+C / Ctrl+V, mouse reporting and CJK-wide-cell selection.
-  - title: Signed Self-Update
-    details: Detached Ed25519 manifest signatures plus SHA256 per asset, automatic GitHub Pages mirror fallback, and safe per-channel update strategies.
+  - title: 原生 Direct2D 绘制
+    details: Rust nshm 原生组件直接用 Direct2D/DirectWrite 绘制文本网格、背景与光标，60fps 脏行快照合并刷新，不套浏览器网页壳。
+  - title: ConPTY 与中文编码
+    details: 正常内核走原生 ConPTY UTF-8 流，异常 condrv 内核自动回退管道会话；支持 auto / UTF-8 / GBK 编码模式应对传统 cmd 中文输出。
+  - title: 标签、分屏与工作区
+    details: 多标签工作流、可拖拽比例的水平与垂直分屏树、会话恢复、命令面板与回滚缓冲区搜索一应俱全。
+  - title: 便携与零遥测
+    details: 在 Nori.exe 同级放置 portable.flag，全部配置、日志、会话数据只写同级 data 目录。零遥测、零崩溃上传，MIT 开源。
+  - title: 剪贴板安全与智能键位
+    details: 多行粘贴确认、bracketed-paste 注入序列剥离、智能 Ctrl+C / Ctrl+V、鼠标事件上报与 CJK 宽字符选区。
+  - title: 签名自更新
+    details: 分离式 Ed25519 清单签名 + 逐资产 SHA256 校验，主源不可达自动切换 GitHub Pages 镜像，按安装渠道采用不同安全更新策略。
 ---
 
 <LandingPage />

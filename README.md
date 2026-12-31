@@ -8,7 +8,7 @@
 
 TypeScript (TSX) workbench shell · Rust terminal core · ConPTY with automatic pipe fallback · Built-in self-update
 
-[简体中文](README.zh-CN.md) · [Website](https://tiramission.github.io/nori/) · [中文文档](https://tiramission.github.io/nori/zh/) · [Releases](https://github.com/tiramission/nori/releases/latest)
+[简体中文](README.zh-CN.md) · [English Website](https://tiramission.github.io/nori/en/) · [中文官网](https://tiramission.github.io/nori/) · [Releases](https://github.com/tiramission/nori/releases/latest)
 
 [![CI](https://github.com/tiramission/nori/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/nori/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/tiramission/nori)](https://github.com/tiramission/nori/releases/latest)
@@ -61,9 +61,9 @@ Get the latest packages from [GitHub Releases](https://github.com/tiramission/no
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.1.1-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.1.1-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.1.1-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.1.2-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.1.2-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.1.2-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -74,16 +74,16 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.1.1-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.2-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.1.1-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.2-windows-x86_64.msix
   ```
 
-> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.1`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
+> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.2`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
 
   Nori itself **never** imports certificates into your trust store. To remove the trust later: `Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`.
 
@@ -150,7 +150,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.1.1 -Build 1 `
+  -Version 0.1.2 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -160,7 +160,7 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with locally built 0.1.0 / 0.1.1 packages and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.1 + locally built 0.1.2 packages (-Version010 0.1.1 -Version011 0.1.2) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
 pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e
@@ -199,7 +199,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`, `windows-latest`): installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification (never `install.ps1` or `nsh upgrade`), copies the tree to short path `C:\mt`, runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests (`NORI_REQUIRE_REAL_CONPTY=1`), `nsh check` (0 errors / 0 warnings), `nsh build`, and `nsh test App.test.tsx` on real ConPTY. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*`): validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and release notes from `CHANGELOG.md`, publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.1.1
+## Honest limitations in v0.1.2
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **Window opacity**: NSH 0.12.0's Win32 host does not expose a public layered-window alpha API; Settings shows window opacity fixed at 100% rather than shipping a broken slider.

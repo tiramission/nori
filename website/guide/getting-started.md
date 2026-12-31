@@ -1,54 +1,51 @@
-# Quick Start
+# 快速开始
 
-Nori is a native Windows terminal emulator built on **NSH 0.12.0** (Longbridge Native Shell) using only the **Native** backend — Win32 windowing with Direct2D/DirectWrite rendering. The shell UI is written in TypeScript/TSX with `signal` / `computed` / `effect` reactivity, and the terminal engine (`ext/nori-native`) is Rust exposed through `nshm`.
+Nori 是一款基于 **NSH 0.12.0**（Longbridge Native Shell）打造的 Windows 原生终端模拟器，**只使用 Native 后端**——Win32 原生窗口与 Direct2D/DirectWrite 绘制。壳层 UI 用 TypeScript/TSX 编写（`signal` / `computed` / `effect` 响应式体系），终端核心引擎（`ext/nori-native`）是 Rust，通过 `nshm` 暴露给界面层。
 
-## System requirements
+## 系统要求
 
-- Windows 11 x64 (recommended), or Windows 10 version 1809+ (build 17763+) with ConPTY support.
-- No administrator rights are required for any installation method.
-- For PowerShell 7, install `pwsh.exe` from Microsoft. If `pwsh` is not found, Nori automatically falls back to Windows PowerShell (`powershell.exe`), and then to Command Prompt (`cmd.exe`).
+- Windows 11 x64（推荐），或 Windows 10 1809（build 17763）及以上（带 ConPTY 支持）。
+- 所有安装方式均**不需要管理员权限**。
+- 推荐安装 PowerShell 7（`pwsh.exe`）。未安装 `pwsh` 时，Nori 自动回退到 Windows PowerShell（`powershell.exe`），再回退到命令提示符（`cmd.exe`）。
 
-## Three minutes from download to shell
+## 三分钟从下载到上手
 
-1. Pick an installation flavor on the [Installation & Uninstall](./installation.html) page:
-   - **Installer (`.exe`)** — recommended; per-user install, Start Menu entry, Explorer right-click integration and silent self-update.
-   - **Portable (`.zip`)** — unzip anywhere, run `Nori.exe`; all state stays beside the executable.
-   - **MSIX (`.msix`)** — sideloadable package signed with the project's self-signed certificate.
-2. Launch **Nori** from the Start Menu or by running `Nori.exe`.
-3. On first launch Nori opens a `PowerShell 7` (or Windows PowerShell) tab immediately, with a compact non-modal welcome card overlaying the workspace. Click **知道了** (Got it) or press any key in the terminal to dismiss it permanently.
+1. 在 [安装与卸载](./installation.html) 页面选择适合你的包：
+   - **安装版（`.exe`）**——推荐；按用户安装、开始菜单入口、资源管理器右键集成与静默自更新。
+   - **绿色便携版（`.zip`）**——任意位置解压，双击 `Nori.exe`，所有数据留在 exe 同级 `data\`。
+   - **MSIX 包（`.msix`）**——使用项目自签名证书签名的侧载包。
+2. 从开始菜单启动 **Nori**，或直接运行 `Nori.exe`。
+3. 首次启动会立即打开一个 `PowerShell 7`（或 Windows PowerShell）标签页，并在工作区上方浮出一张紧凑的非模态欢迎卡片。点击 **知道了** 或在终端里输入任意字符即可永久关闭。
 
-## Built-in profiles
+## 内置 Shell 配置（Profiles）
 
-Nori probes available shells at startup and exposes them in the tab bar dropdown (`▾`), the command palette and **Settings → Profiles**:
+Nori 启动时自动探测可用 Shell，并在标签栏下拉（`▾`）、命令面板和 **设置 → Profiles（Shell 配置）** 中展示：
 
-| Profile ID | Name | Command | Default encoding |
+| Profile ID | 名称 | 命令 | 默认编码 |
 | --- | --- | --- | --- |
-| `powershell-7` | PowerShell 7 | `pwsh.exe` (resolved from standard install paths or `PATH`) | `utf8` |
+| `powershell-7` | PowerShell 7 | `pwsh.exe`（从标准安装路径或 `PATH` 解析） | `utf8` |
 | `powershell` | Windows PowerShell | `powershell.exe` | `auto` |
-| `cmd` | Command Prompt | `%ComSpec%` / `cmd.exe` | `auto` |
-| `wsl-<slug>` | One profile per detected WSL distribution | `wsl.exe -d <Distro>` | `utf8` |
+| `cmd` | 命令提示符 | `%ComSpec%` / `cmd.exe` | `auto` |
+| `wsl-<slug>` | 每个探测到的 WSL 发行版一个 | `wsl.exe -d <Distro>` | `utf8` |
 
-WSL distributions are enumerated with a bounded timeout using UTF-16LE parsing of `wsl.exe --list --quiet` (or `wsl.exe -l -q`) output so a hung WSL service never blocks Nori's startup. Up to 16 distributions are listed.
+WSL 发行版通过 `wsl.exe --list --quiet`（或 `wsl.exe -l -q`）的有界超时执行与 UTF-16LE 解码枚举，最多列出 16 个，即使 WSL 服务异常也不会卡死 Nori 启动。
 
-## Everyday workflow
+## 日常工作流
 
-- **New tab:** `Ctrl+Shift+T` (uses your default profile), or click **`+`** in the tab bar.
-- **Split right / split down:** `Ctrl+Shift+D` and `Alt+Shift+D`, or click **分屏** in the command bar. Drag the divider between panes to change the ratio; every pane is a fully independent PTY session with its own screen grid and scrollback.
-- **Close pane / close tab:** `Ctrl+Shift+W` closes the focused pane; `Ctrl+Shift+F4` closes the active tab. If a foreground child process (such as `ping`, `ssh`, or a build command) is still running, Nori asks for confirmation before terminating it.
-- **Command palette:** `Ctrl+Shift+P` opens a fuzzy-filtered list of actions. Type `split right`, `theme`, `font`, `profile` or `export` and press Enter.
-- **Search scrollback:** `Ctrl+F` opens the search bar. Toggle case sensitivity with **Aa**, step with **↑ / ↓**, and press `Esc` or click **×** to close.
+- **新建标签页：** `Ctrl+Shift+T`（使用默认 Profile），或点击标签栏 **`+`**。
+- **水平/垂直分屏：** `Ctrl+Shift+D`（向右分屏）、`Alt+Shift+D`（向下分屏），也可点命令栏 **分屏**。拖动分隔条可调整比例；每个面板都是独立 PTY 会话，各自拥有独立的屏幕网格与回滚区，绝不串流。
+- **关闭面板 / 标签：** `Ctrl+Shift+W` 关闭当前焦点面板，`Ctrl+Shift+F4` 关闭当前标签。若面板内还有正在运行的前台子进程（如 `ping`、`ssh`、编译命令），Nori 会先弹出确认框。
+- **命令面板：** `Ctrl+Shift+P` 打开模糊过滤动作列表。输入 `split`（分屏）、`theme`（主题）、`profile`（配置）或 `export`（导出）后按回车执行。
+- **回滚搜索：** `Ctrl+F` 打开搜索条，点击 **Aa** 切换大小写敏感，按 **↑ / ↓** 或回车跳转匹配，按 `Esc` 或点 **×** 关闭。
 
-## First customization
+## 中文输入与显示体验
 
-Open **设置 (Settings)** with `Ctrl+Alt+S` or the **设置** button in the top bar:
+- 等宽字体栈默认优先尝试 `Cascadia Mono` → `JetBrains Mono` → `Consolas`，中文回退到 `Microsoft YaHei`（微软雅黑），emoji 回退到 `Segoe UI Emoji`。
+- 中日韩宽字符按 **2 列宽** 排布，组合字符（例如 `e` + 组合重音符号）附着在前一个基字符上，不会把网格列推错位。
+- 输入法候选窗锚点跟随光标在屏幕网格中的行列位置更新。部分 Windows 系统输入法在独立桌面或受保护候选弹窗场景下的外观由系统决定，Nori 同时在终端内绘制**非干扰 IME 组合预览条**，组合未上屏时也能看见正在输入的拼音或候选文本。
 
-1. **Appearance:** choose one of 8 built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or keep `system` to follow Windows light/dark mode automatically. Adjust font size and line height — changes apply to the grid immediately.
-2. **Profiles:** set the default shell profile and its character encoding (`utf8`, `gbk`, `auto`), and edit custom startup arguments or working directory.
-3. **Terminal & Keys:** toggle multi-line paste confirmation, smart `Ctrl+C`/`Ctrl+V`, session restoration on startup, and automatic update checks.
+## 会话恢复
 
-Every change is written atomically to `config.json` and survives restarts. See the [Configuration Reference](./configuration.html) for exact paths and field names.
+默认开启 `restoreSession`：关闭 Nori 后再次启动，会恢复上次的标签页、分屏结构和工作目录。新开的会话进程是全新启动的（Nori 不伪造旧进程仍在运行），当前工作目录取自上次退出时通过 OSC 7 或进程句柄探测到的目录。在 **设置 → 会话** 可关闭此行为。
 
-## Next steps
-
-- Configure your PowerShell `$PROFILE` to emit OSC 7 working-directory reports and OSC 133 prompt marks: [Shell Integration](./shell-integration.html).
-- Learn how Nori handles multi-line paste safety, mouse reporting and buffer export: [Features Guide](./features.html).
+继续阅读：[安装与卸载](./installation.html) · [Shell 与提示符集成](./shell-integration.html) · [快捷键](./keybindings.html)。

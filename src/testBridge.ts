@@ -14,6 +14,7 @@ import {
   commandOpen,
   commandQuery,
   config,
+  configNotice,
   confirmClose,
   confirmPendingPaste,
   dispatchAction,
@@ -68,6 +69,7 @@ function snapshot() {
     tabs: tabs(),
     metas: metas(),
     config: config(),
+    configNotice: configNotice(),
     viewMode: viewMode(),
     searchOpen: searchOpen(),
     searchQuery: searchQuery(),
@@ -127,6 +129,7 @@ function handle(msg: BridgeMsg): unknown {
       return snapshot();
     case "newTab": {
       const t = newTab(p.profileId ? str("profileId") : undefined, p.cwd ? str("cwd") : undefined);
+      if (!t) throw new Error("newTab failed");
       return { tabKey: t.key, sessionId: (t.tree as { sessionId?: number }).sessionId ?? null, snapshot: snapshot() };
     }
     case "split":
@@ -171,7 +174,14 @@ function handle(msg: BridgeMsg): unknown {
       return JSON.parse(Term.loadConfigStateJson());
     case "reloadConfig":
       reloadConfigDisk();
-      return { config: config() };
+      return { config: config(), configNotice: configNotice() };
+    case "writeRawConfigFile": {
+      const st = JSON.parse(Term.loadConfigStateJson()) as { paths?: { configFile?: string } };
+      const cfgPath = st.paths?.configFile || "";
+      if (!cfgPath) throw new Error("config path unavailable");
+      Term.bridgeFileWrite(cfgPath, str("text"));
+      return { path: cfgPath };
+    }
     case "resetConfig":
       resetConfigDefaults();
       return { config: config() };

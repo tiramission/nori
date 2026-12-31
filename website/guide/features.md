@@ -1,79 +1,79 @@
-# Features Guide
+# 功能指南
 
-## Tabs and split panes
+## 标签页与分屏
 
-Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` + `paneId`, or `split` with direction `row`/`column`, a `ratio`, and two children).
+Nori 用**二叉分屏树**（`leaf` 持有 `sessionId` + `paneId`，`split` 持有方向 `row`/`column`、比例 `ratio` 与左右/上下两个子节点）组织标签与分屏：
 
-- **Tabs:** create with `Ctrl+Shift+T` or **`+`**, close with `Ctrl+Shift+F4` or the tab's **×** button, cycle with `Ctrl+Tab` / `Ctrl+Shift+Tab`.
-- **Splits:** `Ctrl+Shift+D` splits horizontally (right), `Alt+Shift+D` splits vertically (down). Each new pane starts its own independent shell process — output and environment changes never cross-contaminate panes.
-- **Resize:** drag the divider between panes. Both the UI ratio and the underlying PTY grid size (`ResizePseudoConsole` on ConPTY, plus grid resize) update live. Resizing clamps `ratio` so neither pane collapses to zero.
-- **Focus movement:** `Alt+Left` / `Alt+Right` / `Alt+Up` / `Alt+Down` focus the geometrically adjacent pane.
-- **Close confirmation:** when a pane has an active foreground child process (tracked natively via process tree inspection), closing the tab or pane shows a confirmation dialog. Disable this with `confirmCloseActive: false`.
-- **Exited process placeholder:** when a shell exits (for example `exit 7`), Nori keeps the pane open and overlays a card showing **进程已退出（退出码 N）** with a **重启 Shell** button. Pressing `Enter` in the pane or clicking the button restarts the shell cleanly in place.
+- **标签页：** `Ctrl+Shift+T` 或标签栏 **`+`** 新建；`Ctrl+Shift+F4` 或标签上的 **×** 关闭；`Ctrl+Tab` / `Ctrl+Shift+Tab` 循环切换。
+- **分屏：** `Ctrl+Shift+D` 向右分屏，`Alt+Shift+D` 向下分屏。每个新分屏启动独立的 Shell 进程，输出与环境变量互不影响。
+- **调节比例：** 拖动两块分屏之间的分隔条，界面比例与底层 PTY 网格尺寸（ConPTY 的 `ResizePseudoConsole` + 屏幕网格重排）同步更新，比例自动夹紧避免任一面板被拖成零宽。
+- **面板焦点移动：** `Alt+Left` / `Alt+Right` / `Alt+Up` / `Alt+Down` 在几何相邻的面板间移动焦点。
+- **活跃进程关闭确认：** 当面板内存在前台子进程（通过进程树检测）时，关闭该面板或标签会弹出二次确认框。可通过 `confirmCloseActive: false` 关闭。
+- **Shell 退出占位卡片：** 当 Shell 退出（例如 `exit 7`）时，Nori 保留该面板并显示 **进程已退出（退出码 N）** 提示卡片与 **重启 Shell** 按钮。在面板内按 `Enter` 或点击按钮即可原地干净重启 Shell。
 
-## Selection, clipboard and mouse reporting
+## 选择、剪贴板与鼠标上报
 
-- **Mouse drag selection:** click and drag over the grid to select across lines. Trailing padding spaces on non-wrapped lines are trimmed automatically when copying. Block (rectangular) selection is supported through `selectionBegin(..., rectangular=true)`.
-- **Double-click:** selects the word under the pointer (CJK characters are treated as word constituents).
-- **Copy & paste:**
-  - `Ctrl+Shift+C` always copies.
-  - `Ctrl+Shift+V` always pastes (subject to multi-line paste protection).
-  - **Smart `Ctrl+C`** (default on): if text is selected, `Ctrl+C` copies and clears the selection; if nothing is selected, `Ctrl+C` sends `^C` to interrupt the foreground process.
-  - **Smart `Ctrl+V`** (default on): `Ctrl+V` pastes into the terminal just like a Linux terminal. Turn it off to pass control-V to readline-style tools.
-- **Right-click context menu:** right-clicking inside the terminal opens a menu with Copy, Paste, Select All, Split Right, Split Down, Search, and Settings shortcuts.
-- **Mouse reporting:** when a TUI program enables mouse tracking (DECSET 1000/1002/1003 and SGR 1006 encoding), clicks and wheel events are sent to the program as escape sequences — `vim` click-to-position, `less` wheel scrolling and `btop` mouse clicks work. Hold `Shift` while clicking or scrolling to override mouse reporting and use Nori's native selection/scrollback instead.
+- **鼠标拖选：** 按住左键拖动即可跨行选择文本。非折行的行末尾填充空格在复制时自动去除。块选择（矩形选择）可通过内部接口开启。
+- **双击选词：** 双击选中指针所在单词（CJK 字符被视作词内字符）。
+- **复制与粘贴：**
+  - `Ctrl+Shift+C` 始终执行复制。
+  - `Ctrl+Shift+V` 始终执行粘贴（受多行粘贴保护约束）。
+  - **智能 `Ctrl+C`**（默认开启）：有选中内容时复制并清除选中；无选中内容时向 PTY 发送 `^C` 中断当前前台程序。
+  - **智能 `Ctrl+V`**（默认开启）：在终端中按 `Ctrl+V` 直接粘贴；若你习惯 readline 的 quoted-insert 行为可在设置里关闭。
+- **右键上下文菜单：** 在终端内右键弹出菜单，包含复制、粘贴、全选、向右分屏、向下分屏、搜索和设置入口。
+- **鼠标事件上报：** 当 TUI 程序开启鼠标模式（DECSET 1000/1002/1003 与 SGR 1006 编码）时，点击和滚轮事件会作为转义序列发给程序——`vim` 点击定位、`less` 滚轮翻页、`btop` 点击都可使用。按住 `Shift` 点击或滚动可临时绕过鼠标上报，使用 Nori 原生选区与回滚滚动。
 
-## Multi-line paste protection
+## 多行粘贴安全保护
 
-Pasting text from a web page into a terminal can silently execute commands if the text contains newlines. Nori guards against clipboard injection:
+从网页复制的命令若包含换行，粘贴到终端可能会被直接执行（粘贴注入攻击）。Nori 默认防护：
 
-1. When `pasteConfirmMultiline` is `true` (default) and the text to paste contains **more than one logical line**, nothing is sent to the shell immediately.
-2. An inline banner appears above the terminal showing the line count and a preview (with line breaks displayed as `⏎`).
-3. Click **确认粘贴** to send it, or **取消** / press `Esc` to discard it. Cancelling clears both the UI banner and the engine's pending buffer so a cancelled paste can never be sent later by accident.
-4. **Escape-sequence injection hardening:** regardless of confirmation, paste encoding strips literal `ESC[201~` sequences from pasted text so a malicious payload cannot break out of a bracketed-paste block early.
-5. **Transport behavior:**
-   - On **ConPTY** (`conpty`), paste follows standard terminal conventions: with bracketed paste enabled the payload is wrapped in `ESC[200~ … ESC[201~` so your shell's line editor inserts it into the edit buffer for review; without bracketed paste, embedded newlines are sent as `CR` and the final line is left on the prompt for you to confirm with Enter.
-   - On **pipe fallback** (`pipe-fallback`, used when ConPTY is unavailable and Nori drives a line-oriented PowerShell `ReadLine` loop or `cmd` pipe), non-bracketed pastes are terminated with a final newline so every line of the pasted script executes cleanly instead of leaving the last line dangling and merging with your next command.
+1. 当 `pasteConfirmMultiline` 为 `true`（默认）且待粘贴文本包含**多行**时，不会立即发送给 Shell。
+2. 终端上方出现内联确认条，显示行数与内容预览（换行显示为 `⏎`）。
+3. 点击 **确认粘贴** 才真正发送；点击 **取消** 或按 `Esc` 丢弃。取消时会同时清除 UI 状态与 Rust 引擎内的 `pending_paste` 缓冲，杜绝已取消内容被后续误发。
+4. **防转义序列逃逸：** 粘贴编码会剥离文本中字面量的 `ESC[201~` 结束标记，恶意内容无法提前终止 bracketed-paste 块去注入后续控制序列。
+5. **不同传输通道的行为差异：**
+   - **ConPTY（`conpty`）** 遵循标准终端惯例：开启 bracketed paste 时用 `ESC[200~ … ESC[201~` 包裹，交由 PSReadLine 行编辑器插入编辑缓冲供你审阅（不自动替你敲回车）；未开启 bracketed paste 时按 `CR` 发送换行，最后一行留在提示符上由你确认。ConPTY 非 bracketed 粘贴**不额外补尾换行**。
+   - **Pipe Fallback（`pipe-fallback`）**：在 `condrv` 异常时通过 PowerShell `ReadLine()` 循环或 `cmd` 管道工作。非 bracketed 粘贴会自动补齐末尾换行，保证每一行脚本都能完整提交执行，避免最后一行卡在 `ReadLine` 缓冲区与下一次输入粘连。
 
-## Scrollback and search
+## 回滚区与搜索
 
-- Scrollback size is configurable via `scrollbackLines` (default **10,000** lines, stored in a bounded ring buffer so 100,000-line floods never grow memory unboundedly).
-- Scroll with the mouse wheel, trackpad two-finger scroll, or `PageUp`/`PageDown`. Typing or pressing a navigation key jumps back to the live bottom (`scrollOffset = 0`).
-- Press `Ctrl+F` to open the search bar:
-  - Searches across scrollback and the active screen.
-  - Toggle **Aa** for case-sensitive matching.
-  - Step matches with **↑ / ↓** or `Enter` — the viewport scrolls directly to the active match and highlights matches in the grid.
-- Export the retained buffer to a timestamped `.log` file via the command palette (**导出回滚缓冲 / Export Buffer**). In Standard mode exports are written under your data directory; in Portable mode they go inside `<exe-dir>\data\`.
+- 回滚行数由 `scrollbackLines` 配置（默认 **10,000** 行，有界环形缓冲，连续输出十万行也不会无上限涨内存）。
+- 支持鼠标滚轮、触控板双指滚动、或在非鼠标模式下 `PageUp`/`PageDown` 滚动。输入或按导航键自动回到实时底部。
+- 按 `Ctrl+F` 打开搜索条：
+  - 搜索范围覆盖回滚区与当前屏幕。
+  - **Aa** 切换大小写敏感。
+  - **↑ / ↓** 或 `Enter` 切换上/下一个匹配，视口自动滚动到目标行并在网格中高亮匹配项。
+- 通过命令面板的 **导出回滚缓冲 / Export Buffer** 可把保留的缓冲导出为时间戳命名的 `.log` 文件。
 
-## Command palette
+## 命令面板
 
-Press `Ctrl+Shift+P` to open the command palette. It fuzzy-matches command names, descriptions and keywords:
+按 `Ctrl+Shift+P` 打开命令面板，支持按名称、描述、中英文关键字模糊过滤：
 
-- New tab (PowerShell 7, Windows PowerShell, cmd, or any detected WSL distribution)
-- Split right / Split down / Close pane
-- Switch color theme (any of the 8 built-in themes)
-- Open Settings / Open About & Updates
-- Toggle Explorer context menu (Standard mode)
-- Export scrollback buffer / Copy diagnostic information
-- Check for updates
+- 新建标签页（PowerShell 7、Windows PowerShell、cmd 或检测到的任意 WSL 发行版）
+- 向右分屏 / 向下分屏 / 关闭面板
+- 切换配色主题（全部 8 套内置主题）
+- 打开设置 / 打开关于与更新页
+- 开关资源管理器右键菜单（标准模式）
+- 导出回滚缓冲 / 复制诊断信息
+- 检查更新
 
-Type part of an action name (English or Chinese), navigate with `↑`/`↓`, and press `Enter` to run or `Esc` to dismiss.
+输入部分关键字（中英文皆可），用 `↑`/`↓` 选择、`Enter` 执行、`Esc` 关闭。
 
-## Themes and appearance
+## 主题与视觉设计
 
-Nori ships eight carefully tuned color palettes with ANSI 0–15 mappings, bright ANSI variants, cursor color, selection color and UI surface tokens:
+Nori 内置 8 套精心调配的配色（含完整 ANSI 0–15 色、亮色变体、光标色、选区色与 UI 表面 token）：
 
-| Theme ID | Appearance | Background | Accent |
+| 主题 ID | 类型 | 主背景 | 强调色 |
 | --- | --- | --- | --- |
-| `nori-aurora` | Dark | `#0B1020` | `#38BDF8` |
-| `nori-paper` | Light | `#FAFBFD` | `#0284C7` |
-| `tokyo-night` | Dark | Tokyo Night inspired palette | Cyan/blue |
-| `dracula` | Dark | Dracula inspired palette | Purple/pink |
-| `catppuccin-mocha` | Dark | Mocha warm pastel dark | Mauve |
-| `solarized-dark` | Dark | Solarized dark base | Blue |
-| `solarized-light` | Light | Solarized light base | Blue |
-| `github-light` | Light | GitHub light inspired | Blue |
+| `nori-aurora` | 深色 | `#0B1020` | `#38BDF8` |
+| `nori-paper` | 浅色 | `#FAFBFD` | `#0284C7` |
+| `tokyo-night` | 深色 | 东京夜色冷蓝系 | 青蓝 |
+| `dracula` | 深色 | 经典德古拉紫灰系 | 紫粉 |
+| `catppuccin-mocha` | 深色 | 暖调粉彩深色 | 淡紫 |
+| `solarized-dark` | 深色 | Solarized 深色 | 蓝 |
+| `solarized-light` | 浅色 | Solarized 浅色 | 蓝 |
+| `github-light` | 浅色 | GitHub 亮色风格 | 蓝 |
 
-`theme: "system"` (the default) follows Windows' light/dark app-mode setting and switches Nori's chrome and terminal palette automatically. All surfaces use solid, high-contrast native fills rather than layered translucent glass, keeping text crisp on Windows ClearType.
+`theme: "system"`（默认）跟随 Windows 应用模式亮/暗设置自动切换界面和终端调色板。所有 UI 表面使用**干净的实色填充**而不是多层叠玻璃模糊，保证 Windows ClearType 字体边缘锐利清晰。
 
-> **Window opacity note:** `windowOpacity` exists in `config.json` (default `1`), but NSH 0.12's Win32 native host does not expose whole-window alpha transparency. Nori therefore fixes window opacity at **100%** and states this explicitly in Settings rather than offering a slider that would do nothing.
+> **关于窗口不透明度：** `config.json` 里保留了 `windowOpacity`（默认 `1`），但 NSH 0.12 的 Win32 原生宿主不支持整窗 Alpha 透明调节，因此 Nori 固定为 **100% 不透明**并在设置页如实说明，不放一个不起作用的滑块欺骗用户。

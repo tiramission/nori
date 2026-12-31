@@ -1,65 +1,65 @@
-# Configuration Reference
+# 配置文件参考
 
-## File locations
+## 文件路径：标准模式与便携模式
 
-Where Nori stores its files depends on **Standard Mode** vs **Portable Mode**, decided once at startup by checking for `portable.flag` next to `Nori.exe`:
+配置文件和数据存放位置由启动时的运行模式决定（判断依据：exe 同级目录是否存在 `portable.flag`）：
 
-| File / folder | Standard Mode (no `portable.flag`) | Portable Mode (`portable.flag` present) |
+| 文件 / 目录 | 标准模式（无 `portable.flag`） | 便携模式（有 `portable.flag`） |
 | --- | --- | --- |
-| Configuration file | `%APPDATA%\Nori\config.json` | `<exe-dir>\data\config.json` |
-| Session restore state | `%APPDATA%\Nori\session.json` | `<exe-dir>\data\session.json` |
-| Data directory | `%APPDATA%\Nori` | `<exe-dir>\data` |
-| Logs directory | `%LOCALAPPDATA%\Nori\logs` | `<exe-dir>\data\logs` |
-| Cache directory | `%LOCALAPPDATA%\Nori\cache` | `<exe-dir>\data\cache` |
+| 配置文件 | `%APPDATA%\Nori\config.json` | `<exe目录>\data\config.json` |
+| 会话恢复状态 | `%APPDATA%\Nori\session.json` | `<exe目录>\data\session.json` |
+| 数据目录 | `%APPDATA%\Nori` | `<exe目录>\data` |
+| 日志目录 | `%LOCALAPPDATA%\Nori\logs` | `<exe目录>\data\logs` |
+| 缓存目录 | `%LOCALAPPDATA%\Nori\cache` | `<exe目录>\data\cache` |
 
-In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALAPPDATA%\Nori`. You can also check exact active paths at runtime in **About → 诊断信息 (Diagnostic info)**.
+便携模式下，Nori **绝不向 `%APPDATA%\Nori` 或 `%LOCALAPPDATA%\Nori` 写入任何文件**。你也可以随时在软件内 **关于 → 诊断信息** 中查看当前生效的真实路径。
 
-## Editing configuration
+## 修改配置的方式与容错
 
-- Use the built-in **Settings** GUI (`Ctrl+Alt+S`) — edits are saved immediately and applied live to running sessions (font size, line height, theme, cursor style, paste confirmation, keybindings).
-- Or edit `config.json` directly in your favorite editor and restart Nori (or trigger config reload from the command palette / Settings).
-- If `config.json` is malformed JSON, Nori **does not crash** — it falls back to defaults and displays a non-blocking notice (`configNotice`) in the UI explaining that the configuration file was invalid. The corrupted file on disk is left untouched until you save a new configuration.
+- **内置 GUI 设置中心（`Ctrl+Alt+S`）：** 保存即写入磁盘并实时应用到运行中的会话（字号、行距、主题、光标样式、粘贴确认、快捷键等）。
+- **手动编辑 `config.json`：** 用任意编辑器修改保存后，重启 Nori 或在设置页重新加载即可生效。
+- **损坏配置容错：** 如果 `config.json` 不是合法 JSON，Nori **不会崩溃**，而是回退到默认配置，并在界面显示非阻断提示（`configNotice`）说明配置文件解析失败。磁盘上的损坏文件在你手动保存新配置之前不会被覆盖。
 
-## Top-level fields and defaults
+## 顶层字段与默认值
 
-| Field | Type | Default | Description |
+| 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | Comma-separated font stack; CJK characters fall back to Microsoft YaHei and emoji to Segoe UI Emoji |
-| `fontSize` | number | `14` | Monospace point size |
-| `lineHeight` | number | `1.25` | Line-height multiplier |
-| `theme` | string | `"system"` | `"system"` or one of `nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light` |
-| `cursorStyle` | string | `"block"` | `"block"`, `"bar"` or `"underline"` (DECSCUSR sequences from shells can also update shape per session) |
-| `cursorBlink` | boolean | `true` | Cursor blink animation |
-| `profiles` | Profile[] | auto-detected (`powershell-7`, `powershell`, `cmd`, WSL distros) | Merged custom profile definitions |
-| `defaultProfileId` | string | auto (`powershell-7` if found, else first available) | Profile id used by `Ctrl+Shift+T` and startup |
-| `scrollbackLines` | number | `10000` | Maximum retained scrollback lines per session |
-| `confirmCloseActive` | boolean | `true` | Ask before closing a pane/tab with a running foreground child |
-| `pasteConfirmMultiline` | boolean | `true` | Ask before sending multi-line pastes |
-| `bracketedPaste` | boolean | `true` | Honor DECSET 2004 bracketed paste on ConPTY |
-| `smartCtrlC` | boolean | `true` | Copy on Ctrl+C when selection exists, otherwise interrupt |
-| `smartCtrlV` | boolean | `true` | Paste on Ctrl+V |
-| `restoreSession` | boolean | `true` | Restore tabs and working directories from `session.json` on startup |
-| `welcomeDismissed` | boolean | `false` | Whether the first-launch welcome card has been dismissed |
-| `autoCheckUpdates` | boolean | `true` | Check GitHub Releases `latest.json` once in background after startup |
-| `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
-| `windowOpacity` | number | `1` | Reserved; fixed at `1` (100%) on NSH 0.12 Win32 host |
-| `keybindings` | object | 20 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)) |
+| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | 逗号分隔字体栈；中文自动回退微软雅黑，emoji 回退 Segoe UI Emoji |
+| `fontSize` | number | `14` | 等宽字体字号 |
+| `lineHeight` | number | `1.25` | 行高倍数 |
+| `theme` | string | `"system"` | `"system"` 或 `nori-aurora`、`nori-paper`、`tokyo-night`、`dracula`、`catppuccin-mocha`、`solarized-dark`、`solarized-light`、`github-light` |
+| `cursorStyle` | string | `"block"` | `"block"`、`"bar"` 或 `"underline"`（Shell 发来的 DECSCUSR 序列也可更新当前形状） |
+| `cursorBlink` | boolean | `true` | 光标闪烁动画开关 |
+| `profiles` | Profile[] | 自动探测（`powershell-7`、`powershell`、`cmd`、WSL） | 自定义 Profile 合并列表 |
+| `defaultProfileId` | string | 自动（有 pwsh 则 `powershell-7`，否则首个可用项） | `Ctrl+Shift+T` 和启动默认使用的 Profile ID |
+| `scrollbackLines` | number | `10000` | 每个会话最大保留的回滚行数 |
+| `confirmCloseActive` | boolean | `true` | 关闭有前台子进程运行的面板/标签前二次确认 |
+| `pasteConfirmMultiline` | boolean | `true` | 多行粘贴前弹出内联确认条 |
+| `bracketedPaste` | boolean | `true` | 在 ConPTY 上响应 DECSET 2004 bracketed paste 模式 |
+| `smartCtrlC` | boolean | `true` | 有选中文本时 Ctrl+C 复制，无选中时发送中断 |
+| `smartCtrlV` | boolean | `true` | Ctrl+V 粘贴 |
+| `restoreSession` | boolean | `true` | 启动时从 `session.json` 恢复上次标签与目录 |
+| `welcomeDismissed` | boolean | `false` | 首次启动欢迎卡片是否已关闭 |
+| `autoCheckUpdates` | boolean | `true` | 启动后在后台静默检查一次 GitHub Releases `latest.json` |
+| `updateChannel` | string | `"stable"` | 更新通道标识（稳定版 `"stable"`） |
+| `windowOpacity` | number | `1` | 保留字段；NSH 0.12 Win32 宿主下固定为 `1`（100%） |
+| `keybindings` | object | 20 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)） |
 
-## Profile object fields
+## Profile 对象字段
 
-Each item in `profiles` supports:
+`profiles` 数组中每一项支持：
 
-| Field | Type | Example | Meaning |
+| 字段 | 类型 | 示例 | 含义 |
 | --- | --- | --- | --- |
-| `id` | string | `"cmd"` or `"powershell-7"` | Unique profile identifier |
-| `name` | string | `"Command Prompt"` | Display name in tab bar, palette and Settings |
-| `command` | string | `"cmd.exe"` or `"C:\\Program Files\\PowerShell\\7\\pwsh.exe"` | Executable path or name resolved via `PATH` |
-| `args` | string[] | `["/k", "chcp 65001"]` | Command-line arguments |
-| `cwd` | string | `"C:\\Users\\jaign\\Codes"` | Working directory at startup (empty = user home or inherited cwd) |
-| `encoding` | string | `"utf8"`, `"gbk"`, `"auto"` | Pipe-mode decoding & input encoding; ConPTY transport always uses UTF-8 per Windows contract |
-| `icon` | string | `"powershell"`, `"cmd"`, `"wsl"` | Icon key used by the shell tab header |
+| `id` | string | `"cmd"` 或 `"powershell-7"` | 唯一 Profile 标识 |
+| `name` | string | `"命令提示符"` | 标签栏、命令面板和设置中显示的名称 |
+| `command` | string | `"cmd.exe"` | 可执行文件路径或名称（通过 `PATH` 解析） |
+| `args` | string[] | `["/k", "chcp 65001"]` | 启动参数数组 |
+| `cwd` | string | `"C:\\Users\\jaign\\Codes"` | 启动工作目录（留空则使用默认/当前目录） |
+| `encoding` | string | `"utf8"`、`"gbk"`、`"auto"` | 管道回退模式下的解码与输入编码；ConPTY 通道恒按 UTF-8 |
+| `icon` | string | `"powershell"`、`"cmd"`、`"wsl"` | 面板标题栏图标标识 |
 
-## Copy-pasteable example `config.json`
+## 可直接复制使用的完整示例 `config.json`
 
 ```json
 {
@@ -126,9 +126,9 @@ Each item in `profiles` supports:
 }
 ```
 
-> **Tip:** Nori deep-merges patches into the existing config when saving from the GUI, so unknown extra fields in your `config.json` are preserved rather than wiped out. Also note that `config.json` is UTF-8 without BOM — Windows Notepad in Windows 11 saves UTF-8 without BOM by default.
+> **提示：** 从 GUI 保存配置时 Nori 会把补丁合并到已有配置对象中，因此你在 `config.json` 里写的自定义额外字段不会被清空。`config.json` 使用 UTF-8 无 BOM 编码（Windows 11 自带记事本默认保存格式即符合要求）。
 
-## Command-line arguments
+## 命令行参数
 
-- `Nori.exe` — launch normally (restores previous session if `restoreSession` is enabled).
-- `Nori.exe --cwd "C:\path\to\folder"` — start a terminal session in the specified working directory (this is the flag used by the Explorer "Open in Nori" context menu).
+- `Nori.exe` — 正常启动（若 `restoreSession` 开启则恢复上次会话布局）。
+- `Nori.exe --cwd "C:\path\to\folder"` — 在指定工作目录下启动会话（资源管理器“在此处打开 Nori”右键菜单就是用这个参数传递目标文件夹的）。

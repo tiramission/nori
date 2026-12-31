@@ -36,14 +36,38 @@ function fallbackProfile(): Profile {
   };
 }
 
+/** Mirrors `default_keybindings()` in ext/nori-native/src/config.rs (used for fallback + reset). */
+export const DEFAULT_KEYBINDINGS: Record<string, string> = {
+  newTab: "ctrl+shift+t",
+  closePane: "ctrl+shift+w",
+  closeTab: "ctrl+shift+f4",
+  splitRight: "ctrl+shift+d",
+  splitDown: "alt+shift+d",
+  commandPalette: "ctrl+shift+p",
+  search: "ctrl+f",
+  copy: "ctrl+shift+c",
+  paste: "ctrl+shift+v",
+  nextTab: "ctrl+tab",
+  prevTab: "ctrl+shift+tab",
+  focusLeft: "alt+left",
+  focusRight: "alt+right",
+  focusUp: "alt+up",
+  focusDown: "alt+down",
+  settings: "ctrl+alt+s",
+  zoomIn: "ctrl+equal",
+  zoomOut: "ctrl+minus",
+  zoomReset: "ctrl+0",
+  toggleFullscreen: "alt+enter",
+};
+
 function loadInitialConfig(): ConfigState {
   try {
     return JSON.parse(Term.loadConfigStateJson()) as ConfigState;
   } catch {
     const fb: AppConfig = {
-      fontFamily: "Cascadia Mono, Consolas, Microsoft YaHei",
+      fontFamily: "Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace",
       fontSize: 14,
-      lineHeight: 1.35,
+      lineHeight: 1.25,
       theme: "system",
       cursorStyle: "block",
       cursorBlink: true,
@@ -60,27 +84,7 @@ function loadInitialConfig(): ConfigState {
       autoCheckUpdates: true,
       updateChannel: "stable",
       windowOpacity: 1.0,
-      keybindings: {
-        newTab: "ctrl+shift+t",
-        closePane: "ctrl+shift+w",
-        closeTab: "ctrl+shift+f4",
-        splitRight: "ctrl+shift+d",
-        splitDown: "alt+shift+d",
-        commandPalette: "ctrl+shift+p",
-        search: "ctrl+f",
-        copy: "ctrl+shift+c",
-        paste: "ctrl+shift+v",
-        nextTab: "ctrl+tab",
-        prevTab: "ctrl+shift+tab",
-        focusLeft: "alt+left",
-        focusRight: "alt+right",
-        focusUp: "alt+up",
-        focusDown: "alt+down",
-        settings: "ctrl+alt+s",
-        zoomIn: "ctrl+=",
-        zoomOut: "ctrl+-",
-        zoomReset: "ctrl+0",
-      },
+      keybindings: { ...DEFAULT_KEYBINDINGS },
     };
     return {
       config: fb,
@@ -88,7 +92,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.1",
+      version: "0.1.2",
       systemDark: true,
     };
   }
@@ -97,7 +101,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.1";
+export const appVersion = initialCs.version || "0.1.2";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -152,8 +156,6 @@ export const imeState = signal<{ paneId: string; text: string } | null>(null);
 export const focusNonce = signal<number>(0);
 export const configNotice = signal<string>("");
 export const settingsTab = signal<string>("appearance");
-export const shortcutsDraft = signal<string>("");
-export const shortcutsDirty = signal<boolean>(false);
 
 let nextTabNum = 1;
 let nextPaneNum = 1;
@@ -224,10 +226,17 @@ function makeTreeForSession(paneId: string, sessionId: number, profile: Profile,
   return { type: "leaf", paneId, sessionId, profileId: profile.id, cwd };
 }
 
-function makeTab(profileId: string | undefined, cwd: string | undefined): TabModel {
+function makeTab(profileId: string | undefined, cwd: string | undefined): TabModel | null {
   const prof = profileId ? profileFor(profileId) : defaultProfile();
   const launchCwd = (cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
-  const sid = Term.createSession(100, 28, prof.id, launchCwd, prof.encoding || "");
+  let sid = 0;
+  try {
+    sid = Term.createSession(100, 28, prof.id, launchCwd, prof.encoding || "");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showToast(`无法启动 Shell「${prof.name}」：${msg}`);
+    return null;
+  }
   const paneId = `p${nextPaneNum++}`;
   const tabKey = `t${nextTabNum++}`;
   const meta = safeParse<MetaInfo>(Term.metaJson(sid), { exists: true, running: true, exitCode: 0 });
@@ -242,8 +251,9 @@ function makeTab(profileId: string | undefined, cwd: string | undefined): TabMod
   };
 }
 
-export function newTab(profileId?: string, cwd?: string): TabModel {
+export function newTab(profileId?: string, cwd?: string): TabModel | null {
   const t = makeTab(profileId, cwd);
+  if (!t) return null;
   tabs.update((list) => [...list, t]);
   activeTabKey.set(t.key);
   viewMode.set("terminal");
@@ -324,7 +334,14 @@ export function splitPane(dir: "row" | "column", profileId?: string, cwdOverride
   const prof = profileId ? profileFor(profileId) : profileFor(curLeaf?.profileId);
   const curMeta = curLeaf ? safeParse<MetaInfo>(Term.metaJson(curLeaf.sessionId), null as unknown as MetaInfo) : null;
   const cwd = (cwdOverride ?? "").trim() || curMeta?.cwd || curLeaf?.cwd || tab.cwd || "";
-  const sid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
+  let sid = 0;
+  try {
+    sid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showToast(`分屏启动 Shell「${prof.name}」失败：${msg}`);
+    return;
+  }
   const newTreeJson = Term.splitTreeSplit(JSON.stringify(tab.tree), curLeaf?.paneId ?? "", dir, prof.id, sid, cwd);
   const parsed = safeParse<TreeNode | null>(newTreeJson, null);
   if (!parsed || (parsed as { error?: string }).error || !parsed.type) {
@@ -372,20 +389,27 @@ export function closePaneNow(tabKey: string, paneId: string): void {
 }
 
 export function closeTabNow(tabKey: string): void {
-  const tab = tabs().find((t) => t.key === tabKey);
+  const list = tabs();
+  const idx = list.findIndex((t) => t.key === tabKey);
+  const tab = idx >= 0 ? list[idx] : null;
   if (!tab) return;
   const ids = collectLeaves(tab.tree).map((l) => l.sessionId);
   if (ids.length > 0) Term.closeSessions(ids.join(","));
-  const rest = tabs().filter((t) => t.key !== tabKey);
+  const rest = list.filter((t) => t.key !== tabKey);
   if (rest.length === 0) {
     tabs.set([]);
     const fresh = makeTab(config().defaultProfileId, undefined);
-    tabs.set([fresh]);
-    activeTabKey.set(fresh.key);
+    if (fresh) {
+      tabs.set([fresh]);
+      activeTabKey.set(fresh.key);
+    } else {
+      activeTabKey.set("");
+    }
   } else {
     tabs.set(rest);
     if (activeTabKey() === tabKey) {
-      activeTabKey.set(rest[Math.min(rest.length - 1, 0)].key);
+      // Prefer the tab that slid into the closed slot; fall back to the previous one at the end.
+      activeTabKey.set(rest[Math.min(idx, rest.length - 1)].key);
     }
   }
   focusNonce.update((n) => n + 1);
@@ -466,9 +490,29 @@ export function focusDirection(direction: "left" | "right" | "up" | "down"): voi
 }
 
 export function restartPane(sessionId: number): void {
-  Term.restartSession(sessionId);
+  try {
+    Term.restartSession(sessionId);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showToast(`重启 Shell 失败：${msg}`);
+    return;
+  }
   refreshMetas();
   focusNonce.update((n) => n + 1);
+}
+
+function applyConfigState(nextCs: ConfigState): void {
+  configState.set(nextCs);
+  configNotice.set(nextCs.warning || "");
+}
+
+function applyThemeColorScheme(theme: string): void {
+  if (theme === "system") {
+    setColorScheme("system");
+  } else {
+    const p = paletteById(theme);
+    setColorScheme(p && p.appearance === "light" ? "light" : "dark");
+  }
 }
 
 export function savePatch(patch: Record<string, unknown>): boolean {
@@ -480,14 +524,8 @@ export function savePatch(patch: Record<string, unknown>): boolean {
       return false;
     }
     const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
-    configState.set(nextCs);
-    const th = nextCs.config.theme;
-    if (th === "system") {
-      setColorScheme("system");
-    } else {
-      const p = paletteById(th);
-      setColorScheme(p && p.appearance === "light" ? "light" : "dark");
-    }
+    applyConfigState(nextCs);
+    applyThemeColorScheme(nextCs.config.theme);
     return true;
   } catch (err) {
     showToast("保存设置异常: " + String(err));
@@ -500,8 +538,9 @@ export function reloadConfigDisk(): void {
   const res = safeParse<{ ok: boolean }>(raw, { ok: false });
   if (res.ok) {
     const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
-    configState.set(nextCs);
-    showToast("已从磁盘重新加载配置");
+    applyConfigState(nextCs);
+    applyThemeColorScheme(nextCs.config.theme);
+    showToast(nextCs.warning ? "配置已重载，但原文件无效，已恢复默认配置" : "已从磁盘重新加载配置");
   } else {
     showToast("配置重载失败");
   }
@@ -510,9 +549,8 @@ export function reloadConfigDisk(): void {
 export function resetConfigDefaults(): void {
   Term.resetConfig();
   const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
-  configState.set(nextCs);
-  setColorScheme("system");
-  shortcutsDirty.set(false);
+  applyConfigState(nextCs);
+  applyThemeColorScheme(nextCs.config.theme);
   showToast("已恢复默认设置");
 }
 
@@ -724,7 +762,6 @@ export function saveShortcutsDraft(text: string): boolean {
     }
     const ok = savePatch({ keybindings: parsed });
     if (ok) {
-      shortcutsDirty.set(false);
       showToast("快捷键配置已保存并生效");
     }
     return ok;
@@ -1059,6 +1096,10 @@ export function updateCursorStyle(style: string): void {
 export function initStoreOnce(): void {
   if (booted) return;
   booted = true;
+  applyConfigState(initialCs);
+  if (initialCs.warning) {
+    showToast("配置文件格式无效，已备份原文件并恢复默认设置");
+  }
   try {
     explorerMenu.set(!configState().portable && Term.explorerMenuEnabled());
   } catch {
@@ -1103,8 +1144,13 @@ export function initStoreOnce(): void {
   }
   if (!restored) {
     const first = makeTab(initialCs.config.defaultProfileId, Term.initialLaunchCwd());
-    tabs.set([first]);
-    activeTabKey.set(first.key);
+    if (first) {
+      tabs.set([first]);
+      activeTabKey.set(first.key);
+    } else {
+      tabs.set([]);
+      activeTabKey.set("");
+    }
   }
 
   refreshMetas();

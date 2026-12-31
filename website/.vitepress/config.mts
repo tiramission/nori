@@ -1,13 +1,22 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
-import type { DefaultTheme } from 'vitepress/theme'
+import type { DefaultTheme } from 'vitepress'
 
 const base = '/nori/'
 const siteUrl = 'https://tiramission.github.io/nori/'
 const repoUrl = 'https://github.com/tiramission/nori'
 const releaseUrl = `${repoUrl}/releases/latest`
 
+// Single source of truth for the displayed release version: website/package.json.
+const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as {
+  version: string
+}
+const version = pkg.version
+
 const sharedSidebarLinks = (lang: 'en' | 'zh'): DefaultTheme.SidebarItem[] => {
-  const p = lang === 'zh' ? '/zh/guide/' : '/guide/'
+  // Chinese docs live at the site root; English docs live under /en/.
+  const p = lang === 'zh' ? '/guide/' : '/en/guide/'
   return [
     {
       text: lang === 'zh' ? '开始使用' : 'Getting Started',
@@ -38,27 +47,40 @@ const sharedSidebarLinks = (lang: 'en' | 'zh'): DefaultTheme.SidebarItem[] => {
 }
 
 const enNav: DefaultTheme.NavItem[] = [
-  { text: 'Docs', link: '/guide/getting-started.html', activeMatch: '^/guide/' },
+  { text: 'Docs', link: '/en/guide/getting-started.html', activeMatch: '^/en/guide/' },
   { text: 'Download', link: releaseUrl },
   { text: 'Changelog', link: `${repoUrl}/blob/main/CHANGELOG.md` },
-  { text: 'v0.1.1', link: releaseUrl },
+  { text: `v${version}`, link: releaseUrl },
 ]
 
 const zhNav: DefaultTheme.NavItem[] = [
-  { text: '文档', link: '/zh/guide/getting-started.html', activeMatch: '^/zh/guide/' },
+  { text: '文档', link: '/guide/getting-started.html', activeMatch: '^/guide/' },
   { text: '下载', link: releaseUrl },
   { text: '更新日志', link: `${repoUrl}/blob/main/CHANGELOG.md` },
-  { text: 'v0.1.1', link: releaseUrl },
+  { text: `v${version}`, link: releaseUrl },
 ]
+
+const pageUrl = (relativePath: string): string => {
+  if (relativePath === 'index.md') return siteUrl
+  if (relativePath === 'en/index.md') return `${siteUrl}en/`
+  return `${siteUrl}${relativePath.replace(/\.md$/, '.html')}`
+}
 
 export default defineConfig({
   base,
-  title: 'Nori',
-  titleTemplate: ':title | Nori',
-  description: 'Nori — a fast, native Windows terminal built with NSH (Win32 + Direct2D/DirectWrite), TSX, and Rust.',
+  lang: 'zh-CN',
+  title: 'Nori 终端',
+  titleTemplate: ':title | Nori 终端',
+  description: 'Nori — 基于 NSH 原生 Win32 + Direct2D、TSX 与 Rust 构建的全新开源 Windows 终端。',
   cleanUrls: false,
   lastUpdated: false,
   ignoreDeadLinks: false,
+
+  vite: {
+    define: {
+      __NORI_VERSION__: JSON.stringify(version),
+    },
+  },
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
@@ -71,14 +93,21 @@ export default defineConfig({
   ],
 
   transformHead({ pageData }) {
-    const isZh = pageData.relativePath.startsWith('zh/')
-    const canonical = `${siteUrl}${pageData.relativePath === 'index.md' ? '' : isZh && pageData.relativePath === 'zh/index.md' ? 'zh/' : pageData.relativePath.replace(/\.md$/, '.html')}`
-    const title = `${pageData.title ? `${pageData.title} | ` : ''}Nori`
-    const desc = pageData.description || (isZh
-      ? 'Nori 是全新的 Windows 原生终端模拟器：NSH 0.12 原生 Win32 + Direct2D/DirectWrite 渲染，TSX 壳层 + Rust ConPTY 核心，支持便携模式、分屏标签、签名校验自更新。'
-      : 'Nori is a new native Windows terminal emulator: NSH 0.12 native Win32 + Direct2D/DirectWrite rendering, TSX shell UI, Rust ConPTY core, portable mode, splits & tabs, signed self-update.')
+    const rel = pageData.relativePath
+    const isEn = rel === 'en/index.md' || rel.startsWith('en/')
+    // Language counterparts: Chinese is the default at the site root, English lives under /en/.
+    const zhRel = isEn ? rel.replace(/^en\//, '') : rel
+    const enRel = isEn ? rel : (rel === 'index.md' ? 'en/index.md' : `en/${rel}`)
+    const canonical = pageUrl(rel)
+    const title = `${pageData.title ? `${pageData.title} | ` : ''}Nori${isEn ? '' : ' 终端'}`
+    const desc = pageData.description || (isEn
+      ? 'Nori is a new native Windows terminal emulator: NSH 0.12 native Win32 + Direct2D/DirectWrite rendering, TSX shell UI, Rust ConPTY core, portable mode, splits & tabs, signed self-update.'
+      : 'Nori 是全新的 Windows 原生终端模拟器：NSH 0.12 原生 Win32 + Direct2D/DirectWrite 渲染，TSX 壳层 + Rust ConPTY 核心，支持便携模式、分屏标签、签名校验自更新。')
     return [
       ['link', { rel: 'canonical', href: canonical }],
+      ['link', { rel: 'alternate', hreflang: 'zh-CN', href: pageUrl(zhRel) }],
+      ['link', { rel: 'alternate', hreflang: 'en', href: pageUrl(enRel) }],
+      ['link', { rel: 'alternate', hreflang: 'x-default', href: pageUrl(zhRel) }],
       ['meta', { property: 'og:url', content: canonical }],
       ['meta', { property: 'og:title', content: title }],
       ['meta', { property: 'og:description', content: desc }],
@@ -90,40 +119,14 @@ export default defineConfig({
 
   locales: {
     root: {
-      label: 'English',
-      lang: 'en-US',
-      title: 'Nori',
-      titleTemplate: ':title | Nori',
-      description: 'A native, fast, open-source Windows terminal built on NSH, TSX and Rust.',
-      themeConfig: {
-        nav: enNav,
-        sidebar: { '/guide/': sharedSidebarLinks('en') },
-        siteTitle: 'Nori',
-        logo: { src: '/logo.svg', alt: 'Nori logo' },
-        search: { provider: 'local' },
-        socialLinks: [{ icon: 'github', link: repoUrl }],
-        footer: {
-          message: 'MIT License · Zero telemetry · Built with NSH 0.12.0, Rust & TypeScript',
-          copyright: 'Copyright © 2026 Nori contributors',
-        },
-        docFooter: { prev: 'Previous', next: 'Next' },
-        outline: { label: 'On this page' },
-        returnToTopLabel: 'Return to top',
-        sidebarMenuLabel: 'Menu',
-        darkModeSwitchLabel: 'Appearance',
-        langMenuLabel: 'Language',
-      },
-    },
-    zh: {
       label: '简体中文',
       lang: 'zh-CN',
-      link: '/zh/',
       title: 'Nori 终端',
       titleTemplate: ':title | Nori 终端',
       description: 'Nori — 基于 NSH 原生 Win32 + Direct2D、TSX 与 Rust 构建的全新开源 Windows 终端。',
       themeConfig: {
         nav: zhNav,
-        sidebar: { '/zh/guide/': sharedSidebarLinks('zh') },
+        sidebar: { '/guide/': sharedSidebarLinks('zh') },
         siteTitle: 'Nori 终端',
         logo: { src: '/logo.svg', alt: 'Nori 标志' },
         search: { provider: 'local' },
@@ -138,6 +141,32 @@ export default defineConfig({
         sidebarMenuLabel: '菜单',
         darkModeSwitchLabel: '外观',
         langMenuLabel: '语言',
+      },
+    },
+    en: {
+      label: 'English',
+      lang: 'en-US',
+      link: '/en/',
+      title: 'Nori',
+      titleTemplate: ':title | Nori',
+      description: 'A native, fast, open-source Windows terminal built on NSH, TSX and Rust.',
+      themeConfig: {
+        nav: enNav,
+        sidebar: { '/en/guide/': sharedSidebarLinks('en') },
+        siteTitle: 'Nori',
+        logo: { src: '/logo.svg', alt: 'Nori logo' },
+        search: { provider: 'local' },
+        socialLinks: [{ icon: 'github', link: repoUrl }],
+        footer: {
+          message: 'MIT License · Zero telemetry · Built with NSH 0.12.0, Rust & TypeScript',
+          copyright: 'Copyright © 2026 Nori contributors',
+        },
+        docFooter: { prev: 'Previous', next: 'Next' },
+        outline: { label: 'On this page' },
+        returnToTopLabel: 'Return to top',
+        sidebarMenuLabel: 'Menu',
+        darkModeSwitchLabel: 'Appearance',
+        langMenuLabel: 'Language',
       },
     },
   },

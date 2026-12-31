@@ -1,108 +1,108 @@
-# Installation & Uninstall
+# 安装与卸载
 
-Nori ships three Windows x64 packages for every release on [GitHub Releases](https://github.com/tiramission/nori/releases). None of them requires administrator privileges to install or run.
+Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/nori/releases) 提供三种 Windows x64 包，**全部不需要管理员权限即可安装和运行**。
 
-## 1. Inno Setup installer (`Nori-setup.exe`)
+## 1. Inno Setup 安装版（`Nori-setup.exe`）
 
-Versioned filename: `Nori-<version>-setup.exe` (for example `Nori-0.1.1-setup.exe`). A fixed-name alias `Nori-setup.exe` is also published for stable download links.
+带版本号文件名为 `Nori-<版本>-setup.exe`（例如 `Nori-0.1.2-setup.exe`），同时发布固定名别名 `Nori-setup.exe` 供稳定下载链接使用。
 
-### Install
-
-Run `Nori-0.1.1-setup.exe` interactively or from an unattended script:
+### 安装
 
 ```powershell
-# Per-user interactive install (no UAC prompt)
-.\Nori-0.1.1-setup.exe
+# 按用户交互式安装（不弹 UAC）
+.\Nori-0.1.2-setup.exe
 
-# Silent per-user install into a custom directory
-.\Nori-0.1.1-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
+# 静默安装到指定目录
+.\Nori-0.1.2-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
 ```
 
-Key properties:
+关键特性：
 
-- **Privileges:** `PrivilegesRequired=lowest` — standard user token, never requests elevation.
-- **Default directory:** `{localappdata}\Programs\Nori` (that is `%LOCALAPPDATA%\Programs\Nori`).
-- **Start Menu:** a `Nori` shortcut group is created by default.
-- **Desktop icon:** offered as an optional task, unchecked by default.
-- **Explorer context menu:** registers **Open in Nori / 在此处打开 Nori** under `HKCU\Software\Classes\Directory\shell\Nori` and `HKCU\Software\Classes\Directory\Background\shell\Nori` — both per-user (`HKCU`), so no admin rights are needed. The command passes the folder path via `Nori.exe --cwd "%V"`.
-- **PATH:** Nori does not modify system or user `PATH`.
+- **权限：** `PrivilegesRequired=lowest`——普通用户令牌运行，绝不请求提权。
+- **安装向导语言：** 简体中文为主（仓库 `installer/ChineseSimplified.isl` 提供 Inno Setup 6.5+ 官方简体中文语言文件），中文 Windows 上自动显示中文向导；其他系统语言可在启动时选择 English。
+- **默认安装目录：** `{localappdata}\Programs\Nori`（即 `%LOCALAPPDATA%\Programs\Nori`）。
+- **开始菜单：** 默认创建 `Nori` 开始菜单项与卸载入口。
+- **桌面快捷方式：** 作为可选任务提供，默认不勾选。
+- **资源管理器右键菜单：** 在 `HKCU\Software\Classes\Directory\shell\Nori` 与 `HKCU\Software\Classes\Directory\Background\shell\Nori` 写入 **在此处打开 Nori**。写入的是每用户 `HKCU` 注册表，无需管理员，执行命令为 `"{app}\Nori.exe" --cwd "%V"`。
+- **PATH：** Nori 不修改系统或用户 `PATH` 环境变量。
 
-### Uninstall
+### 卸载
 
-Uninstall from **Settings → Apps → Installed apps → Nori**, the Start Menu uninstall shortcut, or directly:
+可在 **Windows 设置 → 应用 → 安装的应用 → Nori**、开始菜单卸载项卸载，或命令行执行：
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Nori\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
-- By default uninstalling **preserves** your user data (`%APPDATA%\Nori` including `config.json` and `session.json`). Interactive uninstalls ask whether you want to delete user configuration files too.
-- Uninstall always removes the Start Menu shortcuts and both Explorer `HKCU\Software\Classes\...\shell\Nori` keys.
-- Logs in `%LOCALAPPDATA%\Nori\logs` are retained unless you delete that folder manually.
+- 默认卸载**保留**用户数据目录 `%APPDATA%\Nori`（含 `config.json` 与 `session.json`）。交互式卸载会询问是否删除配置文件。
+- 卸载一定会清理开始菜单快捷方式与两个资源管理器右键菜单注册表键。
+- `%LOCALAPPDATA%\Nori\logs` 下的日志默认保留，可手动删除。
 
-## 2. Portable `.zip` (`Nori-portable.zip`)
+## 2. 绿色便携版 `.zip`（`Nori-portable.zip`）
 
-Versioned filename: `Nori-<version>-windows-x86_64.zip`. Alias: `Nori-portable.zip`.
+带版本号文件名：`Nori-<版本>-windows-x86_64.zip`。固定名别名：`Nori-portable.zip`。
 
-1. Download and extract the archive to any folder you can write to (for example `D:\Apps\Nori` or a USB drive). Do **not** extract into `C:\Program Files` (which requires admin write rights).
-2. Inside the archive root you will see `Nori.exe` and an empty marker file named `portable.flag`.
-3. Run `Nori.exe`. Nori detects `portable.flag` next to the executable and switches into **Portable Mode**.
+1. 下载并解压到任意有写入权限的文件夹（如 `D:\Apps\Nori` 或 U 盘）。**不要**解压到 `C:\Program Files`（写该目录需要管理员权限）。
+2. 压缩包根目录内有 `Nori.exe` 和一个空的标记文件 `portable.flag`。
+3. 运行 `Nori.exe`。程序启动时检测到同级 `portable.flag`，自动进入 **Portable Mode（便携模式）**。
 
-### What Portable Mode guarantees
+### Portable Mode 的硬保证
 
-When `<exe-dir>\portable.flag` exists:
+当 `<exe目录>\portable.flag` 存在时：
 
-- Configuration, session restore state, logs and caches live **exclusively** under `<exe-dir>\data\`:
-  - `<exe-dir>\data\config.json`
-  - `<exe-dir>\data\session.json`
-  - `<exe-dir>\data\logs\`
-  - `<exe-dir>\data\cache\`
-- Nori **never writes anything** to `%APPDATA%\Nori` or `%LOCALAPPDATA%\Nori` in Portable Mode.
-- Explorer context-menu toggles are disabled/hidden or non-applicable in Portable Mode (Nori never writes registry keys while in portable mode).
+- 配置、会话恢复状态、日志与缓存**全部只写入** `<exe目录>\data\`：
+  - `<exe目录>\data\config.json`
+  - `<exe目录>\data\session.json`
+  - `<exe目录>\data\logs\`
+  - `<exe目录>\data\cache\`
+- 便携模式下 Nori **绝不向 `%APPDATA%\Nori` 或 `%LOCALAPPDATA%\Nori` 写任何文件**。
+- 便携模式下资源管理器右键菜单开关不可用（Nori 承诺便携模式绝不改注册表）。
+- 删除 `portable.flag` 即可让程序切回标准模式（若之前已有 `data\` 目录，记得先把 `data\config.json` 拷到 `%APPDATA%\Nori\config.json` 以保留设置）。
 
-To convert a portable copy into a standard-mode copy (or vice versa), simply create or delete `portable.flag` next to `Nori.exe`. If you delete `portable.flag` from a folder that already has `data\`, move your `data\config.json` to `%APPDATA%\Nori\config.json` first so you keep your settings.
+卸载便携版：关闭 Nori（确认任务管理器无残留 `Nori.exe` 进程），直接删除整个解压目录即可，系统里没有留下任何东西。
 
-To uninstall Portable Mode: close Nori (confirm no `Nori.exe` process remains in Task Manager) and delete the extracted folder. Nothing else was installed.
+## 3. MSIX 包（`Nori.msix`）
 
-## 3. MSIX package (`Nori.msix`)
+带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.1.2.0`）。
 
-Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.1.1.0`).
+### 证书信任与 SmartScreen 诚实说明
 
-### Certificate trust and SmartScreen honesty note
+**Nori 是个人开源项目，没有购买商业 EV/OV 代码签名证书。** Windows 要求 MSIX 包的签名证书链受系统信任才能侧载安装；没有知名 CA 信誉积累时 exe 安装包也可能触发 SmartScreen 蓝色拦截页。以下是诚实、清晰的操作步骤：
 
-**Nori is an independent open-source project and does not purchase commercial EV/OV code-signing certificates.** MSIX requires packages to be signed by a certificate chain trusted by Windows before installation, and exe packages not signed by a widely known CA trigger SmartScreen reputation prompts. Here is the honest, step-by-step way to handle both:
-
-- **MSIX self-signed certificate trust (user store, `TrustedPeople` only):**
+- **MSIX 自签名证书信任（仅当前用户 `TrustedPeople` 存储）：**
 
   ```powershell
-  # Download Nori.msix and Nori.cer from the same release into C:\Temp\nori
-  # 1. Optional: verify the certificate thumbprint/subject and package hash first
+  # 把同一个 Release 里的 Nori.msix 和 Nori.cer 下载到 C:\Temp\nori
+  # 1. 建议先核对证书指纹/主题与压缩包哈希
   Get-PfxCertificate C:\Temp\nori\Nori.cer
   Get-FileHash C:\Temp\nori\Nori.msix -Algorithm SHA256
-  # (Compare SHA256 against SHA256SUMS.txt on the release page)
+  # （与 Release 页面上的 SHA256SUMS.txt 对比）
 
-  # 2. Import ONLY into CurrentUser\TrustedPeople — NEVER Root ("Trusted Root Certification Authorities")
+  # 2. 只导入 CurrentUser\TrustedPeople —— 千万不要导入 Root（受信任的根证书颁发机构）
   Import-Certificate -FilePath C:\Temp\nori\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
-  # 3. Install the package for the current user
+  # 3. 为当前用户安装 MSIX 包
   Add-AppxPackage -Path C:\Temp\nori\Nori.msix
   ```
 
-  Importing into `Cert:\CurrentUser\TrustedPeople` only trusts this single specific leaf certificate for your own Windows account. It does not add a CA root and does not allow the certificate to impersonate other publishers. Never run `Import-Certificate` against `Cert:\CurrentUser\Root` or `Cert:\LocalMachine\Root` for Nori. To stop trusting it later:
+  导入 `Cert:\CurrentUser\TrustedPeople` 只会为你这一个 Windows 账户信任这一张特定叶子证书，不会添加根 CA，也不允许该证书冒充其他发布者。**永远不要**把 Nori.cer 导入 `Cert:\CurrentUser\Root` 或 `Cert:\LocalMachine\Root`。
+
+  以后想撤销信任并卸载：
 
   ```powershell
   Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item
   Get-AppxPackage *nori* | Remove-AppxPackage
   ```
 
-> **Upgrading from the 0.1.0 MSIX**: `0.1.0` used identity `io.github.tiramission.mytermnsh`, whereas `0.1.1`+ uses `io.github.tiramission.nori`. Remove the old package first with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage`, then install the new `.msix` (your `%APPDATA%\Nori` config is untouched).
+> **从 0.1.0 MSIX 升级**：`0.1.0` 包标识为 `io.github.tiramission.mytermnsh`，自 `0.1.1` 起统一为 `io.github.tiramission.nori`。请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 移除旧包，再安装新版 `.msix`（`%APPDATA%\Nori` 配置不受影响）。
 
-- **SmartScreen for Inno Setup / direct executable:** because we lack a commercial EV/OV signing certificate with Microsoft SmartScreen reputation, Windows may display **"Windows protected your PC"**. Click **More info**, verify the filename and publisher string, and click **Run anyway**. Verify downloads with `SHA256SUMS.txt` (`Get-FileHash .\Nori-setup.exe -Algorithm SHA256`).
+- **Inno 安装版 / exe 的 SmartScreen 提示：** 因为没有商业 EV/OV 签名证书带来的 SmartScreen 信誉，Windows 可能弹出蓝色“Windows 已保护你的电脑（Windows protected your PC）”页面。请先核对文件名与 SHA256（`Get-FileHash .\Nori-setup.exe -Algorithm SHA256` 对照 `SHA256SUMS.txt`），然后点击 **更多信息（More info）→ 仍要运行（Run anyway）**。Nori 绝不会要求你全局关闭 Defender 或 SmartScreen。
 
-## Verifying downloads
+## 校验下载完整性
 
-Every release contains `SHA256SUMS.txt`, `latest.json` and `latest.json.sig` (Ed25519 detached signature). In PowerShell:
+每个 Release 都附带 `SHA256SUMS.txt`、`latest.json` 与 Ed25519 分离签名 `latest.json.sig`。PowerShell 校验：
 
 ```powershell
-Get-FileHash .\Nori-0.1.1-setup.exe -Algorithm SHA256
+Get-FileHash .\Nori-0.1.2-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```

@@ -199,6 +199,23 @@ export function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
+/** Chinese-first display label for a session transport kind reported by Rust. */
+export function transportLabel(kind: string | undefined): string {
+  if (!kind) return "—";
+  if (kind === "conpty") return "ConPTY";
+  if (kind === "pipe-fallback") return "管道后备";
+  return kind;
+}
+
+/** Human-readable encoding label for status bar / metadata display. */
+export function encodingLabel(enc: string | undefined): string {
+  const k = (enc || "utf8").toLowerCase();
+  if (k === "utf8" || k === "utf-8") return "UTF-8";
+  if (k === "gbk") return "GBK";
+  if (k === "auto") return "自动";
+  return enc || "UTF-8";
+}
+
 /** Converts an NSH KeyEvent into a canonical keymap string like `ctrl+shift+p` ("" if pure modifier). */
 export function canonicalKeystroke(e: {
   key: string;

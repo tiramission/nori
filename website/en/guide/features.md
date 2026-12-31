@@ -1,0 +1,79 @@
+# Features Guide
+
+## Tabs and split panes
+
+Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` + `paneId`, or `split` with direction `row`/`column`, a `ratio`, and two children).
+
+- **Tabs:** create with `Ctrl+Shift+T` or **`+`**, close with `Ctrl+Shift+F4` or the tab's **×** button, cycle with `Ctrl+Tab` / `Ctrl+Shift+Tab`.
+- **Splits:** `Ctrl+Shift+D` splits horizontally (right), `Alt+Shift+D` splits vertically (down). Each new pane starts its own independent shell process — output and environment changes never cross-contaminate panes.
+- **Resize:** drag the divider between panes. Both the UI ratio and the underlying PTY grid size (`ResizePseudoConsole` on ConPTY, plus grid resize) update live. Resizing clamps `ratio` so neither pane collapses to zero.
+- **Focus movement:** `Alt+Left` / `Alt+Right` / `Alt+Up` / `Alt+Down` focus the geometrically adjacent pane.
+- **Close confirmation:** when a pane has an active foreground child process (tracked natively via process tree inspection), closing the tab or pane shows a confirmation dialog. Disable this with `confirmCloseActive: false`.
+- **Exited process placeholder:** when a shell exits (for example `exit 7`), Nori keeps the pane open and overlays a card showing **进程已退出（退出码 N）** with a **重启 Shell** button. Pressing `Enter` in the pane or clicking the button restarts the shell cleanly in place.
+
+## Selection, clipboard and mouse reporting
+
+- **Mouse drag selection:** click and drag over the grid to select across lines. Trailing padding spaces on non-wrapped lines are trimmed automatically when copying. Block (rectangular) selection is supported through `selectionBegin(..., rectangular=true)`.
+- **Double-click:** selects the word under the pointer (CJK characters are treated as word constituents).
+- **Copy & paste:**
+  - `Ctrl+Shift+C` always copies.
+  - `Ctrl+Shift+V` always pastes (subject to multi-line paste protection).
+  - **Smart `Ctrl+C`** (default on): if text is selected, `Ctrl+C` copies and clears the selection; if nothing is selected, `Ctrl+C` sends `^C` to interrupt the foreground process.
+  - **Smart `Ctrl+V`** (default on): `Ctrl+V` pastes into the terminal just like a Linux terminal. Turn it off to pass control-V to readline-style tools.
+- **Right-click context menu:** right-clicking inside the terminal opens a menu with Copy, Paste, Select All, Split Right, Split Down, Search, and Settings shortcuts.
+- **Mouse reporting:** when a TUI program enables mouse tracking (DECSET 1000/1002/1003 and SGR 1006 encoding), clicks and wheel events are sent to the program as escape sequences — `vim` click-to-position, `less` wheel scrolling and `btop` mouse clicks work. Hold `Shift` while clicking or scrolling to override mouse reporting and use Nori's native selection/scrollback instead.
+
+## Multi-line paste protection
+
+Pasting text from a web page into a terminal can silently execute commands if the text contains newlines. Nori guards against clipboard injection:
+
+1. When `pasteConfirmMultiline` is `true` (default) and the text to paste contains **more than one logical line**, nothing is sent to the shell immediately.
+2. An inline banner appears above the terminal showing the line count and a preview (with line breaks displayed as `⏎`).
+3. Click **确认粘贴** to send it, or **取消** / press `Esc` to discard it. Cancelling clears both the UI banner and the engine's pending buffer so a cancelled paste can never be sent later by accident.
+4. **Escape-sequence injection hardening:** regardless of confirmation, paste encoding strips literal `ESC[201~` sequences from pasted text so a malicious payload cannot break out of a bracketed-paste block early.
+5. **Transport behavior:**
+   - On **ConPTY** (`conpty`), paste follows standard terminal conventions: with bracketed paste enabled the payload is wrapped in `ESC[200~ … ESC[201~` so your shell's line editor inserts it into the edit buffer for review; without bracketed paste, embedded newlines are sent as `CR` and the final line is left on the prompt for you to confirm with Enter.
+   - On **pipe fallback** (`pipe-fallback`, used when ConPTY is unavailable and Nori drives a line-oriented PowerShell `ReadLine` loop or `cmd` pipe), non-bracketed pastes are terminated with a final newline so every line of the pasted script executes cleanly instead of leaving the last line dangling and merging with your next command.
+
+## Scrollback and search
+
+- Scrollback size is configurable via `scrollbackLines` (default **10,000** lines, stored in a bounded ring buffer so 100,000-line floods never grow memory unboundedly).
+- Scroll with the mouse wheel, trackpad two-finger scroll, or `PageUp`/`PageDown`. Typing or pressing a navigation key jumps back to the live bottom (`scrollOffset = 0`).
+- Press `Ctrl+F` to open the search bar:
+  - Searches across scrollback and the active screen.
+  - Toggle **Aa** for case-sensitive matching.
+  - Step matches with **↑ / ↓** or `Enter` — the viewport scrolls directly to the active match and highlights matches in the grid.
+- Export the retained buffer to a timestamped `.log` file via the command palette (**导出回滚缓冲 / Export Buffer**). In Standard mode exports are written under your data directory; in Portable mode they go inside `<exe-dir>\data\`.
+
+## Command palette
+
+Press `Ctrl+Shift+P` to open the command palette. It fuzzy-matches command names, descriptions and keywords:
+
+- New tab (PowerShell 7, Windows PowerShell, cmd, or any detected WSL distribution)
+- Split right / Split down / Close pane
+- Switch color theme (any of the 8 built-in themes)
+- Open Settings / Open About & Updates
+- Toggle Explorer context menu (Standard mode)
+- Export scrollback buffer / Copy diagnostic information
+- Check for updates
+
+Type part of an action name (English or Chinese), navigate with `↑`/`↓`, and press `Enter` to run or `Esc` to dismiss.
+
+## Themes and appearance
+
+Nori ships eight carefully tuned color palettes with ANSI 0–15 mappings, bright ANSI variants, cursor color, selection color and UI surface tokens:
+
+| Theme ID | Appearance | Background | Accent |
+| --- | --- | --- | --- |
+| `nori-aurora` | Dark | `#0B1020` | `#38BDF8` |
+| `nori-paper` | Light | `#FAFBFD` | `#0284C7` |
+| `tokyo-night` | Dark | Tokyo Night inspired palette | Cyan/blue |
+| `dracula` | Dark | Dracula inspired palette | Purple/pink |
+| `catppuccin-mocha` | Dark | Mocha warm pastel dark | Mauve |
+| `solarized-dark` | Dark | Solarized dark base | Blue |
+| `solarized-light` | Light | Solarized light base | Blue |
+| `github-light` | Light | GitHub light inspired | Blue |
+
+`theme: "system"` (the default) follows Windows' light/dark app-mode setting and switches Nori's chrome and terminal palette automatically. All surfaces use solid, high-contrast native fills rather than layered translucent glass, keeping text crisp on Windows ClearType.
+
+> **Window opacity note:** `windowOpacity` exists in `config.json` (default `1`), but NSH 0.12's Win32 native host does not expose whole-window alpha transparency. Nori therefore fixes window opacity at **100%** and states this explicitly in Settings rather than offering a slider that would do nothing.

@@ -305,16 +305,18 @@
   background: var(--vp-c-bg-soft);
 }
 
-.nori-pillar strong {
-  display: block;
+.nori-pillar h3 {
   font-size: 15px;
-  margin-bottom: 6px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0 0 6px;
   color: var(--vp-c-text-1);
 }
 
-.nori-pillar span {
+.nori-pillar p {
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
+  margin: 0;
   color: var(--vp-c-text-2);
 }
 
@@ -329,6 +331,16 @@
   color: var(--vp-c-text-2);
 }
 
+@media (max-width: 1024px) {
+  .nori-dl-grid,
+  .nori-pillars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nori-kbd-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .nori-dl-grid,
   .nori-kbd-grid,
@@ -340,6 +352,55 @@
   }
   .VPHero .text {
     font-size: 26px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .nori-landing {
+    padding: 8px 16px 44px;
+  }
+  .nori-section {
+    margin-top: 40px;
+  }
+  .nori-section h2 {
+    font-size: 23px;
+  }
+  .nori-section .nori-sub {
+    font-size: 14px;
+    margin-bottom: 18px;
+  }
+  .nori-dl-card {
+    padding: 18px 16px 16px;
+  }
+  .nori-shot-frame {
+    padding: 6px;
+    border-radius: 10px;
+  }
+  .nori-shot-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nori-shot-tab {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .nori-kbd-item {
+    font-size: 12px;
+  }
+  .nori-msix-note {
+    font-size: 12px;
+    padding: 12px 14px;
+  }
+  .VPHero {
+    padding-top: 28px !important;
+  }
+  .VPHero .name {
+    font-size: 44px !important;
+  }
+  .VPHero .text {
+    font-size: 22px !important;
   }
 }
 

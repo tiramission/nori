@@ -20,11 +20,21 @@ import {
   searchQuery,
   stepSearch,
   applySearch,
+  shortcutDisplay,
   toastMessage,
+  viewMode,
   ui as uiSig,
 } from "./store";
 
 const U = () => uiSig();
+const PALETTE_LIMIT = 40;
+
+function welcomeLine(entries: Array<[string | undefined, string]>): string {
+  return entries
+    .filter(([ks]) => !!(ks && ks.trim()))
+    .map(([ks, label]) => `${shortcutDisplay(ks)}  ${label}`)
+    .join(" · ");
+}
 
 function triggerSelectedCommand(index: number): void {
   const list = filteredCommands(commandQuery());
@@ -44,11 +54,11 @@ export function CommandPalette() {
       focusNonce.update((n) => n + 1);
     }, { when: "always" });
     const c2 = keymap.bind("up", () => {
-      const len = filteredCommands(commandQuery()).length;
+      const len = Math.min(PALETTE_LIMIT, filteredCommands(commandQuery()).length);
       if (len > 0) selectedIndex.update((i) => (i - 1 + len) % len);
     }, { when: "always" });
     const c3 = keymap.bind("down", () => {
-      const len = filteredCommands(commandQuery()).length;
+      const len = Math.min(PALETTE_LIMIT, filteredCommands(commandQuery()).length);
       if (len > 0) selectedIndex.update((i) => (i + 1) % len);
     }, { when: "always" });
     return () => {
@@ -135,7 +145,7 @@ export function CommandPalette() {
                   </View>
                 ) : (
                   filteredCommands(commandQuery())
-                    .slice(0, 40)
+                    .slice(0, PALETTE_LIMIT)
                     .map((it, idx) => {
                       const sel = idx === selectedIndex();
                       return (
@@ -501,10 +511,16 @@ export function WelcomeBanner() {
             所有核心功能即刻可用。试试这些高效操作：
           </Text>
           <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6 }}>
-            Ctrl+Shift+T  新建标签 · Ctrl+Shift+D  左右分屏
+            {welcomeLine([
+              [config().keybindings?.newTab, "新建标签"],
+              [config().keybindings?.splitRight, "左右分屏"],
+            ]) || "Ctrl+Shift+T  新建标签 · Ctrl+Shift+D  左右分屏"}
           </Text>
           <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 3 }}>
-            Ctrl+Shift+P  命令面板 · Ctrl+F  搜索回滚
+            {welcomeLine([
+              [config().keybindings?.commandPalette, "命令面板"],
+              [config().keybindings?.search, "搜索回滚"],
+            ]) || "Ctrl+Shift+P  命令面板 · Ctrl+F  搜索回滚"}
           </Text>
         </View>
       ) : null}
@@ -513,13 +529,8 @@ export function WelcomeBanner() {
 }
 
 function viewModeTerminalAndNotDismissed(): boolean {
-  // Read imported viewMode through run-safe check; welcome hides while settings/about open.
-  return !config().welcomeDismissed && isTerminalMode();
-}
-
-import { viewMode as _viewMode } from "./store";
-function isTerminalMode(): boolean {
-  return _viewMode() === "terminal";
+  // Read viewMode reactively; welcome hides while settings/about open.
+  return !config().welcomeDismissed && viewMode() === "terminal";
 }
 
 export function ToastBanner() {

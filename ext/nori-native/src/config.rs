@@ -277,7 +277,7 @@ pub fn load_from_file(path: &Path, detected_profiles: Vec<Profile>) -> LoadRepor
                 LoadReport {
                     config: cfg,
                     warning: Some(format!(
-                        "Configuration file was invalid and defaults were restored (backup at {}). Parse error: {err}",
+                        "配置文件格式无效，已备份原文件（{}）并恢复默认设置。解析错误：{err}",
                         bak.display()
                     )),
                     loaded_from_disk: false,
@@ -293,10 +293,9 @@ pub fn load_global(detected_profiles: Vec<Profile>) -> LoadReport {
 
 pub fn save_to_file(path: &Path, cfg: &AppConfig) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create config dir failed: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败：{e}"))?;
     }
-    let json =
-        serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize config failed: {e}"))?;
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| format!("序列化配置失败：{e}"))?;
     atomic_write(path, json.as_bytes())
 }
 
@@ -314,17 +313,17 @@ pub fn save_session_text(text: &str) -> Result<(), String> {
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create parent dir failed: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("创建父目录失败：{e}"))?;
     }
     let mut tmp_os = path.as_os_str().to_owned();
     tmp_os.push(format!(".tmp.{}", std::process::id()));
     let tmp = PathBuf::from(tmp_os);
-    fs::write(&tmp, bytes).map_err(|e| format!("write temp config failed: {e}"))?;
+    fs::write(&tmp, bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
     match replace_file(&tmp, path) {
         Ok(()) => Ok(()),
         Err(e) => {
             let _ = fs::remove_file(&tmp);
-            Err(format!("replace config failed: {e}"))
+            Err(format!("替换目标文件失败：{e}"))
         }
     }
 }

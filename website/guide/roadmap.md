@@ -1,51 +1,58 @@
-# Roadmap
+# 路线图
 
-Nori follows a disciplined, honest release cadence: features land only when they work reliably on real Windows native windows and pass automated tests.
+Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生窗口上稳定运行并通过自动化测试后，才会合并并发布，不画空洞的大饼。
 
-## v0.1.0 — Initial open-source release (2026-12-31)
+## v0.1.0 — 首个开源正式版（2026-12-31）
 
-- Native Win32 + Direct2D/DirectWrite terminal surface (Rust `nshm` custom component with Painter) and TSX shell UI.
-- ConPTY sessions with automatic pipe-fallback on broken `condrv` kernels; UTF-8 wire contract on ConPTY and GBK/auto support on pipes.
-- 24-bit truecolor, 256-color, bold/italic/underline/inverse, cursor shapes & modes, alternate screen, scroll regions, OSC 0/2 titles, OSC 7 CWD, BEL and bracketed paste.
-- CJK width-2 cells and combining characters, system monospace font fallback stack, IME cursor anchor positioning and composition preview badge.
-- Tabs, horizontal/vertical split trees with draggable dividers, neighbor focus shortcuts, close-active-process confirmation, exited-process restart card.
-- Command palette (`Ctrl+Shift+P`), scrollback search (`Ctrl+F`) with case toggle and match highlighting, context menu, 20 customizable keybindings.
-- Settings center with 8 color themes (`system` light/dark follow), profiles management, atomic JSON persistence, corruption fallback and session restore.
-- Three Windows x64 distributions: per-user Inno Setup `.exe` (`PrivilegesRequired=lowest`, `HKCU` Explorer right-click, silent upgrade/uninstall), portable `.zip` (`portable.flag` + `data\`), and signed MSIX `.msix`.
-- Ed25519-signed `latest.json` + per-asset SHA256/signature self-update with GitHub Pages mirror fallback and safe per-channel update/rollback.
-- Bilingual English & Simplified Chinese documentation site on GitHub Pages.
+- Win32 原生窗口 + Direct2D/DirectWrite 终端画面（Rust `nshm` 自定义组件基于 Painter 绘制）与 TSX 壳层 UI。
+- ConPTY 会话 + 内核 `condrv` 异常时自动管道回退；ConPTY 恒 UTF-8 线路编码，管道模式支持 UTF-8 / GBK / auto。
+- 24 位真彩色、256 色、粗体/斜体/下划线/反色、光标形状与显隐、application cursor 模式、bracketed paste、Alt 屏幕、滚动区域、OSC 0/2 窗口标题、OSC 7 当前目录、BEL。
+- CJK 宽字符（宽度 2）与组合字符处理、等宽字体回退栈、IME 光标锚点跟踪与组合预览浮条。
+- 多标签页、水平/垂直分屏树与可拖拽分隔条、相邻面板焦点快捷键、活跃进程关闭确认、Shell 退出占位重启卡。
+- 命令面板（`Ctrl+Shift+P`）、回滚搜索（`Ctrl+F`，大小写开关与匹配高亮）、右键菜单、20 组可配置快捷键。
+- 设置中心（8 套主题、`system` 自动跟随 Windows 亮暗模式、Profile 管理、原子 JSON 持久化与损坏容错、会话恢复）。
+- 三种 Windows x64 分发形态：按用户 Inno 安装版（免 UAC、HKCU 右键菜单、静默安装卸载）、绿色便携 `.zip`（`portable.flag` + `data\`）以及自签名 MSIX。
+- Ed25519 签名 `latest.json` + 资产级 SHA256/签名自更新，GitHub Pages 镜像回退与分渠道安全更新/回滚。
+- GitHub Pages 中英文全量双语官网与文档中心。
 
-## v0.1.1 — Brand & identity unified as Nori (2026-12-31)
+## v0.1.1 — 品牌与标识全面统一为 Nori（2026-12-31）
 
-- Repository renamed to `tiramission/nori`, official site moved to `https://tiramission.github.io/nori/` (`/nori/` base).
-- App ID / MSIX identity unified to `io.github.tiramission.nori`; updater endpoints, release tooling, About links and local dev path all use `nori`.
-- `TERM_PROGRAM_VERSION` and engine version diagnostics now derive from the Cargo package version.
+- GitHub 仓库更名为 `tiramission/nori`，官网迁移至 `https://tiramission.github.io/nori/`（base `/nori/`）。
+- 应用 / MSIX 包标识统一为 `io.github.tiramission.nori`；自更新源、发布脚本、关于页链接与本地开发路径全部统一为 `nori`。
+- `TERM_PROGRAM_VERSION` 与引擎诊断版本号改为直接读取 Cargo 包版本，杜绝版本号漂移。
 
-## Near-term — v0.2.x
+## v0.1.2 — 中文优先与产品打磨（2026-12-31）
 
-- **ConPTY reliability & input polish:**
-  - Refine `Alt+Enter` / fullscreen behavior and native window snap layouts (Win11 snap flyout hover on maximize button).
-  - Improve GBK→UTF-8 detection heuristics on mixed-encoding pipe output (rate-based heuristic instead of only per-chunk fallback).
-  - Extend IME testing to simulate native Win32 `WM_IME_COMPOSITION` events inside a virtual desktop test harness, validating real Microsoft Pinyin / Sogou candidate-window anchoring automatically.
-- **Terminal rendering enhancements:**
-  - Unicode box-drawing crispness (`┌─┐│` custom geometry rendering instead of glyph outlines to eliminate hairline seams).
-  - Ligature support for fonts like Cascadia Code / JetBrains Mono if compatible with cell grid layout, plus font-kerning override option.
-  - Sixel or Kitty graphics protocol investigation (evaluating compatibility with NSH Painter texture drawing).
-  - Hyperlink hover detection (OSC 8 explicit links first, implicit URL regex highlighting with `Ctrl+Click` gated by confirmation for safety).
-- **Workspace & tabs:**
-  - Drag-and-drop tab reordering and dragging a tab out to a new window (within `max: 4` window capability or relaxing to 8).
-  - Saved named workspaces (project layout presets with multiple splits, custom profiles, startup commands and working directories).
-  - Quake-style drop-down hotkey window (optional global hotkey with explicit user opt-in and `RegisterHotKey` conflict handling).
+- 官网改为中文优先：默认首页与中文文档位于 `/`，英文版位于 `/en/` 并在导航栏提供语言切换；旧 `/zh/` 链接通过跳转页兼容。
+- Inno 安装器内置官方简体中文语言文件并作为第一语言（English 保留为第二语言）；官网下载区的版本号改为从 `website/package.json` 单一来源读取，避免文案漂移。
+- 修复设置中心快捷键列表回显为动作名而非实际按键的问题；Shell 启动失败改为中文提示与可恢复的空态引导；Shell 退出占位卡兑现 Enter 重启；状态栏传输/编码标签、更新状态与配置文件损坏警告统一为中文并显式提示。
+- 补充语言路由、canonical/hreflang 与版本一致性的离线链接检查，文案与真实安装器/界面行为保持一致。
 
-## Mid-term — v0.3.x
+## 近期计划 — v0.2.x
 
-- **Plugin / theme ecosystem:** user theme JSON directory hot-loading (`themes/*.json`) so community palettes can be shared without compiling.
-- **Split layout persistence upgrades:** save & restore scrollback snippets on explicit user request, plus session tabs tree visualization sidebar.
-- **Code signing improvements:** apply for open-source code-signing sponsorship (for example SignPath Foundation) if eligible so SmartScreen friction disappears without users needing to buy certificates themselves — MSIX certificate docs will be updated to reflect any future signing chain honestly.
-- **ARM64 Windows native build:** add `aarch64-pc-windows-msvc` target to CI matrix once a clean GitHub-hosted or cross-compilation build pipeline is validated for `nsh` native runtime.
+- **ConPTY 可靠性与输入细节：**
+  - 优化 `Alt+Enter` 全屏与 Windows 11 Snap Layouts 原生窗口贴靠体验。
+  - 改进管道模式下 GBK 与 UTF-8 混合输出的启发式编码识别（基于样本概率而非简单分块回退）。
+  - 扩展 IME 自动化测试：在虚拟桌面测试环境中模拟原生 `WM_IME_COMPOSITION` 事件，自动验证微软拼音等输入法候选框真实锚点。
+- **终端绘制与协议增强：**
+  - Unicode 框线字符（`┌─┐│`）用几何矩形直接绘制替代字形轮廓，消除低 DPI 下的细线接缝。
+  - 评估在保持字符网格对齐前提下的连字（Ligature）支持。
+  - 调研 Sixel 或 Kitty 图形协议与 NSH Painter 纹理绘制能力的结合可行性。
+  - 超链接识别：优先支持 OSC 8 显式超链接，普通 URL 正则高亮需 `Ctrl+Click` 且默认弹确认防误跳钓鱼链接。
+- **工作区与标签页：**
+  - 标签页拖拽排序，以及拖出为新窗口（在窗口 `max` 能力配额内或适当放宽上限）。
+  - 命名工作区模板：保存多组标签/分屏布局、各自 Profile 和启动目录，一键打开整套开发环境。
+  - 可选的 Quake 风格下拉热键窗口（默认关闭，显式开启后使用 `RegisterHotKey` 并处理按键冲突）。
 
-## Non-goals (deliberate product scope)
+## 中期规划 — v0.3.x
 
-- **Not an Electron app:** we will not bundle Chromium or WebView2 to render terminal cells.
-- **No cloud account or mandatory sync:** your settings and history stay on your machine. Export/import `config.json` manually or use any file-sync tool you trust.
-- **No shell replacement:** Nori is a terminal *emulator* for PowerShell, cmd, WSL and other shells — it does not try to rewrite PowerShell's scripting language.
+- **主题生态：** 支持从用户目录热加载主题 JSON（`themes/*.json`），社区调色板无需重新编译即可分享。
+- **会话恢复增强：** 用户主动触发的回滚内容快照保存，以及标签/分屏树侧栏导航视图。
+- **代码签名改善：** 如果符合资格，申请开源代码签名赞助（例如 SignPath Foundation 等公益计划），尽量消除 SmartScreen 拦截体验；届时会同步、如实地更新 MSIX 与安装包签名链说明。
+- **Windows ARM64 原生构建：** 在确认 `nsh` 原生运行时 ARM64 构建链稳定后，在 CI 矩阵中加入 `aarch64-pc-windows-msvc` 目标。
+
+## 明确不做的方向（Non-goals）
+
+- **不做 Electron 套壳：** 不引入 Chromium 或 WebView2 来绘制终端格子。
+- **不做强制云账号与同步：** 你的配置与历史只属于本机。需要同步时自己拷贝或同步 `config.json` 文件即可。
+- **不替代 Shell 本身：** Nori 是终端**模拟器**（为 PowerShell、cmd、WSL 等提供终端环境），不重写 Shell 的脚本语言与生态。

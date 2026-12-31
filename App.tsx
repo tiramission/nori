@@ -55,7 +55,7 @@ import {
   WelcomeBanner,
 } from "./src/Overlays";
 import { installTestBridge } from "./src/testBridge";
-import { collectLeaves, shortCwd } from "./src/types";
+import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/types";
 
 let savedWindowRef: WindowRef | null = null;
 
@@ -436,10 +436,10 @@ function StatusBar() {
           testID="status-transport"
           style={{ fontSize: 10, color: ui().textMuted, marginLeft: 12, flexShrink: 0 }}
         >
-          {meta()?.transport === "pipe-fallback" ? "pipe-fallback" : "conpty"}
+          {transportLabel(meta()?.transport)}
         </Text>
         <Text style={{ fontSize: 10, color: ui().textMuted, marginLeft: 10, flexShrink: 0 }}>
-          {meta()?.encoding || "utf8"}
+          {encodingLabel(meta()?.encoding)}
         </Text>
       </View>
 
@@ -477,6 +477,72 @@ function StatusBar() {
   );
 }
 
+function NoSessionState() {
+  return (
+    <View
+      testID="no-session-state"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+      }}
+    >
+      <View
+        style={{
+          width: 460,
+          maxWidth: "92%",
+          backgroundColor: ui().surface,
+          borderWidth: 1,
+          borderColor: ui().border,
+          borderRadius: 12,
+          padding: 22,
+        }}
+      >
+        <Text style={{ fontSize: 16, fontWeight: "700", color: ui().text }}>没有可用的终端会话</Text>
+        <Text style={{ fontSize: 12, color: ui().textSecondary, marginTop: 8, lineHeight: 19 }}>
+          默认 Shell 可能未安装，或「设置 → Shell 配置」中的命令路径无效。请检查配置后重试，或在设置中切换默认 Shell。
+        </Text>
+        <View style={{ flexDirection: "row", marginTop: 16 }}>
+          <View
+            testID="no-session-newtab"
+            onPress={() => newTab()}
+            style={{
+              backgroundColor: ui().accent,
+              borderRadius: 6,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              marginRight: 8,
+              cursor: "pointer",
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "600", color: ui().accentText }}>新建标签页</Text>
+          </View>
+          <View
+            testID="no-session-settings"
+            onPress={() => openSettings("profiles")}
+            style={{
+              backgroundColor: ui().surfaceAlt,
+              borderWidth: 1,
+              borderColor: ui().border,
+              borderRadius: 6,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              cursor: "pointer",
+            }}
+          >
+            <Text style={{ fontSize: 12, color: ui().text }}>打开 Shell 设置</Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function MainShell() {
   // Reactive global keyboard shortcuts driven by persisted keybindings config.
   effect(() => {
@@ -497,8 +563,12 @@ function MainShell() {
       }
     };
 
+    // The terminal's hidden input takes text focus; app shortcuts must still fire there.
+    // In settings/about views or over an input overlay, text fields keep their keys.
+    const terminalWhen: "always" | "notEditing" =
+      viewMode() === "terminal" && !commandOpen() && !searchOpen() ? "always" : "notEditing";
     for (const action of Object.keys(kb)) {
-      bindSafe(kb[action], () => dispatchAction(action), "notEditing");
+      bindSafe(kb[action], () => dispatchAction(action), terminalWhen);
     }
 
     // Dedicated Escape handling for non-text views.
@@ -572,6 +642,8 @@ function MainShell() {
         <Each of={tabs()} key={(t) => t.key}>
           {(item) => <TabWorkspace tabKey={item().key} />}
         </Each>
+
+        {tabs().length === 0 && viewMode() === "terminal" ? <NoSessionState /> : null}
 
         {viewMode() === "settings" ? <SettingsView /> : null}
         {viewMode() === "about" ? <AboutView /> : null}

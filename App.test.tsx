@@ -215,6 +215,17 @@ async function resetWorkspace(app: App): Promise<any> {
 
 beforeAll(async () => {
   sharedApp = await openFresh();
+  // Tests share one app instance; always start from deterministic defaults even if a
+  // previous run left customized config on disk.
+  try {
+    await bridge(sharedApp, "resetConfig");
+    await sharedApp.wait(200);
+    await bridge(sharedApp, "setConfig", {
+      patch: { autoCheckUpdates: false, welcomeDismissed: true, restoreSession: false, theme: "nori-aurora", fontSize: 14 },
+    });
+  } catch {
+    // Reset is best-effort; individual tests set what they need.
+  }
 }, 60000);
 
 test("boots PowerShell with UTF-8 CJK and ANSI color, supports search and right-click context menu", async () => {
@@ -490,7 +501,10 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   expect(app.shows(`id:pane-exited-${paneId2}`)).toBe(true);
   expect(app.shows(`id:pane-restart-${paneId2}`)).toBe(true);
 
-  await app.press(`id:pane-restart-${paneId2}`);
+  // Exited-card offers click restart AND Enter restart after focusing the pane below the card.
+  await app.press(`id:term-input-${paneId2}`, { position: { x: 40, y: 300 } }).catch(() => {});
+  await app.wait(200);
+  await app.keyboard.press("enter");
   await app.wait(1500);
   const sRestart = await waitForState(
     app,
@@ -568,10 +582,14 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   await app.press("id:settings-tab-keybindings");
   await app.waitFor("id:shortcuts-json-input", { timeout: 5000 });
   expect(app.shows("id:kb-row-newTab")).toBe(true);
+  // Keybinding rows must display the configured shortcut (not the action name).
+  expect(app.texts("id:kb-row-newTab").join(" ")).toContain("Ctrl+Shift+T");
   const curKb = (await state(app)).config.keybindings;
   const nextKb = { ...curKb, newTab: "ctrl+shift+n" };
   const kbRes = await bridge(app, "setConfig", { patch: { keybindings: nextKb } });
   expect(kbRes.saved.keybindings.newTab).toBe("ctrl+shift+n");
+  await app.wait(200);
+  expect(app.texts("id:kb-row-newTab").join(" ")).toContain("Ctrl+Shift+N");
 
   await bridge(app, "setViewMode", { mode: "terminal" });
   const tabsBefore = (await state(app)).tabs.length;
@@ -585,16 +603,79 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   expect(disk2.config.fontSize).toBe(fBefore + 1);
   expect(disk2.config.keybindings.newTab).toBe("ctrl+shift+n");
 
-  // Corrupted on-disk config fault tolerance (write broken file via exportBuffer destination? use Rust unit coverage + reloadConfig non-throw).
+  // Corrupted on-disk config: recovery warning is surfaced in state and in the settings banner.
+  const corruptRes = await bridge(app, "writeRawConfigFile", { text: "{ not valid json" });
+  expect(typeof corruptRes.path).toBe("string");
+  const reloadRes = await bridge(app, "reloadConfig");
+  expect(String(reloadRes.configNotice || "")).toContain("配置文件");
+  await app.wait(250);
+  const sCorrupt = await state(app);
+  expect(String(sCorrupt.configNotice || "")).toContain("配置文件");
   await bridge(app, "setViewMode", { mode: "settings" });
+  await app.waitFor("id:config-notice", { timeout: 5000 });
+  expect(app.shows("id:config-notice")).toBe(true);
+  expect(app.texts("id:config-notice").join(" ")).toContain("配置文件");
   await app.press("id:settings-tab-system");
   await app.wait(120);
   await app.press("id:reset-config-btn");
   await app.wait(300);
+  expect((await state(app)).configNotice).toBe("");
+  expect(app.shows("id:config-notice")).toBe(false);
   const sReset = await state(app);
   expect(sReset.config.theme).toBe("system");
   expect(sReset.config.fontSize).toBe(14);
   expect(sReset.config.autoCheckUpdates).toBe(true);
+
+  // Broken Shell profile: creating a tab fails gracefully with a Chinese toast and keeps existing tabs.
+  await bridge(app, "setViewMode", { mode: "terminal" });
+  const stBase = await state(app);
+  const badProfile = {
+    id: "bad",
+    name: "损坏的 Shell",
+    command: "C:\\definitely-missing-nori\\nope.exe",
+    args: [],
+    cwd: null,
+    env: {},
+    encoding: "utf8",
+    icon: "cmd",
+  };
+  await bridge(app, "setConfig", {
+    patch: {
+      profiles: [...stBase.config.profiles, badProfile],
+      defaultProfileId: "bad",
+      autoCheckUpdates: false,
+      welcomeDismissed: true,
+      restoreSession: false,
+    },
+  });
+  let badErr = "";
+  try {
+    await bridge(app, "newTab", { profileId: "bad" });
+  } catch (e) {
+    badErr = String(e);
+  }
+  expect(badErr).toContain("newTab failed");
+  await app.wait(250);
+  const sBad = await state(app);
+  expect(sBad.tabs.length).toBe(stBase.tabs.length);
+  expect(app.texts("id:toast-banner").join(" ")).toContain("无法启动 Shell");
+
+  // Closing the last tab when the default profile is broken lands on a recoverable empty state.
+  for (const t of sBad.tabs) {
+    await bridge(app, "closeTab", { tabKey: t.key });
+  }
+  await app.waitFor("id:no-session-state", { timeout: 5000 });
+  expect(app.shows("id:no-session-state")).toBe(true);
+  expect(app.shows("id:no-session-newtab")).toBe(true);
+  expect(app.shows("id:no-session-settings")).toBe(true);
+  await app.press("id:no-session-settings");
+  await app.waitFor("id:settings-view", { timeout: 5000 });
+  expect(app.shows("id:settings-view")).toBe(true);
+
+  // Restore healthy defaults and a single live shell for the remaining tests.
+  await bridge(app, "resetConfig");
+  await bridge(app, "newTab", {});
+  await resetWorkspace(app);
 
   // Restore test-friendly config without auto-update network calls.
   await bridge(app, "setConfig", { patch: { autoCheckUpdates: false, welcomeDismissed: true, restoreSession: false, theme: "nori-aurora", fontSize: 14 } });
@@ -714,6 +795,12 @@ test("narrow 700x500 window and About page layouts stay inside viewport without 
 
 afterAll(async () => {
   for (const a of openedApps) {
+    try {
+      await bridge(a, "resetConfig");
+      await a.wait(100);
+    } catch {
+      // already closed
+    }
     try {
       await bridge(a, "closeAllSessions");
     } catch {

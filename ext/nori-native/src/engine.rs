@@ -504,7 +504,7 @@ fn normalize_profile_arg(profile_arg: &str) -> Result<Profile, String> {
     let trimmed = profile_arg.trim();
     let mut profile = if trimmed.starts_with('{') {
         serde_json::from_str::<Profile>(trimmed)
-            .map_err(|e| format!("Invalid profile JSON: {e}"))?
+            .map_err(|e| format!("Shell 配置 JSON 无效：{e}"))?
     } else if trimmed.is_empty() {
         app_config().default_profile()
     } else {
@@ -519,7 +519,7 @@ fn normalize_profile_arg(profile_arg: &str) -> Result<Profile, String> {
         profile.id = "custom".to_string();
     }
     if profile.command.trim().is_empty() {
-        return Err("Profile command is empty".to_string());
+        return Err("Shell 配置的命令为空".to_string());
     }
     Ok(profile)
 }
@@ -591,7 +591,7 @@ pub fn close_tab_sessions(ids: &[u32]) -> u32 {
 }
 
 pub fn restart_session(id: u32) -> Result<u32, String> {
-    let old = get_session(id).ok_or_else(|| format!("Session {id} not found"))?;
+    let old = get_session(id).ok_or_else(|| format!("会话 {id} 不存在或已关闭"))?;
     let profile = old.profile.clone();
     let enc = old.encoding;
     let cfg = app_config();
@@ -712,10 +712,10 @@ pub fn write_key(
 
 pub fn paste(id: u32, text: &str, confirmed: bool) -> String {
     let Some(s) = get_session(id) else {
-        return json!({"status": "error", "error": "Session not found"}).to_string();
+        return json!({"status": "error", "error": "会话不存在或已关闭"}).to_string();
     };
     if !s.pty.is_running() {
-        return json!({"status": "error", "error": "Process has exited"}).to_string();
+        return json!({"status": "error", "error": "Shell 进程已退出，无法粘贴"}).to_string();
     }
     let cfg = app_config();
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -1161,7 +1161,7 @@ pub fn poll_clipboard(id: u32) -> String {
 }
 
 pub fn export_buffer(id: u32, dest_path: &str) -> Result<String, String> {
-    let s = get_session(id).ok_or_else(|| "Session not found".to_string())?;
+    let s = get_session(id).ok_or_else(|| "会话不存在或已关闭".to_string())?;
     let content = {
         let st = lock(&s.state);
         let total = st.grid.total_lines();
@@ -1476,6 +1476,7 @@ pub fn reload_config_from_disk_json() -> String {
     let mut out: Value =
         serde_json::from_str(&load_config_state_json()).unwrap_or_else(|_| json!({}));
     if let Some(obj) = out.as_object_mut() {
+        obj.insert("ok".into(), json!(true));
         obj.insert("warning".into(), json!(report.warning));
     }
     out.to_string()

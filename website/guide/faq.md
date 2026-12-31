@@ -1,40 +1,49 @@
-# FAQ
+# 常见问题 FAQ
 
-### Does Nori use a web view or Electron?
+### Nori 用的是什么界面技术？是套壳 Web 页面或 Electron 吗？
 
-No. Nori uses **NSH 0.12.0's Native backend exclusively**: real Win32 windows, native NSH UI views and native `TerminalSurface` custom component painting via **Direct2D/DirectWrite** (Painter API). There is no Electron, no Chromium Embedded Framework and no webview2 app shell. TSX components run on embedded QuickJS with `signal`/`computed`/`effect` reactivity and cross into Rust `nshm` only for batched snapshots and commands — never character-by-character per frame.
+不是。Nori 只使用 **NSH 0.12.0 的 Native 后端**：真正的 Win32 窗口、原生 NSH 视图组件和自定义 `TerminalSurface` 原生组件（通过 Painter 接口走 **Direct2D/DirectWrite** 绘制）。没有 Electron、没有 Chromium Embedded Framework、没有 WebView2 应用壳。TSX 组件运行在嵌入式 QuickJS 上（`signal`/`computed`/`effect` 响应式），只在批量快照和指令边界与 Rust `nshm` 通信，绝不逐字符跨桥传输。
 
-### Why does my status bar say `pipe-fallback` instead of `conpty`?
+### 为什么状态栏显示 `pipe-fallback` 而不是 `conpty`？
 
-Nori tries Windows ConPTY (`CreatePseudoConsole`) first. On healthy Windows 10/11 machines it uses ConPTY. On some virtual machines, sandboxes, or kernels with a broken `condrv` driver, `CreatePseudoConsole` fails with `0x80070006` (invalid handle). Rather than failing to start a shell at all, Nori logs a warning and automatically spawns your shell over redirected pipes (`pipe-fallback`) with an embedded interactive PowerShell loop (for `pwsh`/`powershell`) so commands, ANSI colors, UTF-8 Chinese text and `Ctrl+C` still work. Status bar displays `pipe-fallback` honestly whenever this happens.
+Nori 优先尝试 Windows 原生 ConPTY（`CreatePseudoConsole`）。在健康的 Windows 10/11 机器上走真实 ConPTY。但在部分虚拟机、沙箱或内核 `condrv` 驱动异常的机器上，`CreatePseudoConsole` 会返回 `0x80070006`（句柄无效）错误。与其直接报错打不开 Shell，Nori 会记录一条警告日志，并自动通过重定向管道拉起 Shell（`pipe-fallback`）：对 PowerShell 使用内置交互式循环，命令执行、ANSI 颜色、UTF-8 中文和 `Ctrl+C` 中断都能正常工作。只要回退到管道传输，状态栏就会诚实地显示 `pipe-fallback`。
 
-On healthy `conpty` transport, Nori also avoids legacy-encoding mojibake by always decoding the ConPTY VT byte stream as UTF-8 (ConPTY converts Windows console UTF-16 into UTF-8 by design, even when a child `cmd.exe` runs under CP936).
+在真实 ConPTY 通道下，ConPTY 按 Windows 设计会把控制台的 UTF-16 字符流转换成 UTF-8 字节流，因此 Nori 在 ConPTY 上**恒按 UTF-8 解码/编码线路数据**，即使子进程 `cmd.exe` 跑在 CP936 代码页下也不会出现乱码。
 
-### Why did `ipconfig` or `ping` output look garbled?
+### 为什么 `ipconfig` 或 `ping` 的输出出现过乱码？
 
-- In `pipe-fallback` transport with profile encoding set to `utf8` (the default for the `powershell-7` profile), native GBK tools that bypass PowerShell string conversion can emit raw GBK bytes. Switch that profile's encoding to `auto` or `gbk` in **Settings → Profiles**, or run `chcp 65001` inside `cmd`.
-- On `conpty` transport, byte streams are always UTF-8 by Windows contract, so Chinese `ipconfig`/`ping` output is decoded as UTF-8 and renders cleanly.
+- 在 `pipe-fallback` 模式下，如果某个 Profile 编码设为 `utf8`（`powershell-7` 的默认值），而原生控制台工具绕过 PowerShell 字符串编码直接输出 GBK 原始字节，就可能出现乱码。可以到 **设置 → Profiles** 把该 Profile 编码改成 `auto` 或 `gbk`，或者在 `cmd` 里执行 `chcp 65001` 切到 UTF-8 代码页。
+- 在 ConPTY 通道下字节流按 Windows 契约恒为 UTF-8，中文 `ipconfig`/`ping` 输出会按 UTF-8 正确解码显示。
 
-### Why did multi-line paste insert text without running the last line on real ConPTY?
+### 为什么在真实 ConPTY 下多行粘贴后没有直接执行最后一行？
 
-That's standard terminal safety and bracketed-paste behavior: in PSReadLine/readline with bracketed paste enabled, pasted newlines enter the editor's multi-line buffer so you can review what you're about to run and press **Enter** yourself. Nori intentionally does **not** append an Enter on ConPTY so pastes never execute blindly. When `pasteConfirmMultiline` is enabled, Nori still asks for confirmation before sending the text at all. On pipe fallback (`ReadLine()` loop without line editor), pastes are newline-terminated so every line completes cleanly.
+这是标准终端的安全和 bracketed paste 行为：在启用了 bracketed paste 的 PSReadLine/readline 中，粘贴的换行会进入编辑器的多行缓冲，让你**先审阅要执行什么，再自己按回车确认**。Nori 在 ConPTY 上**故意不追加回车**，保证粘贴绝不盲目执行命令。开启 `pasteConfirmMultiline` 时，Nori 还会在发送前额外确认一次。而在管道回退模式（没有行编辑器、只有 `ReadLine()` 循环）下，粘贴会自动补末尾换行，使每一行都能完整执行。
 
-### MSIX won't install — "This app package's publisher certificate could not be verified" (`0x800B0109` / CERT_E_UNTRUSTEDROOT)
+### 安装 MSIX 报错 `0x800B0109`（证书链不受信任 / publisher certificate could not be verified）怎么办？
 
-You must import the release's `Nori.cer` into **TrustedPeople** for your current user before installing the `.msix` (or double-clicking `Nori.cer` → Install Certificate → Current User → Place all certificates in → **Trusted People**). Without that step Windows does not trust self-signed certificates for MSIX sideloading. Do **not** import it into **Trusted Root Certification Authorities (Root)**. Full commands are on the [Installation & Uninstall](./installation.html) page.
+在侧载 `.msix` 之前，你需要把该 Release 附带的 `Nori.cer` 导入**当前用户的 `受信任的人`（TrustedPeople）**存储：
 
-### Windows SmartScreen says "Windows protected your PC"
+```powershell
+Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
+```
 
-Nori is an open-source project without a paid commercial EV/OV code-signing certificate, so new releases do not have SmartScreen reputation built up yet. Verify the SHA256 checksum against `SHA256SUMS.txt` on the release page, then click **More info → Run anyway**. Nori will never ask you to disable Windows Defender or SmartScreen globally.
+不导入时 Windows 不信任自签名证书安装的 MSIX。也可以双击 `Nori.cer` → 安装证书 → 当前用户 → 将所有证书放入下列存储 → **受信任的人**。
 
-### Does Nori support window background opacity?
+注意：**不要**导入到 **受信任的根证书颁发机构（Trusted Root Certification Authorities / Root）**——那会让这张自签名证书变成你系统的根 CA，是不必要的安全风险。详细说明见[安装与卸载](./installation.html)。
 
-No — and it won't pretend to. NSH 0.12's Win32 native host does not expose layered window alpha compositing for app windows. Nori fixes opacity at `1` (100% opaque) and shows a clear note in Settings instead of a non-functional slider.
+### Windows SmartScreen 弹出“Windows 已保护你的电脑”怎么办？
 
-### How do I open Nori from Windows File Explorer?
+Nori 是开源项目，没有购买商业 EV/OV 代码签名证书，新版本没有积累 SmartScreen 信誉。请先对照 Release 页面上的 `SHA256SUMS.txt` 核对下载文件的 SHA256 值，确认无误后点击 **更多信息（More info）→ 仍要运行（Run anyway）**。Nori 绝不会引导你去关闭全局杀毒软件或 SmartScreen 防护。
 
-If you installed via the Inno Setup installer, right-click any folder in Explorer (or inside an open folder's background) and choose **Open in Nori**. If you use Portable Mode or turned off registry integration, enable **Windows 资源管理器右键菜单 (Explorer context menu)** in **Settings** — Standard mode writes only `HKCU` keys and never requires admin elevation. Portable mode intentionally never touches the registry.
+### Nori 支持调整窗口背景透明度吗？
 
-### Where are logs and how do I report a bug?
+不支持——我们也不会假装支持。NSH 0.12 的 Win32 原生宿主没有暴露分层窗口 Alpha 合成接口。Nori 固定为 `1`（100% 不透明），并在设置页明确标注这一限制，而不是放一个拖动后毫无效果的滑块。
 
-Logs are written as local text files in `%LOCALAPPDATA%\Nori\logs` (Standard Mode) or `<exe-dir>\data\logs` (Portable Mode). Open **关于 (About)** in the top bar and click **复制诊断信息 (Copy diagnostics)** — it copies app version, build, OS, transport channel, paths, font settings and session metadata to your clipboard. Open an issue at [tiramission/nori](https://github.com/tiramission/nori/issues) with that info. Nothing is uploaded automatically.
+### 怎么在 Windows 资源管理器右键里打开 Nori？
+
+- 如果你用的是 Inno Setup 安装版，右键任意文件夹或文件夹空白区域，点击 **在此处打开 Nori / Open in Nori** 即可。
+- 如果你用绿色便携版，或者之前关掉了右键菜单集成：标准模式下可在 **设置** 里一键开启“资源管理器右键菜单”，只写 `HKCU` 注册表，不需要管理员权限；**便携模式刻意不改注册表**，所以该开关在便携模式下禁用。
+
+### 日志在哪里？怎么提交 Bug 反馈？
+
+日志写入本地文本文件：标准模式在 `%LOCALAPPDATA%\Nori\logs`，便携模式在 `<exe目录>\data\logs`。打开顶部栏的 **关于** 页面，点击 **复制诊断信息**——它会把产品版本、构建信息、系统信息、传输通道（conpty 或 pipe-fallback）、路径、字体配置和会话元数据复制到剪贴板。带着这份信息到 [tiramission/nori](https://github.com/tiramission/nori/issues) 提 Issue 即可。Nori 不会自动上传任何内容。

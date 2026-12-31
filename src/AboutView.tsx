@@ -74,11 +74,15 @@ function updateStatusText(): string {
     case "available": return `发现新版本 v${st.latestVersion ?? ""}`;
     case "downloading": return `正在下载更新包… ${Math.round(st.progress || 0)}%`;
     case "verifying": return "正在验证签名与 SHA-256…";
+    case "staging": return "正在校验并准备更新包…";
     case "ready":
-    case "downloaded": return `v${st.latestVersion ?? ""} 已下载并通过验签，可重启更新`;
+    case "downloaded":
+    case "ready-to-apply":
+    case "readyToApply": return `v${st.latestVersion ?? ""} 已准备就绪，重启后完成更新`;
     case "applying": return "正在安装更新…";
     case "error": return `更新检查失败：${st.error || "未知错误"}`;
-    default: return st.status && st.status !== "idle" ? `${st.status} ${st.latestVersion ? `v${st.latestVersion}` : ""}` : "点击“检查更新”查询官方稳定版";
+    case "idle": return "点击“检查更新”查询官方稳定版";
+    default: return st.latestVersion ? `正在处理更新（v${st.latestVersion}）…` : "正在处理更新…";
   }
 }
 
@@ -187,9 +191,15 @@ export function AboutView() {
                   setTimeout(() => refreshUpdateState(), 3500);
                 }}
               />
-              {updateState().status === "ready" || updateState().status === "downloaded" || updateState().status === "available" ? (
+              {updateState().status === "ready" || updateState().status === "downloaded" || updateState().status === "readyToApply" || updateState().status === "available" ? (
                 <Btn
-                  label={Term.isMsix() ? "下载 / 安装 MSIX 更新" : "重启并更新到最新版"}
+                  label={
+                    Term.isMsix()
+                      ? "下载并安装 MSIX 更新"
+                      : updateState().status === "available"
+                        ? `下载并安装 v${updateState().latestVersion ?? "最新版"}`
+                        : "重启并更新到最新版"
+                  }
                   testId="about-apply-update"
                   primary={true}
                   onPress={() => applyUpdateNow()}

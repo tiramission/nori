@@ -317,12 +317,12 @@ impl ConPty {
             let mut h_out_write = HANDLE::default();
 
             if CreatePipe(&mut h_in_read, &mut h_in_write, None, 65536).is_err() {
-                return Err("CreatePipe (input) failed".to_string());
+                return Err("创建输入管道失败".to_string());
             }
             if CreatePipe(&mut h_out_read, &mut h_out_write, None, 65536).is_err() {
                 close_raw_handle(h_in_read);
                 close_raw_handle(h_in_write);
-                return Err("CreatePipe (output) failed".to_string());
+                return Err("创建输出管道失败".to_string());
             }
 
             let size = COORD {
@@ -337,7 +337,7 @@ impl ConPty {
                     close_raw_handle(h_out_read);
                     close_raw_handle(h_out_write);
                     return Err(format!(
-                        "CreatePseudoConsole failed: {e} (0x{:08X})",
+                        "创建伪控制台失败：{e}（0x{:08X}）",
                         e.code().0 as u32
                     ));
                 }
@@ -356,7 +356,7 @@ impl ConPty {
             let _ = InitializeProcThreadAttributeList(None, 1, None, &mut attr_size);
             if attr_size == 0 {
                 cleanup_all();
-                return Err("InitializeProcThreadAttributeList size query failed".to_string());
+                return Err("初始化进程属性列表（大小查询）失败".to_string());
             }
             let words = attr_size.div_ceil(std::mem::size_of::<usize>());
             let mut attr_buf = vec![0usize; words.max(16)];
@@ -365,7 +365,7 @@ impl ConPty {
             );
             if InitializeProcThreadAttributeList(Some(list), 1, None, &mut attr_size).is_err() {
                 cleanup_all();
-                return Err("InitializeProcThreadAttributeList init failed".to_string());
+                return Err("初始化进程属性列表失败".to_string());
             }
 
             let hpc_raw = hpc.0;
@@ -382,7 +382,7 @@ impl ConPty {
             {
                 DeleteProcThreadAttributeList(list);
                 cleanup_all();
-                return Err("UpdateProcThreadAttribute(PSEUDOCONSOLE) failed".to_string());
+                return Err("绑定伪控制台属性失败".to_string());
             }
 
             let cmdline = build_command_line(command, args);
@@ -446,7 +446,7 @@ impl ConPty {
                 Err(e) => {
                     cleanup_all();
                     close_raw_handle(h_out_read);
-                    Err(format!("CreateProcessW({command}) failed: {e}"))
+                    Err(format!("启动进程失败（{command}）：{e}"))
                 }
             }
         }
@@ -472,11 +472,11 @@ impl ConPty {
             let mut h_out_write = HANDLE::default();
 
             CreatePipe(&mut h_in_read, &mut h_in_write, Some(&sa), 65536)
-                .map_err(|e| format!("PipeFallback CreatePipe(stdin) failed: {e}"))?;
+                .map_err(|e| format!("管道模式创建标准输入管道失败：{e}"))?;
             if let Err(e) = CreatePipe(&mut h_out_read, &mut h_out_write, Some(&sa), 65536) {
                 close_raw_handle(h_in_read);
                 close_raw_handle(h_in_write);
-                return Err(format!("PipeFallback CreatePipe(stdout) failed: {e}"));
+                return Err(format!("管道模式创建标准输出管道失败：{e}"));
             }
 
             // Child inherits h_in_read and h_out_write ONLY.
@@ -527,7 +527,7 @@ impl ConPty {
             let _ = InitializeProcThreadAttributeList(None, 1, None, &mut attr_size);
             if attr_size == 0 {
                 cleanup_pipes();
-                return Err("InitializeProcThreadAttributeList size query failed (pipe)".into());
+                return Err("管道模式初始化进程属性列表（大小查询）失败".into());
             }
             let words = attr_size.div_ceil(std::mem::size_of::<usize>());
             let mut attr_buf = vec![0usize; words.max(16)];
@@ -536,7 +536,7 @@ impl ConPty {
             );
             if InitializeProcThreadAttributeList(Some(list), 1, None, &mut attr_size).is_err() {
                 cleanup_pipes();
-                return Err("InitializeProcThreadAttributeList init failed (pipe)".into());
+                return Err("管道模式初始化进程属性列表失败".into());
             }
             let handle_list: Vec<HANDLE> = vec![h_in_read, h_out_write];
             if UpdateProcThreadAttribute(
@@ -552,7 +552,7 @@ impl ConPty {
             {
                 DeleteProcThreadAttributeList(list);
                 cleanup_pipes();
-                return Err("UpdateProcThreadAttribute(HANDLE_LIST) failed".into());
+                return Err("管道模式绑定句柄继承列表失败".into());
             }
 
             let mut pi: PROCESS_INFORMATION = std::mem::zeroed();
@@ -594,9 +594,7 @@ impl ConPty {
                 Err(e) => {
                     close_raw_handle(h_in_write);
                     close_raw_handle(h_out_read);
-                    Err(format!(
-                        "PipeFallback CreateProcessW({command}) failed: {e}"
-                    ))
+                    Err(format!("管道模式启动进程失败（{command}）：{e}"))
                 }
             }
         }
@@ -632,11 +630,11 @@ impl ConPty {
         }
         let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         if self.io_closed.load(Ordering::Relaxed) {
-            return Err("session is closed".to_string());
+            return Err("会话已关闭".to_string());
         }
         let h = self.h_in_write.load(Ordering::Relaxed);
         if h == 0 {
-            return Err("input pipe is closed".to_string());
+            return Err("输入管道已关闭".to_string());
         }
         let handle = handle_from_isize(h);
         let mut offset = 0usize;
@@ -646,10 +644,10 @@ impl ConPty {
             let mut written: u32 = 0;
             unsafe {
                 WriteFile(handle, Some(chunk), Some(&mut written), None)
-                    .map_err(|e| format!("PTY write failed: {e}"))?;
+                    .map_err(|e| format!("写入终端失败：{e}"))?;
             }
             if written == 0 {
-                return Err("PTY write wrote 0 bytes".to_string());
+                return Err("写入终端失败：写入了 0 字节".to_string());
             }
             offset += written as usize;
         }
@@ -688,7 +686,7 @@ impl ConPty {
             Y: (rows as i32).clamp(1, 1000) as i16,
         };
         unsafe { ResizePseudoConsole(HPCON(h), coord) }
-            .map_err(|e| format!("ResizePseudoConsole failed: {e}"))
+            .map_err(|e| format!("调整终端尺寸失败：{e}"))
     }
 
     pub fn is_running(&self) -> bool {
@@ -787,14 +785,14 @@ pub fn read_available_chunk(h_out_read: isize, buf: &mut [u8]) -> Result<usize, 
         let h = handle_from_isize(h_out_read);
         let mut avail: u32 = 0;
         PeekNamedPipe(h, None, 0, None, Some(&mut avail), None)
-            .map_err(|e| format!("PeekNamedPipe failed: {e}"))?;
+            .map_err(|e| format!("读取终端输出失败（PeekNamedPipe）：{e}"))?;
         if avail == 0 {
             return Ok(0);
         }
         let want = (avail as usize).min(buf.len()).max(1);
         let mut nread: u32 = 0;
         ReadFile(h, Some(&mut buf[..want]), Some(&mut nread), None)
-            .map_err(|e| format!("ReadFile failed: {e}"))?;
+            .map_err(|e| format!("读取终端输出失败（ReadFile）：{e}"))?;
         Ok(nread as usize)
     }
 }
