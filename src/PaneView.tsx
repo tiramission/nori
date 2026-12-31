@@ -593,7 +593,7 @@ export function PaneView(props: PaneProps) {
         style={{
           flex: 1,
           position: "relative",
-          backgroundColor: C().background,
+          backgroundColor: materialActive() ? "transparent" : C().background,
           overflow: "hidden",
           paddingLeft: TERM_PAD_L,
           paddingRight: TERM_PAD_R,
@@ -640,6 +640,7 @@ export function PaneView(props: PaneProps) {
           fontFamily={config().fontFamily}
           cursorBlink={config().cursorBlink}
           focused={localFocus() && props.isFocused}
+          transparentBackground={materialActive()}
           style={{ width: "100%", height: "100%" }}
         />
 

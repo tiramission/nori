@@ -1170,6 +1170,21 @@ fn path_to_file_uri(path: &Path) -> String {
         out
     }
     let normalized = path.to_string_lossy().replace('\\', "/");
+    // `fs::canonicalize` on Windows returns a verbatim extended-length path such as
+    // `\\?\C:\...` or `\\?\UNC\server\share\...`. Encoding the `?` would produce an
+    // invalid host (`file://%3F/C:/...`), so strip the verbatim prefix before encoding.
+    let normalized = if let Some(rest) = normalized.strip_prefix("//?/") {
+        if rest
+            .get(..4)
+            .is_some_and(|p| p.eq_ignore_ascii_case("UNC/"))
+        {
+            format!("//{}", &rest[4..])
+        } else {
+            rest.to_string()
+        }
+    } else {
+        normalized
+    };
     if let Some(rest) = normalized.strip_prefix("//") {
         let (host, tail) = rest.split_once('/').unwrap_or((rest, ""));
         return format!("file://{}/{}", encode(host), encode(tail));
@@ -1439,6 +1454,39 @@ mod tests {
             path_to_file_uri(Path::new(r"\\server\share\dir\a.msix")),
             "file://server/share/dir/a.msix"
         );
+        // `fs::canonicalize` returns verbatim paths; the `\\?\` prefix must not leak into the URI.
+        assert_eq!(
+            path_to_file_uri(Path::new(
+                r"\\?\C:\Users\Alice Smith\AppData\Local\Nori\cache\updates\v0.1.9\update #1.msix"
+            )),
+            "file:///C:/Users/Alice%20Smith/AppData/Local/Nori/cache/updates/v0.1.9/update%20%231.msix"
+        );
+        assert_eq!(
+            path_to_file_uri(Path::new(r"\\?\UNC\server\share\dir\a.msix")),
+            "file://server/share/dir/a.msix"
+        );
+        assert_eq!(
+            path_to_file_uri(Path::new(r"\\?\c:\dev\nori\更新.msix")),
+            "file:///c:/dev/nori/%E6%9B%B4%E6%96%B0.msix"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn canonicalized_windows_path_produces_valid_file_uri() {
+        let dir = std::env::temp_dir().join(format!("nori-uri-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let file = dir.join("update #1.msix");
+        fs::write(&file, b"x").expect("write temp msix");
+        let abs = fs::canonicalize(&file).expect("canonicalize temp msix");
+        let uri = path_to_file_uri(&abs);
+        assert!(uri.starts_with("file:///"), "unexpected uri: {uri}");
+        assert!(!uri.contains("%3F"), "verbatim prefix leaked: {uri}");
+        assert!(
+            uri.ends_with("/update%20%231.msix"),
+            "unexpected uri: {uri}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

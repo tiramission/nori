@@ -29,7 +29,7 @@ Nori is an open-source project without a paid commercial EV/OV code-signing cert
 
 ### Does Nori support window background transparency?
 
-In two parts. **Numeric 0–100% whole-window dimming: no** — NSH 0.12's Win32 host exposes no layered-window alpha / whole-window opacity API, so Nori ships no misleading opacity slider; `windowOpacity` stays only as a legacy config field. **System backdrop materials: yes** — NSH 0.12.0 publicly supports Windows 11 DWM system backdrops (build 22621+), and Nori offers **Solid (default) / Mica / Mica Alt** in Settings → Appearance & Fonts (`windowBackdrop` in `config.json`). The material shows through window chrome and Settings/About canvases while terminal text keeps its solid high-contrast background; older Windows builds fall back to solid.
+In two parts. **Numeric 0–100% whole-window dimming: no** — NSH 0.12's Win32 host exposes no layered-window alpha / whole-window opacity API, so Nori ships no misleading opacity slider; `windowOpacity` stays only as a legacy config field. **System backdrop materials: yes** — NSH 0.12.0 publicly supports Windows 11 DWM system backdrops (build 22621+), and Nori offers **Solid (default) / Mica / Mica Alt** in Settings → Appearance & Fonts (`windowBackdrop` in `config.json`). The material applies globally across the window, including the title bar, tab bar, status bar, pane headers, the terminal body and Settings/About backgrounds; Settings cards, menus and dialogs stay solid for readability, and a two-phase transition keeps switching back to solid flicker-free. Older Windows builds fall back to solid.
 
 ### How do I open Nori from Windows File Explorer?
 

@@ -85,4 +85,4 @@ Nori 内置 8 套精心调配的配色（含完整 ANSI 0–15 色、亮色变�
 
 `theme: "system"`（默认）跟随 Windows 应用模式亮/暗设置自动切换界面和终端调色板。默认「实色」模式下所有 UI 表面使用实色填充以保证 Windows ClearType 字体边缘锐利；需要透出桌面壁纸时可在设置 → 外观与字体选择 **窗口背景材质**。
 
-> **关于窗口背景材质：** NSH 0.12.0 不提供整窗 0–100% 数值 alpha / 分层窗口调光接口，但公开支持 `transparent` 透明合成与 `backdrop` 系统背景材质（Mica / Mica Alt，Windows 11 build 22621+）。Nori 提供 **实色（默认）/ Mica / Mica Alt** 三选一，写入 `config.json` 的 `windowBackdrop`：材质只透出在标题栏、标签栏、状态栏、窗格标题、窗格间隙与设置/关于页背景，终端正文、输入卡片与弹窗保持实色，确保文字对比度不受壁纸影响；`windowOpacity` 仅作为旧配置兼容字段保留。旧版 Windows 会自动回退为实色并禁用材质选项。
+> **关于窗口背景材质：** NSH 0.12.0 不提供整窗 0–100% 数值 alpha / 分层窗口调光接口，但公开支持 `transparent` 透明合成与 `backdrop` 系统背景材质（Mica / Mica Alt，Windows 11 build 22621+）。Nori 提供 **实色（默认）/ Mica / Mica Alt** 三选一，写入 `config.json` 的 `windowBackdrop`：材质全局覆盖整个窗口——标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景都会透出系统材质；设置卡片、菜单与弹窗保持实色，确保表单与浮层可读；切换材质采用两阶段过渡（先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免背景闪烁。`windowOpacity` 仅作为旧配置兼容字段保留。旧版 Windows 会自动回退为实色并禁用材质选项。

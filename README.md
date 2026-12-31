@@ -68,13 +68,13 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.1.9）：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.1.10）：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.1.9-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.1.9-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.1.9-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.1.10-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.1.10-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.1.10-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -85,16 +85,16 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.1.9-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.10-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.1.9-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.10-windows-x86_64.msix
   ```
 
-> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.9`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
+> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.10`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
 
   Nori 自身**绝不**擅自导入证书或修改系统信任库。如需撤销信任：`Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`。
 
@@ -163,7 +163,7 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.1.9 -Build 1 `
+  -Version 0.1.10 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -173,9 +173,9 @@ nsh build
 ### 本地端到端自更新测试
 
 ```powershell
-# 使用 0.1.8 与本地 0.1.9 便携包（-Version010 0.1.8 -Version011 0.1.9），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 使用 0.1.9 与本地 0.1.10 便携包（-Version010 0.1.9 -Version011 0.1.10），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
 # 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.8 -Version011 0.1.9
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.9 -Version011 0.1.10
 ```
 
 ## 仓库结构
@@ -223,11 +223,11 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`，`windows-latest`）：并行运行三个 job——`windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）、`windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）以及仅非 PR 运行的 `windows-release-runner`（预热 release runner 缓存）。各 job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时），CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.1.9 已知限制（如实披露）
+## v0.1.10 已知限制（如实披露）
 
 - **无商业代码签名证书**：安装版有 SmartScreen 提示；MSIX 为自签名，需要用户显式导入 `TrustedPeople`。
-- **MSIX 自更新与配置路径**：`0.1.8` 的 MSIX 自更新改为进程内 Windows 部署 API，配置路径改为显式 `LocalCache` 物理路径；受本机约束（不导入证书、不执行 `Add-AppxPackage`），本机仅完成 Rust 单测、三包结构与清单签名校验，真实 MSIX 安装/自更新路径由 Windows 官方部署 API 契约与 CI 构建校验覆盖。
-- **窗口背景材质**：NSH 0.12.0 不提供整窗数值 alpha / 分层窗口调光接口，但提供 `transparent` 透明合成窗口与 `backdrop` 系统材质（Mica / Mica Alt，Windows 11 build 22621+）。设置 → 外观与字体提供「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `windowBackdrop`，外壳与设置页透出材质、终端正文保持实色；`windowOpacity` 仅保留为旧配置兼容字段。旧版 Windows 不支持系统材质时自动回退为实色并禁用材质选项。
+- **MSIX 自更新与配置路径**：`0.1.8` 的 MSIX 自更新改为进程内 Windows 部署 API，配置路径改为显式 `LocalCache` 物理路径；`0.1.10` 修复 `0.1.9` 在自更新时把 `fs::canonicalize` 返回的 `\\?\` 扩展长度路径编码为 `file://%3F/...` 无效 URI 的问题（错误 `MSIX 更新包地址无效 ... HRESULT 0x80070057`）。由于该缺陷位于 `0.1.9` 自身的更新器内，**MSIX 0.1.9 用户需先手动安装一次 0.1.10（安装包或 MSIX）**，此后可正常应用内自更新。受本机约束（不导入证书、不执行 `Add-AppxPackage`），本机仅完成 Rust 单测（含真实 `canonicalize` 回归）、三包结构与清单签名校验，真实 MSIX 安装/自更新路径由 Windows 官方部署 API 契约与 CI 构建校验覆盖。
+- **窗口背景材质**：NSH 0.12.0 不提供整窗数值 alpha / 分层窗口调光接口，但提供 `transparent` 透明合成窗口与 `backdrop` 系统材质（Mica / Mica Alt，Windows 11 build 22621+）。设置 → 外观与字体提供「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `windowBackdrop`；材质全局生效于整个窗口——标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景都会透出系统材质，卡片、菜单与弹窗保持实色以确保可读性。切换采用两阶段过渡（进入材质先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免切换时背景闪烁；`windowOpacity` 仅保留为旧配置兼容字段。旧版 Windows 不支持系统材质时自动回退为实色并禁用材质选项。
 - **ConPTY 与 PipeFallback 边界**：本机若 `CreatePseudoConsole` 失败（例如受限沙箱内核的 `condrv` 返回 `0x80070006`），会自动回退到重定向管道加 PowerShell 引导循环。在 PipeFallback 下，依赖 Win32 控制台句柄的第三方原生 TUI（例如不经 ANSI 而直接调用 Win32 Console API 的程序）表现可能与真实 ConPTY 不同；标准 ANSI alternate screen（`1049h`/`1049l`）全屏 TUI 正常。健康 Windows 主机与 GitHub `windows-latest` 上走真实 ConPTY 并由 `NORI_REQUIRE_REAL_CONPTY=1` 测试验证。
 
 ## 隐私

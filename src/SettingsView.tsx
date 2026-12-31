@@ -415,7 +415,7 @@ export function SettingsView() {
 
                 <SectionCard
                   title="窗口背景材质"
-                  subtitle="通过 NSH 的 Windows 11 系统背景材质（Mica / Mica Alt）透出桌面壁纸；终端文字区域保持实色，外壳与设置页随材质变化，切换立即生效并写入 config.json"
+                  subtitle="通过 NSH 的 Windows 11 系统背景材质（Mica / Mica Alt）把桌面壁纸透出到整个窗口——包括终端正文；切换平滑生效并写入 config.json"
                 >
                   <View testID="window-backdrop-options" style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 4 }}>
                     {[
@@ -503,7 +503,7 @@ export function SettingsView() {
                     <Icon name={backdropSupported() ? "monitor" : "triangle-alert"} size={13} color={backdropSupported() ? U().textMuted : U().warning} style={{ marginTop: 2, marginRight: 6 }} />
                     <Text style={{ fontSize: 11, color: backdropSupported() ? U().textMuted : U().warning, flex: 1, lineHeight: 17 }}>
                       {backdropSupported()
-                        ? "需要 Windows 11 build 22621 及以上；材质显示在标题栏、标签栏、状态栏、窗格标题与设置页背景，终端正文保持实色高对比。"
+                        ? "需要 Windows 11 build 22621 及以上；材质覆盖标题栏、标签栏、状态栏、窗格标题、终端正文与设置页背景，卡片、菜单与弹窗保持实色以确保可读性。"
                         : "当前系统不支持 Windows 11 系统背景材质（需要 build 22621+），已自动回退为实色表面。"}
                     </Text>
                   </View>

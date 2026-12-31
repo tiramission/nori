@@ -36,6 +36,10 @@ pub struct TerminalSurfaceProps {
     /// Whether this terminal pane currently owns keyboard focus.
     #[prop(default)]
     pub focused: Prop<bool>,
+    /// Let the window's system backdrop show through the terminal body
+    /// (no opaque default-background fill). Used while a window material is active.
+    #[prop(default)]
+    pub transparent_background: Prop<bool>,
 }
 
 fn primary_family(family: &str) -> &str {
@@ -159,9 +163,12 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             let vh = _ch.max(1.0);
             let mut p = Painter::new()
                 .text_align(CanvasTextAlign::Left)
-                .text_baseline(CanvasTextBaseline::Alphabetic)
-                .fill_color(rgb(palette::hex_to_u32(&pal.terminal.background)))
-                .fill_rect(0.0, 0.0, vw, vh);
+                .text_baseline(CanvasTextBaseline::Alphabetic);
+            if !props.transparent_background.get() {
+                p = p
+                    .fill_color(rgb(palette::hex_to_u32(&pal.terminal.background)))
+                    .fill_rect(0.0, 0.0, vw, vh);
+            }
 
             let Some(frame) = engine::snapshot(sid) else {
                 // Session gone: paint empty surface background.

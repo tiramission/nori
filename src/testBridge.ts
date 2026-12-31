@@ -15,6 +15,8 @@ import {
   commandQuery,
   config,
   configNotice,
+  materialActive,
+  windowBackdropAttr,
   confirmClose,
   confirmPendingPaste,
   dispatchAction,
@@ -188,7 +190,12 @@ function handle(msg: BridgeMsg): unknown {
     case "setConfig": {
       const patch = (p.patch ?? {}) as Record<string, unknown>;
       const ok = savePatch(patch);
-      return { ok, config: config(), saved: JSON.parse(Term.loadConfigStateJson()).config };
+      return {
+        ok,
+        config: config(),
+        saved: JSON.parse(Term.loadConfigStateJson()).config,
+        material: { active: materialActive(), backdrop: windowBackdropAttr() },
+      };
     }
     case "saveFullConfig": {
       Term.saveConfig(str("json"));
@@ -197,6 +204,8 @@ function handle(msg: BridgeMsg): unknown {
     }
     case "rawConfigState":
       return JSON.parse(Term.loadConfigStateJson());
+    case "materialState":
+      return { active: materialActive(), backdrop: windowBackdropAttr() };
     case "reloadConfig":
       reloadConfigDisk();
       return { config: config(), configNotice: configNotice() };

@@ -4,6 +4,22 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.10] - 2026-12-31
+
+### 修复
+- **MSIX 自更新报「更新包地址无效（HRESULT 0x80070057）」**：`apply_msix_package_update` 在 Windows 上调用 `fs::canonicalize()` 解析本地更新包路径，Rust 标准库返回的是带 `\\?\` 前缀的扩展长度路径（例如 `\\?\C:\Users\...\LocalCache\Local\Nori\cache\updates\v0.1.9\Nori-0.1.9-windows-x86_64.msix`）。旧 `path_to_file_uri()` 仅把反斜杠换成 `/`，得到 `//?/C:/...`；随后按 UNC 路径规则把第一段 `?` 当作主机名做百分号编码，生成了非法的 `file://%3F/C:/Users/...`。Windows `Uri::CreateUri` 拒绝该地址并返回 `0x80070057`，导致 MSIX 更新在下载与校验成功后仍无法安装。现改为在编码前识别并剥离 verbatim 前缀：`\\?\C:\...` → `file:///C:/...`，`\\?\UNC\server\share\...` → `file://server/share/...`，同时保留空格、`#`、非 ASCII 字符的 URI 百分号编码；关于页与日志中的失败提示仍保留原始 HRESULT 便于排查。
+- **切回实色时窗口背景闪烁**：此前 `materialActive()` 与 `windowBackdropAttr` 由同一个 computed 同步翻转；当 backdrop 被移除时 NSH 合成窗口会立即改用不透明底色清屏，而新的实色表面尚未重绘，于是闪出一帧未着色底色。现 `store.ts` 将两者改为受控 signal 并由 `syncWindowBackdrop()` 两阶段切换：进入材质时先把 `<Window backdrop>` 设为 `window` / `sidebar`，待宿主完成绘制（60ms）后再让表面透明；切回实色时先重绘不透明表面，60ms 后再把 backdrop 移除为 `none`；Mica ↔ Mica Alt 仅切换 backdrop 类型；快速连续切换会取消旧定时器并按最新目标重新编排，初始加载直接应用落盘配置。
+
+### 变更
+- **窗口背景材质全局化到终端正文**：材质不再止步于外壳。`TerminalSurface`（`ext/nori-native/src/surface.rs`）新增 `transparent_background` 属性（TSX 传 `transparentBackground={materialActive()}`），材质激活时跳过终端画布整幅默认背景的实色填充，仅绘制非默认单元格底色、选区、光标与文字；`PaneView` 的 `term-input` 宿主背景在材质模式下同步切为透明。Mica / Mica Alt 从标题栏、标签栏、状态栏、窗格标题一直透出到终端正文；设置卡片、菜单、命令面板与弹窗仍保持实色以确保可读性。实色模式下终端渲染与旧版一致。设置页材质说明同步更新。
+
+### 升级说明
+- **MSIX 0.1.9 用户需手动安装一次 0.1.10**：该路径缺陷位于 `0.1.9` 自身的更新器内，无法由 `0.1.10` 从应用内自动替换；请下载 `Nori-0.1.10-windows-x86_64.msix`（或 `Nori-setup.exe` / 绿色 zip）手动安装一次，之后的应用内自更新恢复正常。Inno 安装版与便携 zip 不受影响，自更新端到端测试（`0.1.9 → 0.1.10`）5 项全部通过。
+
+### 测试与截图
+- **Rust**：`updater::tests::msix_file_uri_encodes_local_paths` 增加 `\\?\` 盘符路径、`\\?\UNC\` 网络路径与小写盘符断言；新增 `canonicalized_windows_path_produces_valid_file_uri`，在临时文件上真实调用 `fs::canonicalize()` 验证结果以 `file:///` 开头且不含 `%3F`；合计 **67 passed / 0 failed / 1 ignored**。
+- **Native 端到端与截图**：`App.test.tsx` 仍为 **17 passed / 0 failed**；`NativeShot.test.tsx` 重新生成 12 张带 `0.1.10` 版本号与 `67 项 Rust 单元测试 · 17 项 Native 端到端测试` 自检文案的真实 Direct2D 截图，并同步官网 7 张截图与 `og-image.png`；新增 ADR-032（MSIX URI 修复）与 ADR-033（材质全局化与防闪烁切换），并同步中英文文档与官网指南。
+
 ## [0.1.9] - 2026-12-31
 
 ### 新增

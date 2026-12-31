@@ -1388,11 +1388,22 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     const raw0 = await bridge(app, "rawConfigState");
     expect(raw0.config.windowBackdrop).toBe("solid");
     expect(typeof raw0.backdropSupported).toBe("boolean");
+    let mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(false);
+    expect(mat.backdrop).toBe("none");
 
     const set = await bridge(app, "setConfig", { patch: { theme: "nori-paper", windowBackdrop: "mica" } });
     expect(set.ok).toBe(true);
     expect(set.config.windowBackdrop).toBe("mica");
     expect(set.saved.windowBackdrop).toBe("mica");
+    // Entering a material attaches the native backdrop before surfaces turn
+    // translucent, so there is never a transparent frame without a backdrop.
+    expect(set.material.active).toBe(false);
+    expect(set.material.backdrop).toBe("window");
+    await app.wait(150);
+    mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(true);
+    expect(mat.backdrop).toBe("window");
 
     await bridge(app, "setViewMode", { mode: "settings" });
     await app.waitFor("id:settings-view", { timeout: 5000 });
@@ -1412,15 +1423,37 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     await app.wait(250);
     let raw = await bridge(app, "rawConfigState");
     expect(raw.config.windowBackdrop).toBe("mica-alt");
+    mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(true);
+    expect(mat.backdrop).toBe("sidebar");
     // Reload from disk round-trips the new material choice.
     await bridge(app, "reloadConfig");
     raw = await bridge(app, "rawConfigState");
     expect(raw.config.windowBackdrop).toBe("mica-alt");
 
+    // Returning to solid repaints opaque surfaces first and only removes the
+    // native backdrop after a paint interval, avoiding a cleared black frame.
+    const back = await bridge(app, "setConfig", { patch: { windowBackdrop: "solid" } });
+    expect(back.material.active).toBe(false);
+    expect(back.material.backdrop).toBe("sidebar");
+    await app.wait(150);
+    mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(false);
+    expect(mat.backdrop).toBe("none");
+
+    // The settings card still switches back and forth through the UI.
+    await app.press("id:window-backdrop-mica");
+    await app.wait(250);
+    mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(true);
+    expect(mat.backdrop).toBe("window");
     await app.press("id:window-backdrop-solid");
     await app.wait(250);
     raw = await bridge(app, "rawConfigState");
     expect(raw.config.windowBackdrop).toBe("solid");
+    mat = await bridge(app, "materialState");
+    expect(mat.active).toBe(false);
+    expect(mat.backdrop).toBe("none");
   } finally {
     await bridge(app, "setViewMode", { mode: "terminal" }).catch(() => {});
     await bridge(app, "setConfig", { patch: { windowBackdrop: "solid", theme: "nori-aurora" } }).catch(() => {});

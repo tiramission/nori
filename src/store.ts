@@ -96,7 +96,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.9",
+      version: "0.1.10",
       systemDark: true,
       backdropSupported: true,
     };
@@ -106,7 +106,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.9";
+export const appVersion = initialCs.version || "0.1.10";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -146,15 +146,65 @@ export const windowBackdropChoice = computed<WindowBackdropChoice>(() =>
   normalizeWindowBackdrop(config().windowBackdrop)
 );
 export const backdropSupported = computed(() => configState().backdropSupported !== false);
-/** True when a system material is selected and the OS can actually draw it. */
-export const materialActive = computed(
-  () => backdropSupported() && windowBackdropChoice() !== "solid"
-);
-/** NSH `<Window backdrop>` attribute value for the active material. */
-export const windowBackdropAttr = computed<"none" | "window" | "sidebar">(() => {
-  if (!materialActive()) return "none";
-  return windowBackdropChoice() === "mica-alt" ? "sidebar" : "window";
-});
+
+export type WindowBackdropAttr = "none" | "window" | "sidebar";
+
+function targetWindowBackdropAttr(cs: ConfigState): WindowBackdropAttr {
+  if (cs.backdropSupported === false) return "none";
+  const choice = normalizeWindowBackdrop(cs.config.windowBackdrop);
+  if (choice === "mica-alt") return "sidebar";
+  if (choice === "mica") return "window";
+  return "none";
+}
+
+const initialBackdropAttr = targetWindowBackdropAttr(initialCs);
+/** NSH `<Window backdrop>` attribute currently applied to the native window. */
+export const windowBackdropAttr = signal<WindowBackdropAttr>(initialBackdropAttr);
+/** True while translucent material surfaces are shown. */
+export const materialActive = signal<boolean>(initialBackdropAttr !== "none");
+let backdropTransitionTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Apply a material change in two steps so the window never flashes:
+ * - solid → material: attach the DWM backdrop while surfaces are still opaque,
+ *   then make surfaces translucent after the host has painted the backdrop.
+ * - material → solid: repaint opaque surfaces first, then remove the backdrop.
+ * NSH clears a composed window to opaque as soon as its backdrop drops to none,
+ * so updating both in the same tick shows one unstyled/black frame.
+ */
+function applyWindowBackdropTarget(target: WindowBackdropAttr): void {
+  if (backdropTransitionTimer) {
+    clearTimeout(backdropTransitionTimer);
+    backdropTransitionTimer = undefined;
+  }
+  if (target !== "none") {
+    if (windowBackdropAttr() !== target) windowBackdropAttr.set(target);
+    if (!materialActive()) {
+      backdropTransitionTimer = setTimeout(() => {
+        backdropTransitionTimer = undefined;
+        materialActive.set(true);
+      }, 60);
+    }
+    return;
+  }
+  const wasMaterial = materialActive();
+  if (wasMaterial) materialActive.set(false);
+  if (windowBackdropAttr() !== "none") {
+    if (wasMaterial) {
+      backdropTransitionTimer = setTimeout(() => {
+        backdropTransitionTimer = undefined;
+        windowBackdropAttr.set("none");
+      }, 60);
+    } else {
+      windowBackdropAttr.set("none");
+    }
+  }
+}
+
+/** Stage the window backdrop after configState changed (safe to call at any time). */
+export function syncWindowBackdrop(cs: ConfigState = configState()): void {
+  applyWindowBackdropTarget(targetWindowBackdropAttr(cs));
+}
 
 export const tabs = signal<TabModel[]>([]);
 export const activeTabKey = signal<string>("");
@@ -569,6 +619,7 @@ export function restartPane(sessionId: number): void {
 function applyConfigState(nextCs: ConfigState): void {
   configState.set(nextCs);
   configNotice.set(nextCs.warning || "");
+  syncWindowBackdrop(nextCs);
 }
 
 function applyThemeColorScheme(theme: string): void {

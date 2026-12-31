@@ -102,9 +102,18 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - 修复 MSIX 自更新一直卡在「更新中」：改为进程内调用 Windows 部署 API（`PackageManager::AddPackageByUriAsync` + `ForceTargetAppShutdown`/`ForceAppShutdown`），部署前 `RegisterApplicationRestart` 注册自动重启，失败回写 `error` 并在关于页显示原因；`file:///` 路径按 URI 规则编码。
 - 修复 MSIX 下「编辑 config.json」找不到文件：`paths.rs` 通过 `GetCurrentPackageFamilyName` 显式解析 `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\{Roaming,Local}\Nori` 物理路径，与 Windows 虚拟化原本的落盘位置一致，旧数据无缝沿用，外部记事本可打开真实文件。
 - Rust 单测扩至 64 项（新增 MSIX 路径映射与 `file:///` 编码）、`App.test.tsx` 扩至 16 项（新增跨行拖拽选区回归）；重新生成 12 张 `0.1.8` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-030 并同步文档与指南。
+
 ## v0.1.9 — 窗口背景材质（Solid / Mica / Mica Alt）与 NSH 透明度事实修正（2026-12-31）
 
 - 调研确认 NSH 0.12.0 无整窗数值 alpha / 分层窗口调光接口，但公开支持 `transparent` 透明合成与 `backdrop` 系统材质（Windows 11 build 22621+ 的 Mica / Mica Alt / Acrylic），修正 ADR-013 与文档中过于笼统的表述。
-- 设置 → 外观与字体新增「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `config.json` 的 `windowBackdrop`，通过 `<Window backdrop>` 即时驱动 DWM 系统材质；终端正文、卡片、菜单与弹窗保持实色，标题栏/标签栏/状态栏/窗格标题/窗格间隙与设置/关于页背景透出材质。
+- 设置 → 外观与字体新增「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `config.json` 的 `windowBackdrop`，通过 `<Window backdrop>` 即时驱动 DWM 系统材质；v0.1.9 时终端正文、卡片、菜单与弹窗保持实色，标题栏/标签栏/状态栏/窗格标题/窗格间隙与设置/关于页背景透出材质。
 - Rust 读取 Windows build 判断 22621+ 支持并在旧系统禁用材质选项、自动回退实色；`windowOpacity` 仅保留为旧配置兼容字段。
 - Rust 单测扩至 66 项、`App.test.tsx` 扩至 17 项；重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-031 并同步中英文文档与官网指南。
+
+## v0.1.10 — MSIX 自更新 URI 修复、窗口材质全局化与防闪烁切换（2026-12-31）
+
+- 修复 MSIX 自更新在下载与签名校验成功后报 `MSIX 更新包地址无效 ... HRESULT 0x80070057`：`fs::canonicalize()` 在 Windows 上返回 `\\?\C:\...` verbatim 路径，旧 `path_to_file_uri()` 把 `?` 当作 UNC 主机名编码成了 `file://%3F/C:/...`；现编码前剥离 `\\?\`（并将 `\\?\UNC\` 还原为 `file://server/share/...`），保留空格、`#`、非 ASCII 的百分号编码。
+- **窗口背景材质全局化**：材质不再止步于外壳——`TerminalSurface` 新增 `transparentBackground` 属性（对应 Rust `transparent_background`），材质激活时跳过终端画布的实色背景填充，`term-input` 宿主同步透明，Mica / Mica Alt 从标题栏一直透出到终端正文；设置卡片、菜单、命令面板与弹窗仍保持实色以确保可读性。
+- **修复切回实色时背景闪烁**：`store.ts` 将 `materialActive` 与 `windowBackdropAttr` 改为受控 signal 并由 `syncWindowBackdrop()` 两阶段切换（进入材质先挂 backdrop 再透明化表面；切回实色先重绘不透明表面再移除 backdrop，间隔 60ms；快速连续切换会取消旧定时器并按最新目标重排），消除 NSH 合成窗口在 backdrop 拆装瞬间的黑帧/底色闪烁。
+- 新增真实 `fs::canonicalize()` 回归测试与 `\\?\` / `\\?\UNC\` 用例，Rust 单测扩至 67 项；`App.test.tsx` 保持 17 项；重新生成 12 张 `0.1.10` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-032 与 ADR-033 并同步中英文文档与指南。
+- **MSIX 0.1.9 用户需手动安装一次 0.1.10**：该缺陷位于 0.1.9 更新器自身，安装后应用内自更新恢复正常；Inno 安装版与便携版不受影响。
