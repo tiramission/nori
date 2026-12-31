@@ -92,7 +92,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.2",
+      version: "0.1.3",
       systemDark: true,
     };
   }
@@ -101,7 +101,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.2";
+export const appVersion = initialCs.version || "0.1.3";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -254,6 +254,8 @@ function makeTab(profileId: string | undefined, cwd: string | undefined): TabMod
 export function newTab(profileId?: string, cwd?: string): TabModel | null {
   const t = makeTab(profileId, cwd);
   if (!t) return null;
+  if (searchOpen()) closeSearchBar();
+  cancelPasteGuardIfNotSession(collectLeaves(t.tree)[0]?.sessionId ?? null);
   tabs.update((list) => [...list, t]);
   activeTabKey.set(t.key);
   viewMode.set("terminal");
@@ -264,11 +266,13 @@ export function newTab(profileId?: string, cwd?: string): TabModel | null {
 }
 
 export function selectTab(tabKey: string): void {
-  if (!tabs().some((t) => t.key === tabKey)) return;
+  const next = tabs().find((t) => t.key === tabKey);
+  if (!next) return;
+  if (searchOpen()) closeSearchBar();
+  cancelPasteGuardIfNotSession(findLeaf(next.tree, next.activePaneId)?.sessionId ?? null);
   activeTabKey.set(tabKey);
   viewMode.set("terminal");
   commandOpen.set(false);
-  searchOpen.set(false);
   focusNonce.update((n) => n + 1);
   persistWorkspace();
 }
@@ -352,6 +356,7 @@ export function splitPane(dir: "row" | "column", profileId?: string, cwdOverride
   const newTree = parsed as TreeNode;
   const oldIds = new Set(collectLeaves(tab.tree).map((l) => l.paneId));
   const added = collectLeaves(newTree).find((l) => !oldIds.has(l.paneId));
+  cancelPasteGuardIfNotSession(sid);
   updateTabTree(tab.key, newTree, added?.paneId ?? curLeaf?.paneId);
   refreshMetas();
 }
@@ -364,6 +369,10 @@ export function closePaneNow(tabKey: string, paneId: string): void {
   const tab = tabs().find((t) => t.key === tabKey);
   if (!tab) return;
   const target = findLeaf(tab.tree, paneId);
+  if (target) {
+    const g = pasteGuard();
+    if (g && g.sessionId === target.sessionId) cancelPendingPaste();
+  }
   const res = safeParse<{ tree: string; focusPaneId: string | null; removed: boolean }>(
     Term.splitTreeClose(JSON.stringify(tab.tree), paneId),
     { tree: "", focusPaneId: null, removed: false }
@@ -412,6 +421,9 @@ export function closeTabNow(tabKey: string): void {
       activeTabKey.set(rest[Math.min(idx, rest.length - 1)].key);
     }
   }
+  if (searchOpen()) closeSearchBar();
+  const active = activeTab();
+  cancelPasteGuardIfNotSession(active ? findLeaf(active.tree, active.activePaneId)?.sessionId ?? null : null);
   focusNonce.update((n) => n + 1);
   refreshMetas();
   persistWorkspace(true);
@@ -473,6 +485,9 @@ export function acceptCloseConfirm(): void {
 }
 
 export function focusPane(tabKey: string, paneId: string): void {
+  const tab = tabs().find((t) => t.key === tabKey);
+  const leaf = tab ? findLeaf(tab.tree, paneId) : null;
+  if (leaf) cancelPasteGuardIfNotSession(leaf.sessionId);
   tabs.update((list) => list.map((t) => (t.key === tabKey ? { ...t, activePaneId: paneId } : t)));
   activeTabKey.set(tabKey);
   viewMode.set("terminal");
@@ -483,7 +498,9 @@ export function focusDirection(direction: "left" | "right" | "up" | "down"): voi
   const tab = activeTab();
   if (!tab) return;
   const next = Term.splitTreeNeighbor(JSON.stringify(tab.tree), tab.activePaneId, direction);
-  if (next && findLeaf(tab.tree, next)) {
+  const nextLeaf = next ? findLeaf(tab.tree, next) : null;
+  if (next && nextLeaf) {
+    cancelPasteGuardIfNotSession(nextLeaf.sessionId);
     tabs.update((list) => list.map((t) => (t.key === tab.key ? { ...t, activePaneId: next } : t)));
     focusNonce.update((n) => n + 1);
   }
@@ -578,6 +595,11 @@ export function openSearchBar(): void {
     if (sel && !sel.includes("\n") && sel.length <= 80) {
       searchQuery.set(sel);
       applySearch(sid);
+    } else if (searchQuery()) {
+      // Re-apply the last query so reopening the bar restores highlights and an accurate count.
+      applySearch(sid);
+    } else {
+      searchInfo.set({ count: 0, activeIndex: 0 });
     }
   }
 }
@@ -587,6 +609,14 @@ export function closeSearchBar(): void {
   const list = collectLeaves(activeTab()?.tree);
   for (const l of list) Term.searchClear(l.sessionId);
   focusNonce.update((n) => n + 1);
+}
+
+/** Cancels a pending multi-line paste confirmation when keyboard focus moves to another session. */
+function cancelPasteGuardIfNotSession(sessionId: number | null): void {
+  const g = pasteGuard();
+  if (!g || g.sessionId === sessionId) return;
+  cancelPendingPaste();
+  showToast("已切换终端，未确认的多行粘贴已取消");
 }
 
 export function copySelection(sid?: number | null): boolean {
@@ -618,6 +648,8 @@ export async function pasteClipboard(targetId?: number | null): Promise<void> {
 
 export function pasteTextToSession(sessionId: number, text: string): void {
   try {
+    // A new paste supersedes any pending confirmation so clipboard content is never left buffered twice.
+    if (pasteGuard()) cancelPendingPaste();
     const res = safeParse<{ status: string; lines?: number; preview?: string; error?: string }>(
       Term.paste(sessionId, text, false),
       { status: "error" }
@@ -748,19 +780,55 @@ export function refreshUpdateState(): void {
   }
 }
 
+export function validateKeybindings(value: unknown): string | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return "快捷键 JSON 必须是对象";
+  }
+  const allowed = new Set(Object.keys(KEYBINDING_LABELS));
+  const mods = new Set(["ctrl", "control", "alt", "shift", "win", "meta", "cmd", "mod", "option", "command"]);
+  const seen = new Map<string, string>();
+  for (const [action, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!allowed.has(action)) {
+      return `未知的快捷键动作 "${action}"，可用动作：${Object.keys(KEYBINDING_LABELS).join("、")}`;
+    }
+    if (typeof raw !== "string") {
+      return `快捷键 "${action}" 的值必须是字符串`;
+    }
+    const ks = raw.trim();
+    if (!ks) continue; // 留空表示停用该快捷键
+    const parts = ks.split("+").map((p) => p.trim());
+    const last = parts[parts.length - 1] || "";
+    const keyOk = /^[A-Za-z0-9]+$/.test(last) || last === "=" || last === "-" || last === "esc";
+    const modsOk = parts.slice(0, -1).every((p) => mods.has(p.toLowerCase()));
+    if (!keyOk || !modsOk) {
+      return `快捷键 "${action}" 的格式无效："${raw}"（示例：ctrl+shift+t，留空可停用）`;
+    }
+    const norm = normalizeKeystrokeString(ks);
+    const dup = seen.get(norm);
+    if (dup) {
+      return `快捷键冲突："${shortcutDisplay(ks)}" 同时绑定到「${KEYBINDING_LABELS[dup]}」与「${KEYBINDING_LABELS[action]}」`;
+    }
+    seen.set(norm, action);
+  }
+  return null;
+}
+
 export function saveShortcutsDraft(text: string): boolean {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      showToast("快捷键 JSON 必须是对象");
+    const err = validateKeybindings(parsed);
+    if (err) {
+      showToast(err);
       return false;
     }
-    const bad = Object.entries(parsed).find(([, v]) => typeof v !== "string");
-    if (bad) {
-      showToast(`快捷键 "${bad[0]}" 的值必须是字符串`);
-      return false;
+    const normalized: Record<string, string> = {};
+    for (const action of Object.keys(KEYBINDING_LABELS)) {
+      const raw = parsed[action];
+      if (typeof raw === "string") normalized[action] = raw.trim();
     }
-    const ok = savePatch({ keybindings: parsed });
+    // Preserve any extra keys? Unknown keys are rejected above; passing all known actions keeps
+    // the Rust deep-merge deterministic and lets an empty string disable a binding.
+    const ok = savePatch({ keybindings: normalized });
     if (ok) {
       showToast("快捷键配置已保存并生效");
     }
@@ -826,7 +894,7 @@ export function commandItems(): CommandItem[] {
     { id: "next-tab", title: "下一个标签页", subtitle: "循环切换到下一个标签", keywords: "next tab 标签 切换", shortcut: shortcutDisplay(kb.nextTab), group: "标签与分屏" },
     { id: "prev-tab", title: "上一个标签页", subtitle: "循环切换到上一个标签", keywords: "previous tab 标签 切换", shortcut: shortcutDisplay(kb.prevTab), group: "标签与分屏" },
     { id: "search", title: "搜索回滚缓冲区", subtitle: "高亮匹配内容并支持上一个/下一个跳转", keywords: "search find 查找 搜索", shortcut: shortcutDisplay(kb.search), group: "终端" },
-    { id: "export-buffer", title: "导出当前回滚缓冲区", subtitle: "将终端历史文本保存为 .log 文件", keywords: "export save buffer log 导出", group: "终端" },
+    { id: "export-buffer", title: "导出当前回滚缓冲区", subtitle: "将终端历史文本保存为 .txt 文件", keywords: "export save buffer txt log 导出", group: "终端" },
     { id: "restart-shell", title: "重启当前 Shell 进程", subtitle: "在原工作目录重新拉起当前会话", keywords: "restart reload shell 重启", group: "终端" },
     { id: "copy", title: "复制选中内容", subtitle: "将终端选区写入系统剪贴板", keywords: "copy clipboard 复制", shortcut: shortcutDisplay(kb.copy), group: "终端" },
     { id: "paste", title: "粘贴剪贴板内容", subtitle: "智能处理换行与多行确认", keywords: "paste clipboard 粘贴", shortcut: shortcutDisplay(kb.paste), group: "终端" },
@@ -920,8 +988,15 @@ export function runCommand(id: string): void {
   commandQuery.set("");
   if (id.startsWith("theme:")) {
     const themeId = id.slice("theme:".length);
-    savePatch({ theme: themeId });
-    showToast("配色主题已切换");
+    const known = themeId === "system" || allPalettes().some((p) => p.id === themeId);
+    if (!known) {
+      showToast(`未知的配色主题：${themeId}`);
+      return;
+    }
+    if (savePatch({ theme: themeId })) {
+      const name = themeId === "system" ? "跟随系统" : paletteById(themeId)?.name || themeId;
+      showToast(`配色主题已切换为 ${name}`);
+    }
     return;
   }
   if (id.startsWith("new-tab-profile:")) {
@@ -1085,12 +1160,103 @@ export function openCommandPalette(): void {
 
 export function zoomFont(delta: number): void {
   const cur = config().fontSize || 14;
-  const next = clamp(Math.round((cur + delta) * 10) / 10, 8, 36);
+  const next = clamp(Math.round((cur + delta) * 10) / 10, 8, 48);
   savePatch({ fontSize: next });
 }
 
 export function updateCursorStyle(style: string): void {
   savePatch({ cursorStyle: style });
+}
+
+function maxNumericSuffix(keys: string[], prefix: string): number {
+  let max = 0;
+  const re = new RegExp(`^${prefix}(\\d+)$`);
+  for (const k of keys) {
+    const m = re.exec(k);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n)) max = Math.max(max, n);
+    }
+  }
+  return max;
+}
+
+/**
+ * Rebuilds the saved workspace (tabs + split trees). Each saved tab is restored independently:
+ * a malformed or unspawnable tab is skipped and its partial sessions closed, without discarding
+ * the remaining tabs. Tab keys and pane ids are made unique and the id counters are advanced
+ * past every restored id so new tabs/panes never collide with restored ones.
+ */
+export function restoreWorkspaceFromSaved(raw: string): boolean {
+  const saved = safeParse<{ tabs?: Array<{ profileId?: string; cwd?: string; tree?: TreeNode; key?: string; activePaneId?: string }>; activeTabKey?: string }>(raw, {});
+  const savedTabs = Array.isArray(saved.tabs) ? saved.tabs.slice(0, 32) : [];
+  if (savedTabs.length === 0) return false;
+
+  // Pre-scan every saved id before generating anything so `tN`/`pN` counters stay above them.
+  const savedTabKeys: string[] = [];
+  const savedPaneIds: string[] = [];
+  for (const st of savedTabs) {
+    if (st && typeof st.key === "string") savedTabKeys.push(st.key);
+    try {
+      for (const l of collectLeaves(st?.tree)) {
+        if (typeof l.paneId === "string") savedPaneIds.push(l.paneId);
+      }
+    } catch {
+      // ignore malformed subtree during pre-scan; it is skipped during rebuild
+    }
+  }
+  nextTabNum = Math.max(nextTabNum, maxNumericSuffix(savedTabKeys, "t") + 1);
+  nextPaneNum = Math.max(nextPaneNum, maxNumericSuffix(savedPaneIds, "p") + 1);
+
+  const rebuilt: TabModel[] = [];
+  const seenTabKeys = new Set<string>();
+  const seenPaneIds = new Set<string>();
+  for (const st of savedTabs) {
+    if (!st || typeof st !== "object") continue;
+    const created: number[] = [];
+    try {
+      const tree = st.tree;
+      const leaves = collectLeaves(tree);
+      if (!tree || leaves.length === 0 || leaves.length > 16) continue;
+      const prof = st.profileId ? profileFor(st.profileId) : defaultProfile();
+      const remapped: TreeNode = remapTreeSessions(tree, prof, created, seenPaneIds);
+      const remappedLeaves = collectLeaves(remapped);
+      if (remappedLeaves.length === 0) continue;
+      const firstLeaf = remappedLeaves[0];
+      let key = typeof st.key === "string" ? st.key.trim() : "";
+      if (!key || seenTabKeys.has(key)) key = `t${nextTabNum++}`;
+      if (seenTabKeys.has(key)) key = `t${nextTabNum++}`;
+      const meta = safeParse<MetaInfo>(Term.metaJson(firstLeaf.sessionId), { exists: true, running: true, exitCode: 0 });
+      seenTabKeys.add(key);
+      rebuilt.push({
+        key,
+        title: st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
+        profileId: prof.id,
+        tree: remapped,
+        activePaneId: st.activePaneId && findLeaf(remapped, st.activePaneId) ? st.activePaneId : firstLeaf.paneId,
+        cwd: st.cwd || meta.cwd || "",
+      });
+    } catch {
+      for (const sid of created) {
+        try {
+          Term.closeSession(sid);
+        } catch {
+          // best-effort cleanup of the skipped tab's partial sessions
+        }
+      }
+    }
+  }
+  if (rebuilt.length === 0) return false;
+  tabs.set(rebuilt);
+  const activeKeys = new Set(rebuilt.map((t) => t.key));
+  activeTabKey.set(saved.activeTabKey && activeKeys.has(saved.activeTabKey) ? saved.activeTabKey : rebuilt[0].key);
+  return true;
+}
+
+/** Test-only hook: simulates a cold start restore with fresh id counters. */
+export function resetWorkspaceSequencesForTest(): void {
+  nextTabNum = 1;
+  nextPaneNum = 1;
 }
 
 export function initStoreOnce(): void {
@@ -1110,34 +1276,7 @@ export function initStoreOnce(): void {
   let restored = false;
   if (initialCs.config.restoreSession) {
     try {
-      const raw = Term.loadSession();
-      const saved = safeParse<{ tabs?: Array<{ profileId?: string; cwd?: string; tree?: TreeNode; key?: string; activePaneId?: string }>; activeTabKey?: string }>(raw, {});
-      const savedTabs = saved.tabs ?? [];
-      if (savedTabs.length > 0 && savedTabs.length <= 32) {
-        const rebuilt: TabModel[] = [];
-        for (const st of savedTabs) {
-          const leaves = collectLeaves(st.tree);
-          if (leaves.length === 0 || leaves.length > 16) continue;
-          const prof = st.profileId ? profileFor(st.profileId) : defaultProfile();
-          const remapped: TreeNode = remapTreeSessions(st.tree!, prof);
-          const firstLeaf = collectLeaves(remapped)[0];
-          const meta = safeParse<MetaInfo>(Term.metaJson(firstLeaf.sessionId), { exists: true, running: true, exitCode: 0 });
-          rebuilt.push({
-            key: st.key || `t${nextTabNum++}`,
-            title: st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
-            profileId: prof.id,
-            tree: remapped,
-            activePaneId: st.activePaneId && findLeaf(remapped, st.activePaneId) ? st.activePaneId : firstLeaf.paneId,
-            cwd: st.cwd || meta.cwd || "",
-          });
-        }
-        if (rebuilt.length > 0) {
-          tabs.set(rebuilt);
-          const activeKeys = new Set(rebuilt.map((t) => t.key));
-          activeTabKey.set(saved.activeTabKey && activeKeys.has(saved.activeTabKey) ? saved.activeTabKey : rebuilt[0].key);
-          restored = true;
-        }
-      }
+      restored = restoreWorkspaceFromSaved(Term.loadSession());
     } catch {
       // Fall through to default single tab.
     }
@@ -1188,16 +1327,20 @@ export function initStoreOnce(): void {
   }
 }
 
-function remapTreeSessions(node: TreeNode, fallbackProf: Profile): TreeNode {
+function remapTreeSessions(node: TreeNode, fallbackProf: Profile, created: number[], seenPaneIds: Set<string>): TreeNode {
   if (node.type === "leaf") {
     const prof = node.profileId ? profileFor(node.profileId) : fallbackProf;
     const cwd = node.cwd || prof.cwd || "";
     const sid = Term.createSession(100, 28, prof.id, cwd, prof.encoding || "");
-    return { ...node, sessionId: sid, profileId: prof.id, cwd };
+    created.push(sid);
+    let paneId = typeof node.paneId === "string" ? node.paneId.trim() : "";
+    if (!paneId || seenPaneIds.has(paneId)) paneId = `p${nextPaneNum++}`;
+    seenPaneIds.add(paneId);
+    return { ...node, paneId, sessionId: sid, profileId: prof.id, cwd };
   }
   return {
     ...node,
-    first: remapTreeSessions(node.first, fallbackProf),
-    second: remapTreeSessions(node.second, fallbackProf),
+    first: remapTreeSessions(node.first, fallbackProf, created, seenPaneIds),
+    second: remapTreeSessions(node.second, fallbackProf, created, seenPaneIds),
   };
 }

@@ -216,6 +216,51 @@ export function encodingLabel(enc: string | undefined): string {
   return enc || "UTF-8";
 }
 
+/** Canonicalizes user-typed profile encoding input; returns null when unsupported. */
+export function normalizeEncodingInput(input: string): "utf8" | "gbk" | "auto" | null {
+  const k = input.trim().toLowerCase();
+  if (!k) return "utf8";
+  if (k === "utf8" || k === "utf-8" || k === "65001") return "utf8";
+  if (k === "gbk" || k === "gb2312" || k === "cp936" || k === "936") return "gbk";
+  if (k === "auto") return "auto";
+  return null;
+}
+
+/** Splits a command-line argument string, honoring single/double quotes (basic Windows rules). */
+export function splitArgs(input: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quote: '"' | "'" | null = null;
+  let hasToken = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === "\\" && quote === '"' && i + 1 < input.length && (input[i + 1] === '"' || input[i + 1] === "\\")) {
+        cur += input[++i];
+      } else {
+        cur += ch;
+      }
+      hasToken = true;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasToken = true;
+    } else if (/\s/.test(ch)) {
+      if (hasToken) {
+        out.push(cur);
+        cur = "";
+        hasToken = false;
+      }
+    } else {
+      cur += ch;
+      hasToken = true;
+    }
+  }
+  if (hasToken) out.push(cur);
+  return out;
+}
+
 /** Converts an NSH KeyEvent into a canonical keymap string like `ctrl+shift+p` ("" if pure modifier). */
 export function canonicalKeystroke(e: {
   key: string;

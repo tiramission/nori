@@ -154,3 +154,17 @@ Every major product, naming, visual and technical trade-off is made autonomously
   - **重载配置修复**：`reload_config_from_disk_json` 补回 `ok: true`（此前 UI 因缺字段总提示“配置重载失败”），UI 重载后重新应用主题配色方案；`App.test.tsx` 在 `beforeAll`/`afterAll` 重置持久化配置，避免上一次失败运行的残留配置污染后续测试。
   - **文档与版本**：版本升至 `0.1.2`；`installer/README.md` 记录语言文件来源；`README*.md` 的中文/英文官网链接改为 `/nori/` 与 `/nori/en/`；修正安装文档中不存在的“英文菜单名”描述并补充安装器语言说明；`make-release-notes.mjs` 默认版本取自 `nsh.json`，Full Changelog 链接由 CHANGELOG 的上一版本生成。
 - **后果与约束**：旧 `/nori/zh/guide/*.html` 深链不再逐一重定向（仅 `/nori/zh/` 首页跳转）；官网中文 URL 变为更短的 `/nori/guide/*.html`，英文为 `/nori/en/guide/*.html`。安装器语言仅影响向导界面，不改动 `AppId`、安装目录与注册表行为。所有改动保持 `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与更新机制不变。
+
+## ADR-024: 会话恢复标识、失败重启保护、设置草稿一致性与粘贴确认生命周期（0.1.3）
+
+- **状态**：Accepted（2026-12-31）
+- **背景**：`0.1.2` 发布后复核发现多处只在真实使用路径出现的问题：会话恢复保留 `t1`/`p1` 等键但未推进计数器，导致启动后新建标签/分屏复用相同 key 与 pane id；单个损坏的保存标签会让整个恢复循环抛错并丢弃全部标签；`restart_session` 先移除并关闭旧会话再拉起新进程，若新进程失败会把面板留在不可恢复的空壳状态；设置页重置/从磁盘重载后草稿未同步（再次点“应用排版”会把旧字号写回）；重置/重载/应用等按钮在已有 toast 后再次弹成功提示覆盖真实结果；重载配置未把新的回滚上限应用到已运行会话；关闭确认框没有键盘处理且打开时终端仍接收按键；粘贴确认条没有标出目标 Shell，且切换标签/分屏后仍可能把内容送进后台会话；快捷键 JSON 接受未知动作、格式错误与重复绑定而静默忽略；新增 Shell 配置的启动参数不支持引号、编码不校验。
+- **决策**：
+  - **恢复标识与容错**：`restoreWorkspaceFromSaved` 先扫描全部已保存标签键与 pane id 的最大数字后缀，把 `nextTabNum`/`nextPaneNum` 推进到其后；重复/缺失 id 重新生成；每个标签独立 `try/catch`，失败时关闭该标签已创建的部分会话并跳过，其余标签继续恢复。
+  - **失败重启保护**：`restart_session` 先 `spawn_live_session` 成功后再 `insert` 替换旧会话并 `shutdown` 旧进程；失败时旧 Shell 保持在原会话中，UI 仅提示中文 toast。
+  - **配置净化与实时生效**：`AppConfig::sanitize` 清洗空命令/重复 id/非法编码（规范为 `utf8`/`gbk`/`auto`）与未知主题（回退 `system`）；`reload_config_from_disk_json` 与保存配置共用 `apply_scrollback_limit_to_live_sessions`，重载后立即更新所有活动会话的回滚上限。UI 与 Rust 的范围统一为字号 8–48、行距 1.0–2.2、回滚 100–200000、缩放 8–48。
+  - **设置一致性**：重置配置/磁盘重载后调用 `syncDraftsFromConfig()` 同步字体、字号、行距、回滚与快捷键草稿；保存/重置等仅在实际 `savePatch` 成功时提示（`runCommand("theme:…")` 同样校验主题 id 与保存结果）；快捷键保存前校验未知动作、修饰键/键名格式与归一化后的冲突，空字符串表示停用；新增配置支持引号参数（`splitArgs`）并校验编码（`normalizeEncodingInput`）。
+  - **模态与粘贴安全**：关闭确认框打开时以 `when: "always"` 绑定 Escape/Enter，主快捷键降级为 `notEditing`，`PaneView` 在模态打开时不向 Shell 写键；粘贴确认条显示目标 Shell 名称，切换标签/分屏/拆分/关闭目标时取消并丢弃待确认内容，新的粘贴会取消旧的待确认项；重新打开搜索会重新应用上次查询并刷新计数，切换标签时完整关闭搜索并清理高亮。
+  - **视觉与文案**：设置与关于页内容列在宽窗口居中；标题栏标签在数量 >4 时降低最小宽度并裁剪溢出；关于页主按钮以“可应用更新状态”集合判断；状态栏在元数据缺网格尺寸时显示 `—`。文档修正导出扩展名（`.txt`）、FAQ 状态栏文案并补全范围/引号/校验说明。
+  - **测试与版本**：新增 Rust `sanitize_cleans_profiles_encodings_and_unknown_theme`，App 测试覆盖恢复时跳过损坏标签与 id 不复用、模态 Escape/Enter、粘贴确认切标签取消、快捷键校验/配置辅助函数与重置后草稿同步；版本升至 `0.1.3` 并沿用既有发布闭环。
+- **后果与约束**：不改变 App ID、`Nori.exe`、`CN=Nori`、NSH 0.12.0 Native 架构与 Ed25519 签名更新机制；`resetWorkspaceSequencesForTest` 仅由测试桥调用，不参与生产逻辑。

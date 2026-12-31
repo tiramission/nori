@@ -25,14 +25,14 @@
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | 逗号分隔字体栈；中文自动回退微软雅黑，emoji 回退 Segoe UI Emoji |
-| `fontSize` | number | `14` | 等宽字体字号 |
-| `lineHeight` | number | `1.25` | 行高倍数 |
+| `fontSize` | number | `14` | 等宽字体字号（范围 8–48 px，超出自动收敛到边界） |
+| `lineHeight` | number | `1.25` | 行高倍数（范围 1.0–2.2，超出自动收敛到边界） |
 | `theme` | string | `"system"` | `"system"` 或 `nori-aurora`、`nori-paper`、`tokyo-night`、`dracula`、`catppuccin-mocha`、`solarized-dark`、`solarized-light`、`github-light` |
 | `cursorStyle` | string | `"block"` | `"block"`、`"bar"` 或 `"underline"`（Shell 发来的 DECSCUSR 序列也可更新当前形状） |
 | `cursorBlink` | boolean | `true` | 光标闪烁动画开关 |
 | `profiles` | Profile[] | 自动探测（`powershell-7`、`powershell`、`cmd`、WSL） | 自定义 Profile 合并列表 |
 | `defaultProfileId` | string | 自动（有 pwsh 则 `powershell-7`，否则首个可用项） | `Ctrl+Shift+T` 和启动默认使用的 Profile ID |
-| `scrollbackLines` | number | `10000` | 每个会话最大保留的回滚行数 |
+| `scrollbackLines` | number | `10000` | 每个会话最大保留的回滚行数（范围 100–200000；保存或重载配置后立即应用到当前所有会话与新建会话） |
 | `confirmCloseActive` | boolean | `true` | 关闭有前台子进程运行的面板/标签前二次确认 |
 | `pasteConfirmMultiline` | boolean | `true` | 多行粘贴前弹出内联确认条 |
 | `bracketedPaste` | boolean | `true` | 在 ConPTY 上响应 DECSET 2004 bracketed paste 模式 |
@@ -43,7 +43,7 @@
 | `autoCheckUpdates` | boolean | `true` | 启动后在后台静默检查一次 GitHub Releases `latest.json` |
 | `updateChannel` | string | `"stable"` | 更新通道标识（稳定版 `"stable"`） |
 | `windowOpacity` | number | `1` | 保留字段；NSH 0.12 Win32 宿主下固定为 `1`（100%） |
-| `keybindings` | object | 20 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)） |
+| `keybindings` | object | 20 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
 
 ## Profile 对象字段
 
@@ -54,9 +54,9 @@
 | `id` | string | `"cmd"` 或 `"powershell-7"` | 唯一 Profile 标识 |
 | `name` | string | `"命令提示符"` | 标签栏、命令面板和设置中显示的名称 |
 | `command` | string | `"cmd.exe"` | 可执行文件路径或名称（通过 `PATH` 解析） |
-| `args` | string[] | `["/k", "chcp 65001"]` | 启动参数数组 |
+| `args` | string[] | `["/k", "chcp 65001"]` | 启动参数数组（设置页添加配置时支持用单/双引号包裹含空格的参数） |
 | `cwd` | string | `"C:\\Users\\jaign\\Codes"` | 启动工作目录（留空则使用默认/当前目录） |
-| `encoding` | string | `"utf8"`、`"gbk"`、`"auto"` | 管道回退模式下的解码与输入编码；ConPTY 通道恒按 UTF-8 |
+| `encoding` | string | `"utf8"`、`"gbk"`、`"auto"` | 管道回退模式下的解码与输入编码；ConPTY 通道恒按 UTF-8。加载配置时别名会规范化（`utf-8` → `utf8`，`gb2312`/`cp936` → `gbk`），无法识别的值回退为 `auto` |
 | `icon` | string | `"powershell"`、`"cmd"`、`"wsl"` | 面板标题栏图标标识 |
 
 ## 可直接复制使用的完整示例 `config.json`

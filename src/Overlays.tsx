@@ -11,6 +11,7 @@ import {
   confirmClose,
   filteredCommands,
   focusNonce,
+  metas,
   pasteGuard,
   runCommand,
   savePatch,
@@ -319,6 +320,12 @@ export function SearchBar() {
 }
 
 export function PasteGuardBanner() {
+  const targetName = () => {
+    const g = pasteGuard();
+    if (!g) return "";
+    const m = metas()[g.sessionId];
+    return m?.profileName || m?.profileId || "当前终端";
+  };
   return (
     <>
       {pasteGuard() ? (
@@ -339,7 +346,7 @@ export function PasteGuardBanner() {
           }}
         >
           <Text style={{ fontSize: 13, fontWeight: "700", color: U().text }}>
-            {`检测到多行粘贴（共 ${pasteGuard()?.lines ?? 0} 行），确认发送吗？`}
+            {`检测到多行粘贴（共 ${pasteGuard()?.lines ?? 0} 行，目标：${targetName()}），确认发送吗？`}
           </Text>
           <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6 }}>
             为防止误执行多行命令（粘贴注入保护），内容仅在你点击确认后才会送入终端。
@@ -395,6 +402,28 @@ export function PasteGuardBanner() {
 }
 
 export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) {
+  const confirmNow = () => {
+    const req = confirmClose();
+    if (!req) return;
+    if (req.kind === "window") {
+      confirmClose.set(null);
+      props.onConfirmWindowClose();
+    } else {
+      acceptCloseConfirm();
+    }
+  };
+
+  // While the modal is open it owns Escape/Enter even when the terminal hidden input has focus.
+  effect(() => {
+    if (!confirmClose()) return;
+    const c1 = keymap.bind("escape", () => confirmClose.set(null), { when: "always" });
+    const c2 = keymap.bind("enter", () => confirmNow(), { when: "always" });
+    return () => {
+      c1();
+      c2();
+    };
+  });
+
   return (
     <>
       {confirmClose() ? (
@@ -450,15 +479,7 @@ export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) 
               </View>
               <View
                 testID="close-confirm-ok"
-                onPress={() => {
-                  const req = confirmClose();
-                  if (req && req.kind === "window") {
-                    confirmClose.set(null);
-                    props.onConfirmWindowClose();
-                  } else {
-                    acceptCloseConfirm();
-                  }
-                }}
+                onPress={() => confirmNow()}
                 style={{
                   paddingHorizontal: 16,
                   paddingVertical: 8,

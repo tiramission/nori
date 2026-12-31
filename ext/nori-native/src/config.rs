@@ -187,9 +187,38 @@ impl AppConfig {
         if !matches!(self.cursor_style.as_str(), "block" | "bar" | "underline") {
             self.cursor_style = "block".into();
         }
-        if self.profiles.is_empty() {
-            self.profiles = crate::sys::detect_profiles();
+        // Normalize user-editable profile fields: trim, drop unusable entries, de-duplicate ids
+        // and canonicalize encodings so the UI cycle button always reflects the effective mode.
+        let mut cleaned: Vec<Profile> = Vec::with_capacity(self.profiles.len());
+        for mut p in self.profiles.drain(..) {
+            p.id = p.id.trim().to_string();
+            p.name = p.name.trim().to_string();
+            p.command = p.command.trim().to_string();
+            if p.id.is_empty() || p.command.is_empty() {
+                continue;
+            }
+            if cleaned.iter().any(|x| x.id == p.id) {
+                continue;
+            }
+            if p.name.is_empty() {
+                p.name = p.command.clone();
+            }
+            p.encoding = match p.encoding.trim().to_ascii_lowercase().as_str() {
+                "utf8" | "utf-8" | "65001" => "utf8",
+                "gbk" | "gb2312" | "cp936" | "936" => "gbk",
+                _ => "auto",
+            }
+            .into();
+            cleaned.push(p);
         }
+        if cleaned.is_empty() {
+            cleaned = crate::sys::detect_profiles();
+        }
+        if cleaned.is_empty() {
+            cleaned.push(fallback_powershell_profile());
+        }
+        self.profiles = cleaned;
+        self.default_profile_id = self.default_profile_id.trim().to_string();
         if !self
             .profiles
             .iter()
@@ -197,6 +226,12 @@ impl AppConfig {
         {
             self.default_profile_id = self.profiles[0].id.clone();
         }
+        let theme = self.theme.trim().to_string();
+        self.theme = if theme == "system" || crate::palette::by_id(&theme).is_some() {
+            theme
+        } else {
+            default_theme()
+        };
         for (k, def) in default_keybindings() {
             self.keybindings.entry(k).or_insert(def);
         }
@@ -427,6 +462,82 @@ mod tests {
         assert_eq!(r.config.font_size, 14.0);
         assert!(dir.join("config.json.corrupt").exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_cleans_profiles_encodings_and_unknown_theme() {
+        let mut cfg = AppConfig::with_profiles(vec![
+            Profile {
+                id: "  dup  ".into(),
+                name: "  ".into(),
+                command: " pwsh.exe ".into(),
+                args: vec![],
+                cwd: None,
+                env: BTreeMap::new(),
+                encoding: "UTF-8".into(),
+                icon: "powershell".into(),
+            },
+            Profile {
+                id: "dup".into(),
+                name: "Duplicate".into(),
+                command: "cmd.exe".into(),
+                args: vec![],
+                cwd: None,
+                env: BTreeMap::new(),
+                encoding: "cp936".into(),
+                icon: "cmd".into(),
+            },
+            Profile {
+                id: "empty-cmd".into(),
+                name: "Broken".into(),
+                command: "   ".into(),
+                args: vec![],
+                cwd: None,
+                env: BTreeMap::new(),
+                encoding: "bogus".into(),
+                icon: "cmd".into(),
+            },
+            Profile {
+                id: "git".into(),
+                name: "Git Bash".into(),
+                command: "bash.exe".into(),
+                args: vec![],
+                cwd: None,
+                env: BTreeMap::new(),
+                encoding: "GB2312".into(),
+                icon: "terminal".into(),
+            },
+        ]);
+        cfg.theme = "not-a-theme".into();
+        cfg.default_profile_id = "missing".into();
+        cfg.sanitize();
+        assert_eq!(cfg.profiles.len(), 2);
+        assert_eq!(cfg.profiles[0].id, "dup");
+        assert_eq!(
+            cfg.profiles[0].name, "pwsh.exe",
+            "blank name falls back to command"
+        );
+        assert_eq!(cfg.profiles[0].encoding, "utf8");
+        assert_eq!(cfg.profiles[1].id, "git");
+        assert_eq!(cfg.profiles[1].encoding, "gbk");
+        assert_eq!(cfg.profiles[0].command, "pwsh.exe");
+        assert_eq!(cfg.default_profile_id, "dup");
+        assert_eq!(cfg.theme, "system");
+
+        // All-invalid profiles fall back to auto-detection / a built-in fallback, never an empty list.
+        let mut empty = AppConfig::with_profiles(vec![Profile {
+            id: "".into(),
+            name: "".into(),
+            command: "".into(),
+            args: vec![],
+            cwd: None,
+            env: BTreeMap::new(),
+            encoding: "".into(),
+            icon: "terminal".into(),
+        }]);
+        empty.sanitize();
+        assert!(!empty.profiles.is_empty());
+        assert!(!empty.default_profile_id.is_empty());
     }
 
     #[test]

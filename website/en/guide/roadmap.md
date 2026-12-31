@@ -28,6 +28,14 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Fixed the settings keybinding list showing action names instead of actual keys; shell spawn failures now show a Chinese toast and a recoverable empty state instead of throwing; the exited-shell card honours its promised Enter-to-restart; transport/encoding labels, update statuses and corrupt-config warnings are localized and surfaced.
 - Offline link checks now also verify language routing, canonical/hreflang alternates and version consistency.
 
+## v0.1.3 — Restore reliability, settings consistency & paste safety (2026-12-31)
+
+- Fixed restored workspaces reusing `t1`/`p1` ids for the first new tab or split; a single malformed saved tab is now skipped instead of discarding the whole workspace.
+- A failed shell restart keeps the existing shell alive instead of bricking the pane; reloading config applies the new scrollback limit to live sessions, and UI ranges now match Rust exactly.
+- Settings drafts re-sync after reset or disk reload so stale values cannot be written back; unconditional success toasts no longer overwrite error or precise messages; shortcut saves validate syntax, unknown actions and duplicate bindings, and adding a profile supports quoted arguments and validates encodings.
+- The close-confirmation dialog owns Escape/Enter without leaking keys to the shell; the paste guard names the target shell and cancels pending pastes when switching tabs/panes or closing the target; reopening search restores the previous query and highlights.
+- Centered Settings/About columns on wide windows, clipped tab-strip overflow with many tabs, status-bar grid fallback; documentation fixes for buffer export extension, status-bar transport labels and config field ranges.
+
 ## Near-term — v0.2.x
 
 - **ConPTY reliability & input polish:**

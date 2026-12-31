@@ -44,7 +44,11 @@ import {
   viewMode,
   closePaneNow,
   closeTabNow,
+  restoreWorkspaceFromSaved,
+  resetWorkspaceSequencesForTest,
+  validateKeybindings,
 } from "./store";
+import { normalizeEncodingInput, splitArgs } from "./types";
 
 interface BridgeMsg {
   id?: string;
@@ -233,6 +237,25 @@ function handle(msg: BridgeMsg): unknown {
     case "closeAllSessions":
       Term.closeAllSessions();
       return { closed: true };
+    case "restoreSavedWorkspace": {
+      const raw = p.raw !== undefined ? str("raw") : Term.loadSession();
+      Term.closeAllSessions();
+      tabs.set([]);
+      activeTabKey.set("");
+      resetWorkspaceSequencesForTest();
+      const ok = restoreWorkspaceFromSaved(raw);
+      if (!ok) {
+        tabs.set([]);
+        activeTabKey.set("");
+      }
+      return { ok, snapshot: snapshot() };
+    }
+    case "parseArgs":
+      return { args: splitArgs(str("text")) };
+    case "normalizeEncoding":
+      return { encoding: normalizeEncodingInput(str("text")) };
+    case "validateKeybindings":
+      return { error: validateKeybindings(p.map ?? null) };
     default:
       throw new Error(`Unknown nori-test action: ${a}`);
   }

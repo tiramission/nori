@@ -4,18 +4,18 @@ Nori ships three Windows x64 packages for every release on [GitHub Releases](htt
 
 ## 1. Inno Setup installer (`Nori-setup.exe`)
 
-Versioned filename: `Nori-<version>-setup.exe` (for example `Nori-0.1.2-setup.exe`). A fixed-name alias `Nori-setup.exe` is also published for stable download links.
+Versioned filename: `Nori-<version>-setup.exe` (for example `Nori-0.1.3-setup.exe`). A fixed-name alias `Nori-setup.exe` is also published for stable download links.
 
 ### Install
 
-Run `Nori-0.1.2-setup.exe` interactively or from an unattended script:
+Run `Nori-0.1.3-setup.exe` interactively or from an unattended script:
 
 ```powershell
 # Per-user interactive install (no UAC prompt)
-.\Nori-0.1.2-setup.exe
+.\Nori-0.1.3-setup.exe
 
 # Silent per-user install into a custom directory
-.\Nori-0.1.2-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
+.\Nori-0.1.3-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
 ```
 
 Key properties:
@@ -66,7 +66,7 @@ To uninstall Portable Mode: close Nori (confirm no `Nori.exe` process remains in
 
 ## 3. MSIX package (`Nori.msix`)
 
-Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.1.2.0`).
+Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.1.3.0`).
 
 ### Certificate trust and SmartScreen honesty note
 
@@ -104,6 +104,6 @@ Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` a
 Every release contains `SHA256SUMS.txt`, `latest.json` and `latest.json.sig` (Ed25519 detached signature). In PowerShell:
 
 ```powershell
-Get-FileHash .\Nori-0.1.2-setup.exe -Algorithm SHA256
+Get-FileHash .\Nori-0.1.3-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```

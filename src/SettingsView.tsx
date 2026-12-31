@@ -3,6 +3,7 @@ import type { JSX } from "nsh";
 import { Input } from "nsh/base";
 import { Term } from "nori-native";
 import type { AppConfig, Profile } from "./types";
+import { clamp, normalizeEncodingInput, splitArgs } from "./types";
 import {
   DEFAULT_KEYBINDINGS,
   KEYBINDING_LABELS,
@@ -14,6 +15,8 @@ import {
   reloadConfigDisk,
   resetConfigDefaults,
   saveShortcutsDraft,
+  validateKeybindings,
+  checkUpdatesManual,
   showToast,
   toggleExplorerMenu,
   ui as uiSig,
@@ -161,6 +164,18 @@ export function SettingsView() {
   const shortcutsDraft = signal(JSON.stringify(config().keybindings || {}, null, 2));
   const shortcutsError = signal("");
 
+  // Re-sync drafts after operations that replace the whole config (reset/reload), so the
+  // visible inputs never show stale values that a later "apply" would write back.
+  const syncDraftsFromConfig = () => {
+    const c = config();
+    fontFamilyDraft.set(c.fontFamily);
+    fontSizeDraft.set(String(c.fontSize));
+    lineHeightDraft.set(String(c.lineHeight));
+    scrollbackDraft.set(String(c.scrollbackLines));
+    shortcutsDraft.set(JSON.stringify(c.keybindings || {}, null, 2));
+    shortcutsError.set("");
+  };
+
   const tabsRow = () => (
     <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 16 }}>
       {TABS.map((t) => {
@@ -198,18 +213,20 @@ export function SettingsView() {
   );
 
   const applyDisplay = () => {
-    const fs = Math.min(32, Math.max(8, Number(fontSizeDraft()) || 14));
-    const lh = Math.min(2.4, Math.max(1, Number(lineHeightDraft()) || 1.25));
+    const fs = clamp(Number(fontSizeDraft()) || 14, 8, 48);
+    const lh = clamp(Number(lineHeightDraft()) || 1.25, 1, 2.2);
     const ff = fontFamilyDraft().trim() || "Cascadia Mono, Consolas, Microsoft YaHei";
     fontSizeDraft.set(String(fs));
     lineHeightDraft.set(String(lh));
     fontFamilyDraft.set(ff);
-    savePatch({ fontFamily: ff, fontSize: fs, lineHeight: lh });
-    showToast(`字体与排版已生效（${fs}px / 行距 ${lh}）`);
+    if (savePatch({ fontFamily: ff, fontSize: fs, lineHeight: lh })) {
+      showToast(`字体与排版已生效（${fs}px / 行距 ${lh}）`);
+    }
   };
 
   return (
-    <View testID="settings-view" style={{ flex: 1, backgroundColor: U().bg }}>
+    <View testID="settings-view" style={{ flex: 1, backgroundColor: U().bg, alignItems: "center" }}>
+      <View style={{ width: "100%", maxWidth: 1032, flex: 1 }}>
       <View
         style={{
           paddingHorizontal: 26,
@@ -253,8 +270,8 @@ export function SettingsView() {
 
     <View style={{ paddingHorizontal: 26, paddingTop: 14 }}>{tabsRow()}</View>
 
-      <Scroll style={{ flex: 1 }}>
-        <View style={{ paddingHorizontal: 26, paddingBottom: 40, maxWidth: 980 }}>
+      <Scroll style={{ flex: 1, width: "100%" }}>
+        <View style={{ paddingHorizontal: 26, paddingBottom: 40 }}>
           {settingsTab() === "appearance" ? (
             <>
               <SectionCard title="配色主题" subtitle="支持跟随系统深浅色，或固定选择任一内置主题（点击立即生效）">
@@ -341,7 +358,7 @@ export function SettingsView() {
                       applyDisplay();
                     }} />
                     <SmallButton label="+" testId="font-inc-btn" onPress={() => {
-                      const v = Math.min(32, (Number(fontSizeDraft()) || 14) + 1);
+                      const v = Math.min(48, (Number(fontSizeDraft()) || 14) + 1);
                       fontSizeDraft.set(String(v));
                       applyDisplay();
                     }} />
@@ -367,6 +384,9 @@ export function SettingsView() {
                     />
                   </View>
                 </View>
+                <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 10 }}>
+                  字号范围 8–48 px（默认 14），行距范围 1.0–2.2（默认 1.25）；超出范围会自动收敛到边界值。
+                </Text>
 
                 <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
                   <Text style={{ fontSize: 12, color: U().textSecondary, width: 62 }}>字体</Text>
@@ -480,8 +500,9 @@ export function SettingsView() {
                             testId={`profile-default-${p.id}`}
                             primary={!isDefault}
                             onPress={() => {
-                              savePatch({ defaultProfileId: p.id });
-                              showToast(`默认 Shell 已切换为 ${p.name}`);
+                              if (savePatch({ defaultProfileId: p.id })) {
+                                showToast(`默认 Shell 已切换为 ${p.name}`);
+                              }
                             }}
                           />
                           <SmallButton
@@ -528,7 +549,7 @@ export function SettingsView() {
                     {[
                       { ph: "名称（如 Git Bash）", s: newProfName, id: "profile-new-name" },
                       { ph: "命令路径（如 C:\\Program Files\\Git\\bin\\bash.exe）", s: newProfCommand, id: "profile-new-command" },
-                      { ph: "启动参数（空格分隔，可留空）", s: newProfArgs, id: "profile-new-args" },
+                      { ph: "启动参数（空格分隔，支持引号，可留空）", s: newProfArgs, id: "profile-new-args" },
                       { ph: "启动目录（可留空）", s: newProfCwd, id: "profile-new-cwd" },
                       { ph: "编码（utf8 / gbk / auto）", s: newProfEncoding, id: "profile-new-encoding" },
                     ].map((f) => (
@@ -561,22 +582,29 @@ export function SettingsView() {
                         showToast("请填写配置名称和命令路径");
                         return;
                       }
-                      const id = "custom-" + newProfName().trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Date.now().toString(36).slice(-4);
+                      const enc = normalizeEncodingInput(newProfEncoding());
+                      if (!enc) {
+                        showToast("编码仅支持 utf8、gbk 或 auto（也接受 utf-8 / gb2312 等别名）");
+                        return;
+                      }
+                      const slug = newProfName().trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+                      const id = "custom-" + (slug || "shell") + "-" + Date.now().toString(36).slice(-4);
                       const p: Profile = {
                         id,
                         name: newProfName().trim(),
                         command: newProfCommand().trim(),
-                        args: newProfArgs().trim() ? newProfArgs().trim().split(/\s+/) : [],
+                        args: splitArgs(newProfArgs()),
                         cwd: newProfCwd().trim(),
                         env: {},
-                        encoding: (newProfEncoding().trim() || "utf8") as Profile["encoding"],
+                        encoding: enc,
                         icon: "shell",
                       };
-                      savePatch({ profiles: [...config().profiles, p] });
+                      if (!savePatch({ profiles: [...config().profiles, p] })) return;
                       newProfName.set("");
                       newProfCommand.set("");
                       newProfArgs.set("");
                       newProfCwd.set("");
+                      newProfEncoding.set("utf8");
                       showToast(`已添加 Shell 配置：${p.name}`);
                     }}
                   />
@@ -655,20 +683,24 @@ export function SettingsView() {
                   testId="apply-scrollback-btn"
                   primary={true}
                   onPress={() => {
-                    const n = Math.min(200000, Math.max(500, Number(scrollbackDraft()) || 10000));
+                    const n = clamp(Math.round(Number(scrollbackDraft()) || 10000), 100, 200000);
                     scrollbackDraft.set(String(n));
-                    savePatch({ scrollbackLines: n });
-                    showToast(`回滚缓冲区已设置为 ${n} 行（新建会话生效）`);
+                    if (savePatch({ scrollbackLines: n })) {
+                      showToast(`回滚缓冲区已设置为 ${n} 行（当前及新建会话生效）`);
+                    }
                   }}
                 />
               </View>
+              <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 2 }}>
+                范围 100–200000 行（默认 10000），保存后立即应用到当前所有会话与之后新建的会话。
+              </Text>
             </SectionCard>
           ) : null}
 
           {settingsTab() === "keybindings" ? (
             <SectionCard
               title="键盘快捷键"
-              subtitle="查看内置动作快捷键；可在下方编辑 JSON 覆盖映射（键名形如 ctrl+shift+p，保存后立即生效）"
+              subtitle="查看内置动作快捷键；可在下方编辑 JSON 覆盖映射（键名形如 ctrl+shift+p，值留空字符串可停用该快捷键；保存前会校验未知动作与冲突）"
             >
               {Object.keys(KEYBINDING_LABELS).map((action) => (
                 <View
@@ -723,7 +755,7 @@ export function SettingsView() {
                 }}
               />
               {shortcutsError() ? (
-                <Text style={{ fontSize: 12, color: U().danger, marginTop: 6 }}>{shortcutsError()}</Text>
+                <Text testID="shortcuts-error" style={{ fontSize: 12, color: U().danger, marginTop: 6 }}>{shortcutsError()}</Text>
               ) : null}
               <View style={{ flexDirection: "row", marginTop: 10, flexWrap: "wrap" }}>
                 <SmallButton
@@ -731,20 +763,24 @@ export function SettingsView() {
                   testId="shortcuts-save-btn"
                   primary={true}
                   onPress={() => {
+                    let parsed: Record<string, string>;
                     try {
-                      const parsed = JSON.parse(shortcutsDraft()) as Record<string, string>;
-                      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                        throw new Error("必须是 JSON 对象");
-                      }
-                      for (const k of Object.keys(parsed)) {
-                        if (typeof parsed[k] !== "string" || !parsed[k].includes("+")) {
-                          throw new Error(`无效快捷键: ${k} -> ${parsed[k]}`);
-                        }
-                      }
-                      saveShortcutsDraft(JSON.stringify(parsed));
-                      shortcutsError.set("");
+                      parsed = JSON.parse(shortcutsDraft()) as Record<string, string>;
                     } catch (err) {
-                      shortcutsError.set(`JSON 格式错误：${String(err)}`);
+                      shortcutsError.set(`JSON 格式错误：${err instanceof Error ? err.message : String(err)}`);
+                      return;
+                    }
+                    const err = validateKeybindings(parsed);
+                    if (err) {
+                      shortcutsError.set(err);
+                      return;
+                    }
+                    const ok = saveShortcutsDraft(JSON.stringify(parsed));
+                    if (ok) {
+                      shortcutsError.set("");
+                      shortcutsDraft.set(JSON.stringify(config().keybindings || {}, null, 2));
+                    } else {
+                      shortcutsError.set("保存失败，请查看顶部提示后重试");
                     }
                   }}
                 />
@@ -753,8 +789,10 @@ export function SettingsView() {
                   testId="shortcuts-reset-btn"
                   onPress={() => {
                     shortcutsDraft.set(JSON.stringify(DEFAULT_KEYBINDINGS, null, 2));
-                    saveShortcutsDraft(JSON.stringify(DEFAULT_KEYBINDINGS));
-                    showToast("快捷键已恢复默认");
+                    if (saveShortcutsDraft(JSON.stringify(DEFAULT_KEYBINDINGS))) {
+                      shortcutsError.set("");
+                      showToast("快捷键已恢复默认");
+                    }
                   }}
                 />
               </View>
@@ -789,8 +827,8 @@ export function SettingsView() {
                     testId="setting-check-updates"
                     primary={true}
                     onPress={() => {
-                      Term.checkUpdates(true);
-                      showToast("正在后台检查更新…");
+                      showToast("正在检查更新…");
+                      checkUpdatesManual();
                     }}
                   />
                   <SmallButton
@@ -798,7 +836,7 @@ export function SettingsView() {
                     testId="reset-config-btn"
                     onPress={() => {
                       resetConfigDefaults();
-                      showToast("配置已恢复默认");
+                      syncDraftsFromConfig();
                     }}
                   />
                 </View>
@@ -839,7 +877,7 @@ export function SettingsView() {
                     testId="reload-config-btn"
                     onPress={() => {
                       reloadConfigDisk();
-                      showToast("已从磁盘重新读取配置");
+                      syncDraftsFromConfig();
                     }}
                   />
                   <SmallButton
@@ -862,6 +900,7 @@ export function SettingsView() {
           ) : null}
         </View>
       </Scroll>
+      </View>
     </View>
   );
 }

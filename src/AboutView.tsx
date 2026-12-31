@@ -10,6 +10,7 @@ import {
   showToast,
   refreshUpdateState,
   applyUpdateNow,
+  checkUpdatesManual,
 } from "./store";
 
 const U = () => uiSig();
@@ -111,10 +112,14 @@ export function AboutView() {
     try { return Term.buildNumber(); } catch { return 1; }
   })();
 
+  const canApplyUpdate = () =>
+    ["ready", "downloaded", "ready-to-apply", "readyToApply", "available"].includes(updateState().status);
+
   return (
     <View testID="about-view" style={{ flex: 1, backgroundColor: U().bg }}>
-      <Scroll style={{ flex: 1 }}>
-        <View style={{ padding: 28, maxWidth: 900 }}>
+      <Scroll style={{ flex: 1, width: "100%" }}>
+        <View style={{ width: "100%", alignItems: "center", paddingVertical: 28 }}>
+        <View style={{ width: "100%", maxWidth: 952, paddingHorizontal: 26 }}>
           {/* Brand hero */}
           <View
             style={{
@@ -182,16 +187,13 @@ export function AboutView() {
               <Btn
                 label="检查更新"
                 testId="about-check-updates"
-                primary={updateState().status !== "ready"}
+                primary={!canApplyUpdate() && updateState().status !== "downloading"}
                 onPress={() => {
-                  Term.checkUpdates(true);
                   showToast("正在检查更新…");
-                  setTimeout(() => refreshUpdateState(), 300);
-                  setTimeout(() => refreshUpdateState(), 1500);
-                  setTimeout(() => refreshUpdateState(), 3500);
+                  checkUpdatesManual();
                 }}
               />
-              {updateState().status === "ready" || updateState().status === "downloaded" || updateState().status === "readyToApply" || updateState().status === "available" ? (
+              {canApplyUpdate() ? (
                 <Btn
                   label={
                     Term.isMsix()
@@ -258,6 +260,7 @@ export function AboutView() {
               Copyright (c) 2026 tiramission. Released under the MIT License.
             </Text>
           </Card>
+        </View>
         </View>
       </Scroll>
     </View>

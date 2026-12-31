@@ -451,6 +451,78 @@ test("multi-line paste safety guard blocks until confirmed and supports cancel a
   expect(app.shows("id:paste-guard-banner")).toBe(false);
   await bridge(app, "exec", { sessionId: sid, text: "" });
   await waitForBuffer(app, sid, "SINGLE_LINE_PASTE_OK", 15000);
+
+  // A pending confirmation is bound to its terminal: switching tabs must cancel and discard it.
+  await bridge(app, "paste", { sessionId: sid, text: "echo STALE_TAB_A\necho STALE_TAB_B" });
+  await app.waitFor("id:paste-guard-banner", { timeout: 5000 });
+  const nt = await bridge(app, "newTab", {});
+  await app.wait(300);
+  expect(app.shows("id:paste-guard-banner")).toBe(false);
+  expect((await state(app)).tabs.length).toBe(2);
+  expect(app.texts("id:toast-banner").join(" ")).toContain("已取消");
+  await bridge(app, "closeTab", { tabKey: nt.tabKey });
+  await app.wait(400);
+  const afterCancel = await getBuffer(app, sid);
+  expect(afterCancel.includes("STALE_TAB_B")).toBe(false);
+  await bridge(app, "confirmPaste");
+  await app.wait(600);
+  expect((await getBuffer(app, sid)).includes("STALE_TAB_B")).toBe(false);
+}, 120000);
+
+test("workspace restore skips malformed tabs and never reuses restored tab/pane ids", async () => {
+  const app = sharedApp!;
+  await resetWorkspace(app);
+  await bridge(app, "newTab", {});
+  await bridge(app, "split", { dir: "row" });
+  const st = await state(app);
+  const twoPaneTab = st.tabs.find((t: any) => leavesOf(t.tree).length === 2);
+  const onePaneTab = st.tabs.find((t: any) => leavesOf(t.tree).length === 1);
+  expect(!!twoPaneTab).toBe(true);
+  expect(!!onePaneTab).toBe(true);
+
+  const rekey = (node: any, ids: string[]): any => {
+    let i = 0;
+    const walk = (n: any): any => {
+      if (n.type === "leaf") return { ...n, paneId: ids[i++] ?? `p${50 + i}`, sessionId: 0 };
+      return { ...n, first: walk(n.first), second: walk(n.second) };
+    };
+    return walk(node);
+  };
+  const goodTree = rekey(twoPaneTab.tree, ["p1", "p2"]);
+  const brokenLeaf = { ...leavesOf(onePaneTab.tree)[0], paneId: "p3", sessionId: 0 };
+  const raw = {
+    activeTabKey: "t1",
+    tabs: [
+      { key: "t1", profileId: twoPaneTab.profileId, cwd: twoPaneTab.cwd, activePaneId: "p1", tree: goodTree },
+      {
+        key: "t2",
+        profileId: onePaneTab.profileId,
+        cwd: onePaneTab.cwd,
+        activePaneId: "p3",
+        // Malformed split: collectLeaves still sees the first leaf, remapTreeSessions crashes on `second`.
+        tree: { type: "split", id: "bad", dir: "row", ratio: 0.5, first: brokenLeaf, second: null },
+      },
+    ],
+  };
+  const rr = await bridge(app, "restoreSavedWorkspace", { raw: JSON.stringify(raw) });
+  expect(rr.ok).toBe(true);
+  expect(rr.snapshot.tabs.length).toBe(1);
+  expect(rr.snapshot.tabs[0].key).toBe("t1");
+  expect(rr.snapshot.activeTabKey).toBe("t1");
+  expect(leavesOf(rr.snapshot.tabs[0].tree).map((l: any) => l.paneId).sort().join(",")).toBe("p1,p2");
+
+  // New tabs/panes must advance past every restored id; the old restore path reused t1/p1.
+  const nt = await bridge(app, "newTab", {});
+  expect(nt.tabKey).not.toBe("t1");
+  expect(nt.tabKey).not.toBe("t2");
+  await bridge(app, "split", { dir: "column" });
+  const after = await state(app);
+  const tabKeys = after.tabs.map((t: any) => t.key);
+  expect(new Set(tabKeys).size).toBe(tabKeys.length);
+  const paneIds = after.tabs.flatMap((t: any) => leavesOf(t.tree).map((l: any) => l.paneId));
+  expect(new Set(paneIds).size).toBe(paneIds.length);
+  expect(paneIds.includes("p1") && paneIds.includes("p2")).toBe(true);
+  await resetWorkspace(app);
 }, 90000);
 
 test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeholder and restart", async () => {
@@ -466,17 +538,19 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   await bridge(app, "requestCloseTab", { tabKey });
   await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
   expect(app.shows("id:close-confirm-modal")).toBe(true);
-  await app.press("id:close-confirm-cancel");
+  // Modal owns Escape/Enter even while the terminal hidden input keeps focus.
+  await app.keyboard.press("escape");
   await app.wait(250);
   expect(app.shows("id:close-confirm-modal")).toBe(false);
   const sStill = await state(app);
   expect(sStill.metas[sid].running).toBe(true);
 
-  // Confirm close now terminates process tree and replaces/closes tab cleanly.
+  // Reopen and confirm via Enter: terminates process tree and replaces/closes tab cleanly.
   await bridge(app, "requestCloseTab", { tabKey });
   await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
-  await app.press("id:close-confirm-ok");
+  await app.keyboard.press("enter");
   await app.wait(800);
+  expect(app.shows("id:close-confirm-modal")).toBe(false);
   const sClosed = await state(app);
   expect(!sClosed.metas[sid] || !sClosed.metas[sid].running).toBe(true);
 
@@ -584,6 +658,27 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   expect(app.shows("id:kb-row-newTab")).toBe(true);
   // Keybinding rows must display the configured shortcut (not the action name).
   expect(app.texts("id:kb-row-newTab").join(" ")).toContain("Ctrl+Shift+T");
+  // Default JSON draft passes validation and saves cleanly.
+  await app.press("id:shortcuts-save-btn");
+  await app.wait(250);
+  expect(app.texts("id:toast-banner").join(" ")).toContain("快捷键配置已保存并生效");
+  // Validator: conflicts, unknown actions and malformed strokes are rejected; empty disables a binding.
+  const dupKb = await bridge(app, "validateKeybindings", { map: { newTab: "ctrl+shift+t", closeTab: "ctrl+shift+t" } });
+  expect(String(dupKb.error || "")).toContain("快捷键冲突");
+  const unknownKb = await bridge(app, "validateKeybindings", { map: { bogusAction: "ctrl+alt+b" } });
+  expect(String(unknownKb.error || "")).toContain("未知的快捷键动作");
+  const badKb = await bridge(app, "validateKeybindings", { map: { newTab: "crtl+shift+t" } });
+  expect(String(badKb.error || "")).toContain("格式无效");
+  const offKb = await bridge(app, "validateKeybindings", { map: { newTab: "", closeTab: "ctrl+shift+f4" } });
+  expect(offKb.error).toBe(null);
+  const okKb = await bridge(app, "validateKeybindings", { map: { newTab: "ctrl+shift+n", zoomIn: "ctrl+=" } });
+  expect(okKb.error).toBe(null);
+  // Profile helpers: quoted args stay one argument, encoding aliases normalize and reject garbage.
+  const parsedArgs = await bridge(app, "parseArgs", { text: `-NoLogo -Command "Write-Host hello world" --flag 'a b'` });
+  expect(JSON.stringify(parsedArgs.args)).toBe(JSON.stringify(["-NoLogo", "-Command", "Write-Host hello world", "--flag", "a b"]));
+  expect((await bridge(app, "normalizeEncoding", { text: "GB2312" })).encoding).toBe("gbk");
+  expect((await bridge(app, "normalizeEncoding", { text: "utf-8" })).encoding).toBe("utf8");
+  expect((await bridge(app, "normalizeEncoding", { text: "latin1" })).encoding).toBe(null);
   const curKb = (await state(app)).config.keybindings;
   const nextKb = { ...curKb, newTab: "ctrl+shift+n" };
   const kbRes = await bridge(app, "setConfig", { patch: { keybindings: nextKb } });
@@ -621,10 +716,18 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   await app.wait(300);
   expect((await state(app)).configNotice).toBe("");
   expect(app.shows("id:config-notice")).toBe(false);
+  // Reset toast must be the store's accurate message (no overwriting success toast).
+  expect(app.texts("id:toast-banner").join(" ")).toContain("已恢复默认设置");
   const sReset = await state(app);
   expect(sReset.config.theme).toBe("system");
   expect(sReset.config.fontSize).toBe(14);
   expect(sReset.config.autoCheckUpdates).toBe(true);
+  // Appearance drafts must have been re-synced after reset: applying them keeps the default 14px.
+  await app.press("id:settings-tab-appearance");
+  await app.wait(150);
+  await app.press("id:apply-display-btn");
+  await app.wait(250);
+  expect((await state(app)).config.fontSize).toBe(14);
 
   // Broken Shell profile: creating a tab fails gracefully with a Chinese toast and keeps existing tabs.
   await bridge(app, "setViewMode", { mode: "terminal" });

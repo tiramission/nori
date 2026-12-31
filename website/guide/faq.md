@@ -4,15 +4,15 @@
 
 不是。Nori 只使用 **NSH 0.12.0 的 Native 后端**：真正的 Win32 窗口、原生 NSH 视图组件和自定义 `TerminalSurface` 原生组件（通过 Painter 接口走 **Direct2D/DirectWrite** 绘制）。没有 Electron、没有 Chromium Embedded Framework、没有 WebView2 应用壳。TSX 组件运行在嵌入式 QuickJS 上（`signal`/`computed`/`effect` 响应式），只在批量快照和指令边界与 Rust `nshm` 通信，绝不逐字符跨桥传输。
 
-### 为什么状态栏显示 `pipe-fallback` 而不是 `conpty`？
+### 为什么状态栏显示「管道后备」而不是 `ConPTY`？
 
-Nori 优先尝试 Windows 原生 ConPTY（`CreatePseudoConsole`）。在健康的 Windows 10/11 机器上走真实 ConPTY。但在部分虚拟机、沙箱或内核 `condrv` 驱动异常的机器上，`CreatePseudoConsole` 会返回 `0x80070006`（句柄无效）错误。与其直接报错打不开 Shell，Nori 会记录一条警告日志，并自动通过重定向管道拉起 Shell（`pipe-fallback`）：对 PowerShell 使用内置交互式循环，命令执行、ANSI 颜色、UTF-8 中文和 `Ctrl+C` 中断都能正常工作。只要回退到管道传输，状态栏就会诚实地显示 `pipe-fallback`。
+Nori 优先尝试 Windows 原生 ConPTY（`CreatePseudoConsole`）。在健康的 Windows 10/11 机器上走真实 ConPTY。但在部分虚拟机、沙箱或内核 `condrv` 驱动异常的机器上，`CreatePseudoConsole` 会返回 `0x80070006`（句柄无效）错误。与其直接报错打不开 Shell，Nori 会记录一条警告日志，并自动通过重定向管道拉起 Shell（传输层标识 `pipe-fallback`）：对 PowerShell 使用内置交互式循环，命令执行、ANSI 颜色、UTF-8 中文和 `Ctrl+C` 中断都能正常工作。只要回退到管道传输，状态栏就会诚实地显示「管道后备」。
 
 在真实 ConPTY 通道下，ConPTY 按 Windows 设计会把控制台的 UTF-16 字符流转换成 UTF-8 字节流，因此 Nori 在 ConPTY 上**恒按 UTF-8 解码/编码线路数据**，即使子进程 `cmd.exe` 跑在 CP936 代码页下也不会出现乱码。
 
 ### 为什么 `ipconfig` 或 `ping` 的输出出现过乱码？
 
-- 在 `pipe-fallback` 模式下，如果某个 Profile 编码设为 `utf8`（`powershell-7` 的默认值），而原生控制台工具绕过 PowerShell 字符串编码直接输出 GBK 原始字节，就可能出现乱码。可以到 **设置 → Profiles** 把该 Profile 编码改成 `auto` 或 `gbk`，或者在 `cmd` 里执行 `chcp 65001` 切到 UTF-8 代码页。
+- 在管道后备模式（`pipe-fallback`）下，如果某个 Shell 配置编码设为 `utf8`（`powershell-7` 的默认值），而原生控制台工具绕过 PowerShell 字符串编码直接输出 GBK 原始字节，就可能出现乱码。可以到 **设置 → Shell 配置** 把该配置编码改成 `auto` 或 `gbk`，或者在 `cmd` 里执行 `chcp 65001` 切到 UTF-8 代码页。
 - 在 ConPTY 通道下字节流按 Windows 契约恒为 UTF-8，中文 `ipconfig`/`ping` 输出会按 UTF-8 正确解码显示。
 
 ### 为什么在真实 ConPTY 下多行粘贴后没有直接执行最后一行？
@@ -46,4 +46,4 @@ Nori 是开源项目，没有购买商业 EV/OV 代码签名证书，新版本�
 
 ### 日志在哪里？怎么提交 Bug 反馈？
 
-日志写入本地文本文件：标准模式在 `%LOCALAPPDATA%\Nori\logs`，便携模式在 `<exe目录>\data\logs`。打开顶部栏的 **关于** 页面，点击 **复制诊断信息**——它会把产品版本、构建信息、系统信息、传输通道（conpty 或 pipe-fallback）、路径、字体配置和会话元数据复制到剪贴板。带着这份信息到 [tiramission/nori](https://github.com/tiramission/nori/issues) 提 Issue 即可。Nori 不会自动上传任何内容。
+日志写入本地文本文件：标准模式在 `%LOCALAPPDATA%\Nori\logs`，便携模式在 `<exe目录>\data\logs`。打开顶部栏的 **关于** 页面，点击 **复制诊断信息**——它会把产品版本、构建信息、系统信息、传输通道（`ConPTY` 或 `管道后备` / `pipe-fallback`）、路径、字体配置和会话元数据复制到剪贴板。带着这份信息到 [tiramission/nori](https://github.com/tiramission/nori/issues) 提 Issue 即可。Nori 不会自动上传任何内容。

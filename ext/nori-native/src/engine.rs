@@ -604,11 +604,15 @@ pub fn restart_session(id: u32) -> Result<u32, String> {
         };
         (s.grid.cols, s.grid.rows, c)
     };
-    // Replace entry under the same session id so split-tree leaf bindings stay valid.
-    lock(engine()).sessions.remove(&id);
-    drop(old); // drops & shuts down previous process tree
+    // Spawn the replacement before touching the live session so a failed restart
+    // (missing executable, invalid profile, ...) leaves the current shell intact.
     let live = spawn_live_session(id, profile, &cwd, enc, cols, rows, cfg.scrollback_lines)?;
-    lock(engine()).sessions.insert(id, live);
+    // Replace entry under the same session id so split-tree leaf bindings stay valid.
+    let previous = lock(engine()).sessions.insert(id, live);
+    if let Some(prev) = previous {
+        prev.shutdown();
+    }
+    drop(old); // release our lookup handle (no-op if it was the previous entry)
     Ok(id)
 }
 
@@ -1426,6 +1430,13 @@ pub fn load_config_state_json() -> String {
     .to_string()
 }
 
+fn apply_scrollback_limit_to_live_sessions(limit: usize) {
+    let sessions: Vec<Arc<LiveSession>> = lock(engine()).sessions.values().cloned().collect();
+    for s in sessions {
+        lock(&s.state).grid.set_scrollback_limit(limit);
+    }
+}
+
 pub fn save_config_json(input_json: &str) -> String {
     ensure_init();
     let patch: Value = match serde_json::from_str(input_json) {
@@ -1456,11 +1467,7 @@ pub fn save_config_json(input_json: &str) -> String {
     *lock(config_warning_slot()) = None;
 
     // Apply live settings that affect active sessions immediately.
-    let limit = cfg.scrollback_lines;
-    let sessions: Vec<Arc<LiveSession>> = lock(engine()).sessions.values().cloned().collect();
-    for s in sessions {
-        lock(&s.state).grid.set_scrollback_limit(limit);
-    }
+    apply_scrollback_limit_to_live_sessions(cfg.scrollback_lines);
 
     json!({"ok": true, "config": cfg}).to_string()
 }
@@ -1470,9 +1477,10 @@ pub fn reload_config_from_disk_json() -> String {
     let report = config::load_from_file(&runtime_config_path(), sys::detect_profiles());
     let cfg = report.config.clone();
     if let Some(l) = LIVE_CONFIG.get() {
-        *l.write().unwrap_or_else(|e| e.into_inner()) = cfg;
+        *l.write().unwrap_or_else(|e| e.into_inner()) = cfg.clone();
     }
     *lock(config_warning_slot()) = report.warning.clone();
+    apply_scrollback_limit_to_live_sessions(cfg.scrollback_lines);
     let mut out: Value =
         serde_json::from_str(&load_config_state_json()).unwrap_or_else(|_| json!({}));
     if let Some(obj) = out.as_object_mut() {

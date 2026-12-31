@@ -43,7 +43,7 @@ Pasting text from a web page into a terminal can silently execute commands if th
   - Searches across scrollback and the active screen.
   - Toggle **Aa** for case-sensitive matching.
   - Step matches with **↑ / ↓** or `Enter` — the viewport scrolls directly to the active match and highlights matches in the grid.
-- Export the retained buffer to a timestamped `.log` file via the command palette (**导出回滚缓冲 / Export Buffer**). In Standard mode exports are written under your data directory; in Portable mode they go inside `<exe-dir>\data\`.
+- Export the retained buffer to a timestamped `.txt` file via the command palette (**导出回滚缓冲 / Export Buffer**). In Standard mode exports are written under your data directory; in Portable mode they go inside `<exe-dir>\data\`.
 
 ## Command palette
 

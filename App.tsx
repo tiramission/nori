@@ -133,7 +133,7 @@ function TabPill(props: { tabKey: string }) {
       hoverStyle={{ backgroundColor: ui().surfaceAlt }}
       style={{
         height: 30,
-        minWidth: winWidth() < 560 ? 52 : 84,
+        minWidth: winWidth() < 560 || tabs().length > 4 ? 52 : 84,
         maxWidth: winWidth() < 800 ? 145 : 215,
         flexShrink: 1,
         flexGrow: 0,
@@ -281,7 +281,7 @@ function TitleBar() {
 
       <View
         desktop={{ windowDrag: true }}
-        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: "100%" }}
+        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: "100%", overflow: "hidden" }}
       >
         <Each of={tabs()} key={(t) => t.key}>
           {(item) => <TabPill tabKey={item().key} />}
@@ -463,7 +463,7 @@ function StatusBar() {
           </View>
         ) : null}
         <Text testID="status-cols-rows" style={{ fontSize: 10, color: ui().textMuted, marginRight: 10 }}>
-          {meta() ? `${meta()!.cols}×${meta()!.rows}` : "—"}
+          {meta()?.cols && meta()?.rows ? `${meta()!.cols}×${meta()!.rows}` : "—"}
         </Text>
         <Text testID="status-font-size" style={{ fontSize: 10, color: ui().textMuted, marginRight: 10 }}>
           {`${config().fontSize}px`}
@@ -566,7 +566,7 @@ function MainShell() {
     // The terminal's hidden input takes text focus; app shortcuts must still fire there.
     // In settings/about views or over an input overlay, text fields keep their keys.
     const terminalWhen: "always" | "notEditing" =
-      viewMode() === "terminal" && !commandOpen() && !searchOpen() ? "always" : "notEditing";
+      viewMode() === "terminal" && !commandOpen() && !searchOpen() && !confirmClose() ? "always" : "notEditing";
     for (const action of Object.keys(kb)) {
       bindSafe(kb[action], () => dispatchAction(action), terminalWhen);
     }

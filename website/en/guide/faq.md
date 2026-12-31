@@ -4,15 +4,15 @@
 
 No. Nori uses **NSH 0.12.0's Native backend exclusively**: real Win32 windows, native NSH UI views and native `TerminalSurface` custom component painting via **Direct2D/DirectWrite** (Painter API). There is no Electron, no Chromium Embedded Framework and no webview2 app shell. TSX components run on embedded QuickJS with `signal`/`computed`/`effect` reactivity and cross into Rust `nshm` only for batched snapshots and commands — never character-by-character per frame.
 
-### Why does my status bar say `pipe-fallback` instead of `conpty`?
+### Why does the status bar say `管道后备` (pipe fallback) instead of `ConPTY`?
 
-Nori tries Windows ConPTY (`CreatePseudoConsole`) first. On healthy Windows 10/11 machines it uses ConPTY. On some virtual machines, sandboxes, or kernels with a broken `condrv` driver, `CreatePseudoConsole` fails with `0x80070006` (invalid handle). Rather than failing to start a shell at all, Nori logs a warning and automatically spawns your shell over redirected pipes (`pipe-fallback`) with an embedded interactive PowerShell loop (for `pwsh`/`powershell`) so commands, ANSI colors, UTF-8 Chinese text and `Ctrl+C` still work. Status bar displays `pipe-fallback` honestly whenever this happens.
+Nori tries Windows ConPTY (`CreatePseudoConsole`) first. On healthy Windows 10/11 machines it uses ConPTY. On some virtual machines, sandboxes, or kernels with a broken `condrv` driver, `CreatePseudoConsole` fails with `0x80070006` (invalid handle). Rather than failing to start a shell at all, Nori logs a warning and automatically spawns your shell over redirected pipes (transport id `pipe-fallback`) with an embedded interactive PowerShell loop (for `pwsh`/`powershell`) so commands, ANSI colors, UTF-8 Chinese text and `Ctrl+C` still work. The status bar shows `管道后备` honestly whenever this happens.
 
 On healthy `conpty` transport, Nori also avoids legacy-encoding mojibake by always decoding the ConPTY VT byte stream as UTF-8 (ConPTY converts Windows console UTF-16 into UTF-8 by design, even when a child `cmd.exe` runs under CP936).
 
 ### Why did `ipconfig` or `ping` output look garbled?
 
-- In `pipe-fallback` transport with profile encoding set to `utf8` (the default for the `powershell-7` profile), native GBK tools that bypass PowerShell string conversion can emit raw GBK bytes. Switch that profile's encoding to `auto` or `gbk` in **Settings → Profiles**, or run `chcp 65001` inside `cmd`.
+- In pipe-fallback transport with a profile encoding set to `utf8` (the default for the `powershell-7` profile), native GBK tools that bypass PowerShell string conversion can emit raw GBK bytes. Switch that profile's encoding to `auto` or `gbk` in **Settings → Shell 配置 (Profiles)**, or run `chcp 65001` inside `cmd`.
 - On `conpty` transport, byte streams are always UTF-8 by Windows contract, so Chinese `ipconfig`/`ping` output is decoded as UTF-8 and renders cleanly.
 
 ### Why did multi-line paste insert text without running the last line on real ConPTY?

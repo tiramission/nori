@@ -5,6 +5,25 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-31
+
+### Changed
+- **Session restore reliability**: restored tabs and split panes now reserve fresh `tN`/`pN` ids (previously the first new tab reused `t1` and could collide with restored keys/pane ids), duplicate restored ids are re-generated, and each saved tab is restored independently so one malformed or unspawnable tab is skipped (with its partial sessions closed) instead of discarding the whole workspace.
+- **Scrollback limit applies live everywhere**: reloading config from disk now updates the scrollback limit of already-running sessions, matching the immediate-apply behavior of the Settings button and of saving config; UI ranges now match Rust exactly (font 8–48 px, line height 1.0–2.2, scrollback 100–200000, zoom 8–48).
+- **Config sanitization**: `AppConfig::sanitize` trims profile fields, drops empty commands/duplicate ids, falls back to auto-detection when all profiles are invalid, canonicalizes encoding aliases (`UTF-8`/`GB2312`/`cp936` → `utf8`/`gbk`/`auto`), and resets unknown theme ids to `system`.
+- **Settings polish**: Settings and About content columns are centered on wide windows; "立即检查更新" opens the About/update page instead of only showing a toast; About promotes the correct apply-update action; title-bar tabs clip cleanly instead of overlapping the toolbar when many tabs are open.
+- **Keybinding validation**: the shortcuts JSON editor now rejects unknown actions, malformed strokes (for example `crtl+shift+t`) and duplicate bindings with a specific inline error; an empty string disables a binding; saving normalizes the draft back to the persisted config.
+- **Profile creation**: startup arguments support single/double quotes and backslash escapes (quoted values stay one argument); encodings are validated and normalized (`utf8`/`gbk`/`auto` aliases accepted, unsupported values rejected); non-ASCII profile names get a safe `custom-shell-…` id.
+- **Paste guard safety**: the confirmation bar names the target shell, switching tabs/panes, splitting or closing the target cancels and discards the pending paste, and a new paste supersedes an older pending confirmation instead of leaving content buffered.
+- **Search bar state**: reopening search re-applies the previous query and count instead of leaving stale results; switching tabs closes the bar and clears highlights properly.
+- **Docs accuracy**: fixed scrollback export extension (`.txt`), status-bar transport labels in FAQ (`管道后备` / `ConPTY`), documented new UI ranges, quoted args, binding validation and paste-guard context cancellation.
+
+### Fixed
+- **Failed shell restart no longer bricks a pane**: the replacement process is spawned before replacing the live session, so if the profile/executable fails the current shell stays alive and usable.
+- **Settings toasts**: reset/reload/apply-display/default-profile/add-profile no longer overwrite error or accurate messages with a second unconditional success toast; appearance/keybinding drafts re-sync after reset or disk reload so a later "apply" cannot write stale values back.
+- **Close-confirmation modal keyboard trap**: Escape cancels and Enter confirms while the terminal has keyboard focus; terminal key presses are no longer leaked to the shell and global shortcuts are suspended while the modal is open.
+- **Minor reliability**: status bar shows `—` instead of `undefined×undefined` when metadata lacks grid size; unknown `theme:` command-palette ids are rejected with a Chinese toast instead of saving an unknown theme.
+
 ## [0.1.2] - 2026-12-31
 
 ### Changed

@@ -8,6 +8,7 @@ import {
   activeTab,
   closePaneNow,
   commandOpen,
+  confirmClose,
   config,
   copySelection,
   focusDirection,
@@ -188,6 +189,8 @@ export function PaneView(props: PaneProps) {
 
   const handleKeyDown = (e: KeyEvent) => {
     if (!props.isActiveTab) return;
+    // Modal close-confirmation owns the keyboard; never leak modal key presses to the shell.
+    if (confirmClose()) return;
     localFocus.set(true);
     if (e.isComposing || compText()) return;
     const m = e.modifiers;
