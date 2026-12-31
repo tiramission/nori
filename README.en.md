@@ -211,15 +211,15 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 
 - [STATUS.md](STATUS.md) — current milestone and acceptance evidence (Chinese primary; English: [STATUS.en.md](STATUS.en.md))
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture and modules (English: [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md))
-- [docs/DECISIONS.md](docs/DECISIONS.md) — ADR-001 to ADR-025 (English: [docs/DECISIONS.en.md](docs/DECISIONS.en.md))
+- [docs/DECISIONS.md](docs/DECISIONS.md) — ADR-001 to ADR-028 (English: [docs/DECISIONS.en.md](docs/DECISIONS.en.md))
 - [CHANGELOG.md](CHANGELOG.md) — release history (English: [CHANGELOG.en.md](CHANGELOG.en.md))
 - [CONTRIBUTING.md](CONTRIBUTING.md) — contribution guide (English: [CONTRIBUTING.en.md](CONTRIBUTING.en.md))
 - [SECURITY.md](SECURITY.md) — security policy (English: [SECURITY.en.md](SECURITY.en.md))
 
 ## CI & Release
 
-- **CI** (`.github/workflows/ci.yml`, `windows-latest`): installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification (never `install.ps1` or `nsh upgrade`), copies the tree to short path `C:\mt`, runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests (`NORI_REQUIRE_REAL_CONPTY=1`), `nsh check` (0 errors / 0 warnings), `nsh build`, and `nsh test App.test.tsx` on real ConPTY. No Chinese package mirrors are used in GitHub Actions.
-- **Release** (`.github/workflows/release.yml`, tag `v*`): validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
+- **CI** (`.github/workflows/ci.yml`, `windows-latest`): three parallel jobs — `windows-rust` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests with `NORI_REQUIRE_REAL_CONPTY=1`), `windows-nsh` (installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification — never `install.ps1` or `nsh upgrade` — runs `nsh check` with 0 errors / 0 warnings, `nsh build`, and `nsh test App.test.tsx` on real ConPTY) and a non-PR `windows-release-runner` job that warms the release runner cache. Each job copies the tree to short path `C:\mt` before restoring layered caches keyed by a version-normalized dependency hash (`actions/cache` v6 on the Node 24 runtime). No Chinese package mirrors are used in GitHub Actions.
+- **Release** (`.github/workflows/release.yml`, tag `v*` or manual dispatch with a tag and optional `dry_run`): restores the NSH and release-runner caches from `main`, validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
 ## Honest limitations in v0.1.6
 

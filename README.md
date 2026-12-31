@@ -210,15 +210,15 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 
 - [STATUS.md](STATUS.md) — 当前版本里程碑、验收数据与发布证据（英文版：[STATUS.en.md](STATUS.en.md)）
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与模块职责（英文版：[docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md)）
-- [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录 ADR-001 ~ ADR-025（英文版：[docs/DECISIONS.en.md](docs/DECISIONS.en.md)）
+- [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录 ADR-001 ~ ADR-028（英文版：[docs/DECISIONS.en.md](docs/DECISIONS.en.md)）
 - [CHANGELOG.md](CHANGELOG.md) — 版本变更记录（英文版：[CHANGELOG.en.md](CHANGELOG.en.md)）
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献指南（英文版：[CONTRIBUTING.en.md](CONTRIBUTING.en.md)）
 - [SECURITY.md](SECURITY.md) — 安全策略与漏洞报告（英文版：[SECURITY.en.md](SECURITY.en.md)）
 
 ## CI 与发布流水线
 
-- **CI**（`.github/workflows/ci.yml`，`windows-latest`）：从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256（不执行 `install.ps1` 或 `nsh upgrade`），复制到短路径 `C:\mt`，运行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试（`NORI_REQUIRE_REAL_CONPTY=1`）、`nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`。CI 不使用任何国内镜像。
-- **Release**（`.github/workflows/release.yml`，推送 `v*` tag）：校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
+- **CI**（`.github/workflows/ci.yml`，`windows-latest`）：并行运行三个 job——`windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）、`windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）以及仅非 PR 运行的 `windows-release-runner`（预热 release runner 缓存）。各 job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时），CI 不使用任何国内镜像。
+- **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
 ## v0.1.6 已知限制（如实披露）
 
