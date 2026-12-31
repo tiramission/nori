@@ -14,7 +14,9 @@
     keys, Start Menu shortcuts and install files are removed cleanly.
   - Portable zip: extracts to temp dir, asserts portable.flag present; launches Nori.exe with marker
     mode; verifies portable=true, data/ and logs under sibling data\ directory, zero writes into
-    isolated APPDATA\Nori / LOCALAPPDATA\Nori, and zero leftover Nori processes afterwards.
+    isolated APPDATA\Nori / LOCALAPPDATA\Nori, and zero leftover Nori processes afterwards; then
+    launches the extracted Nori.exe normally, waits for its main window, posts WM_CLOSE and asserts
+    the process exits within 5 seconds.
   - MSIX: unpacks with makeappx.exe, checks AppxManifest.xml identity/publisher/4-part version, Nori.exe
     and icon resources, verifies Authenticode signature block present with expected certificate thumbprint
     while recording signtool trust-chain status honestly (self-signed expected to lack chain trust).
@@ -25,7 +27,7 @@
 param(
   [string]$PackagesDir = "",
   [string]$WorkDir = "C:\dev\nori-pkg-test",
-  [string]$Version = "0.1.10",
+  [string]$Version = "0.1.11",
   [string]$ExpectedCertThumbprint = "496C979AA52EFE7804B83E9EDCFF459978F77774"
 )
 
@@ -121,6 +123,46 @@ function Get-OurNoriProcs([string]$underDir) {
   })
 }
 
+if (-not ("NativeNoriClose" -as [type])) {
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NativeNoriClose { [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam); }'
+}
+
+function Test-NoriCloseExits {
+  param([string]$ExePath, [string]$Tag)
+  $fakeRoaming = Join-Path $WorkDir "$Tag-close-roaming"
+  $fakeLocal = Join-Path $WorkDir "$Tag-close-local"
+  New-Item -ItemType Directory -Force -Path $fakeRoaming, $fakeLocal | Out-Null
+  $envMap = @{
+    "APPDATA" = $fakeRoaming
+    "LOCALAPPDATA" = $fakeLocal
+    "NORI_UPDATE_AUTO_APPLY" = "0"
+    "NORI_UPDATE_MIRROR_URL" = ""
+  }
+  $p = Start-HiddenProcess -FilePath $ExePath -EnvMap $envMap -WorkingDir (Split-Path -Parent $ExePath)
+  try {
+    $deadline = (Get-Date).AddSeconds(25)
+    $hwnd = [IntPtr]::Zero
+    while ((Get-Date) -lt $deadline) {
+      $p.Refresh()
+      if ($p.HasExited) { return [pscustomobject]@{ Ok = $false; Detail = "exited before a window appeared, exitCode=$($p.ExitCode)" } }
+      if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $p.MainWindowHandle; break }
+      Start-Sleep -Milliseconds 200
+    }
+    if ($hwnd -eq [IntPtr]::Zero) { return [pscustomobject]@{ Ok = $false; Detail = "no main window within 25s" } }
+    # Let the engine finish loading the app and applying quitMode before the close request.
+    Start-Sleep -Milliseconds 1500
+    $p.Refresh()
+    if ($p.HasExited) { return [pscustomobject]@{ Ok = $false; Detail = "exited before close request, exitCode=$($p.ExitCode)" } }
+    [void][NativeNoriClose]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+    $exited = $p.WaitForExit(5000)
+    $code = if ($exited) { $p.ExitCode } else { "n/a" }
+    return [pscustomobject]@{ Ok = $exited; Detail = "hwnd=$hwnd, exitedWithin5s=$exited, exitCode=$code" }
+  } finally {
+    if (-not $p.HasExited) { try { $p.Kill() } catch {} }
+    $p.Dispose()
+  }
+}
+
 $regDir = "HKCU:\Software\Classes\Directory\shell\Nori"
 $regBg = "HKCU:\Software\Classes\Directory\Background\shell\Nori"
 $startGroup = Join-Path ([Environment]::GetFolderPath("ApplicationData")) "Microsoft\Windows\Start Menu\Programs\Nori"
@@ -189,6 +231,9 @@ try {
   $localNoriAbsent = -not (Test-Path -LiteralPath (Join-Path $prun.FakeLocal "Nori"))
   $leftover = (Get-OurNoriProcs $portDir).Count
   Add-Check "portable-flag-and-sibling-data-only" (($pm.ok -eq $true) -and ($pm.portable -eq $true) -and $flagOk -and $dataOk -and $logsInData -and $dataDirExists -and $roamingNoriAbsent -and $localNoriAbsent -and ($leftover -eq 0)) "portable=$($pm.portable), dataDir=$($pm.dataDir), noAppDataWrites=$($roamingNoriAbsent -and $localNoriAbsent), leftoverProcs=$leftover"
+
+  $closeRes = Test-NoriCloseExits -ExePath (Join-Path $portDir "Nori.exe") -Tag "portable"
+  Add-Check "portable-close-main-window-exits-process" $closeRes.Ok $closeRes.Detail
 
   # ---------------------------------------------------------------------------
   # 3. MSIX structure + self-signed signature (never trust/import)

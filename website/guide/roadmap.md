@@ -110,10 +110,11 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - Rust 读取 Windows build 判断 22621+ 支持并在旧系统禁用材质选项、自动回退实色；`windowOpacity` 仅保留为旧配置兼容字段。
 - Rust 单测扩至 66 项、`App.test.tsx` 扩至 17 项；重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-031 并同步中英文文档与官网指南。
 
-## v0.1.10 — MSIX 自更新 URI 修复、窗口材质全局化与防闪烁切换（2026-12-31）
+## v0.1.11 — MSIX 自更新 URI 修复、窗口材质全局化与防闪烁切换（2026-12-31）
 
 - 修复 MSIX 自更新在下载与签名校验成功后报 `MSIX 更新包地址无效 ... HRESULT 0x80070057`：`fs::canonicalize()` 在 Windows 上返回 `\\?\C:\...` verbatim 路径，旧 `path_to_file_uri()` 把 `?` 当作 UNC 主机名编码成了 `file://%3F/C:/...`；现编码前剥离 `\\?\`（并将 `\\?\UNC\` 还原为 `file://server/share/...`），保留空格、`#`、非 ASCII 的百分号编码。
 - **窗口背景材质全局化**：材质不再止步于外壳——`TerminalSurface` 新增 `transparentBackground` 属性（对应 Rust `transparent_background`），材质激活时跳过终端画布的实色背景填充，`term-input` 宿主同步透明，Mica / Mica Alt 从标题栏一直透出到终端正文；设置卡片、菜单、命令面板与弹窗仍保持实色以确保可读性。
 - **修复切回实色时背景闪烁**：`store.ts` 将 `materialActive` 与 `windowBackdropAttr` 改为受控 signal 并由 `syncWindowBackdrop()` 两阶段切换（进入材质先挂 backdrop 再透明化表面；切回实色先重绘不透明表面再移除 backdrop，间隔 60ms；快速连续切换会取消旧定时器并按最新目标重排），消除 NSH 合成窗口在 backdrop 拆装瞬间的黑帧/底色闪烁。
-- 新增真实 `fs::canonicalize()` 回归测试与 `\\?\` / `\\?\UNC\` 用例，Rust 单测扩至 67 项；`App.test.tsx` 保持 17 项；重新生成 12 张 `0.1.10` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-032 与 ADR-033 并同步中英文文档与指南。
-- **MSIX 0.1.9 用户需手动安装一次 0.1.10**：该缺陷位于 0.1.9 更新器自身，安装后应用内自更新恢复正常；Inno 安装版与便携版不受影响。
+- **修复关闭主窗口后进程残留**：主窗口的 `Window.close()` 是 application 级桌面命令，`nsh.json` 的 `capabilities` 缺少 `"application": true` 时被核心访问检查拒绝（应用日志记录 `the application (...) is not granted`），`<Window>` 根节点未移除、窗口仅隐藏；同时 NSH JS 应用核心默认 `quitMode` 为 `explicit`，无窗口事件循环不退出，导致多次开关累积 `Nori.exe` 进程。现 `nsh.json` 的 `capabilities` 增加 `"application": true` 并配置 `application.quitMode: "lastWindowClosed"`，主窗口关闭（标题栏关闭键、系统 `WM_CLOSE`、错误兜底页）后先清理会话、移除窗口根节点并发出 `DesktopCommand::Quit`；`verify-local-packages.ps1` 新增便携版启动 → `WM_CLOSE` → 5 秒内退出的真实检查。
+- 新增真实 `fs::canonicalize()` 回归测试与 `\\?\` / `\\?\UNC\` 用例，Rust 单测扩至 67 项；`App.test.tsx` 保持 17 项；重新生成 12 张 `0.1.11` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-032、ADR-033 与 ADR-034 并同步中英文文档与指南。
+- **MSIX 0.1.9 用户需手动安装一次 0.1.11**：该缺陷位于 0.1.9 更新器自身，安装后应用内自更新恢复正常；Inno 安装版与便携版不受影响。

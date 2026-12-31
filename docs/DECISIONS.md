@@ -221,27 +221,38 @@
   - **配置**：`AppConfig` 新增 `windowBackdrop`（`"solid"` 默认 / `"mica"` / `"mica-alt"`），`sanitize()` 把大小写/下划线变体归一化、非法值回退 `solid`；旧 `windowOpacity` 字段保留以兼容旧 `config.json`（serde 默认 1.0，无运行时语义）。TS `AppConfig` / `ConfigState` 增加对应类型与 `backdropSupported`。
   - **系统能力检测**：Rust `sys::windows_build_number()`（读取 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CurrentBuildNumber`）与 `sys::window_backdrop_supported()`（>= 22621），`load_config_state_json()` 输出 `backdropSupported`；Windows 10 等旧系统上设置页禁用 Mica / Mica Alt 并显示回退说明。
   - **窗口驱动**：`store.ts` 导出 `windowBackdropChoice`、`backdropSupported`、`materialActive`、`windowBackdropAttr`；`App.tsx` 的 `<Window backdrop={windowBackdropAttr()}>` 将 `mica → "window"`、`mica-alt → "sidebar"`、`solid → "none"` 交给 NSH 原生属性。仅当 `materialActive()` 时窗口根容器与 `SettingsView`/`AboutView` 根背景切为透明，`ui.tsx` 的 `materialColor(hex, alpha)` 仅在材质激活时给颜色追加 alpha（实色模式输出与原来逐字节一致）。
-  - **材质层次与可读性**：标题栏/状态栏 0.78 alpha、窗格标题 0.72–0.78 alpha、活动标签 0.58 alpha、悬停标签 0.55 alpha；工作区背景与窗格容器透明以在窗格间隙显示材质，v0.1.9 时终端原生画布、输入卡片、设置卡片、弹窗、菜单与命令面板保持实色，保证终端文字/表单对比度不受壁纸影响（v0.1.10 起终端正文也透出系统材质并采用两阶段切换防闪烁，见 ADR-033；设置卡片、弹窗、菜单与命令面板仍保持实色）。
+  - **材质层次与可读性**：标题栏/状态栏 0.78 alpha、窗格标题 0.72–0.78 alpha、活动标签 0.58 alpha、悬停标签 0.55 alpha；工作区背景与窗格容器透明以在窗格间隙显示材质，v0.1.9 时终端原生画布、输入卡片、设置卡片、弹窗、菜单与命令面板保持实色，保证终端文字/表单对比度不受壁纸影响（v0.1.11 起终端正文也透出系统材质并采用两阶段切换防闪烁，见 ADR-033；设置卡片、弹窗、菜单与命令面板仍保持实色）。
   - **设置 UI**：设置 → 外观与字体在「配色主题」之后新增「窗口背景材质」卡片：实色 / Mica / Mica Alt 三张等宽 radio 卡片，每张含迷你可视预览（实色为纯色窗格，Mica/Mica Alt 为主题强调色/成功/警示色渐变叠加半透明窗格）、选中勾选圆标、禁用态与说明；点击即时 `savePatch({ windowBackdrop })` 并 toast 提示；移除系统页旧的静态「窗口不透明度」卡片。
   - **测试与截图**：Rust 新增配置与系统阈值 2 项单测（66 passed / 1 ignored）；`App.test.tsx` 新增窗口背景材质持久化与 UI 回归（17 passed）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`。README/STATUS/ARCHITECTURE/CHANGELOG/官网特性/FAQ/配置指南中英文同步修正。
 - **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与签名更新机制；材质只在 Windows 11 build 22621+ 生效，旧系统回退实色；不引入整窗半透明文字（避免终端文字随壁纸降低对比度），也不使用未公开的 `WS_EX_LAYERED` hack；已发布 `v0.1.0`~`v0.1.8` 的 tag 与 Release 不改写、不删除。
 
-## ADR-032 — v0.1.10 MSIX 自更新 `file:///` URI 的 Windows verbatim 路径修复
+## ADR-032 — v0.1.11 MSIX 自更新 `file:///` URI 的 Windows verbatim 路径修复
 
 - **状态**：Accepted（2026-12-31）
 - **背景**：0.1.9 发布后，MSIX 用户在应用内更新到 0.1.9 时关于页报错：`更新失败：MSIX 更新包地址无效: file:///%3F/C:/Users/.../Packages/io.github.tiramission.nori_.../LocalCache/Local/Nori/cache/updates/v0.1.9/Nori-0.1.9-windows-x86_64.msix 不是有效的绝对 URI。（HRESULT 0x80070057）`。下载、Ed25519 与 SHA-256 校验均已通过，失败发生在 `Uri::CreateUri`。根因是 `apply_msix_package_update()` 使用 `fs::canonicalize()`；Rust 在 Windows 上返回 `\\?\C:\...` 形式的 verbatim 扩展长度路径，旧 `path_to_file_uri()` 将反斜杠替换为 `/` 后得到 `//?/C:/...`，再按 UNC 规则把 `?` 视作 host 并百分号编码，输出 `file://%3F/C:/...`。现有单测只覆盖普通盘符与 UNC 路径，没有覆盖 `\\?\` 前缀与真实 `canonicalize()` 结果。
 - **决策**：
   - `path_to_file_uri()` 在编码前规范化 verbatim 前缀：`\\?\C:\...` → `file:///C:/...`（保留盘符大小写、支持混合斜杠）；`\\?\UNC\server\share\...` → `file://server/share/...`（`UNC/` 大小写不敏感）。之后沿用原有百分号编码保留空格、`#`、非 ASCII 的合法性，不引入外部 crate、不改变 `apply_msix_package_update()` 的部署 API 调用。
-  - **测试**：`msix_file_uri_encodes_local_paths` 扩充 `\\?\` 盘符、`\\?\UNC\`、小写盘符与空格/`#` 用例；新增 `canonicalized_windows_path_produces_valid_file_uri`，在 Windows 临时目录写入 `update #1.msix` 并真实调用 `fs::canonicalize()` 后断言 `path_to_file_uri` 以 `file:///` 开头、不含 `%3F` 且以 `/update%20%231.msix` 结尾。Rust 单测升至 67 项通过（1 项既有 ignored）；`App.test.tsx` 保持 17 项；自更新 E2E 覆盖 `0.1.9 → 0.1.10`。
-  - **文档与升级**：CHANGELOG/README/STATUS/ARCHITECTURE/官网安装与路线图指南如实记录缺陷与修复；由于缺陷存在于 0.1.9 自身的更新器内，无法从 0.1.9 应用内自更新到 0.1.10，需手动安装一次 0.1.10（setup 或 MSIX），此后应用内自更新恢复。`v0.1.9` 的 tag 与 Release 保持原样，不重打、不覆盖。
+  - **测试**：`msix_file_uri_encodes_local_paths` 扩充 `\\?\` 盘符、`\\?\UNC\`、小写盘符与空格/`#` 用例；新增 `canonicalized_windows_path_produces_valid_file_uri`，在 Windows 临时目录写入 `update #1.msix` 并真实调用 `fs::canonicalize()` 后断言 `path_to_file_uri` 以 `file:///` 开头、不含 `%3F` 且以 `/update%20%231.msix` 结尾。Rust 单测升至 67 项通过（1 项既有 ignored）；`App.test.tsx` 保持 17 项；自更新 E2E 覆盖 `0.1.9 → 0.1.11`。
+  - **文档与升级**：CHANGELOG/README/STATUS/ARCHITECTURE/官网安装与路线图指南如实记录缺陷与修复；由于缺陷存在于 0.1.9 自身的更新器内，无法从 0.1.9 应用内自更新到 0.1.11，需手动安装一次 0.1.11（setup 或 MSIX），此后应用内自更新恢复。`v0.1.9` 的 tag 与 Release 保持原样，不重打、不覆盖。
 - **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID、`Nori.exe`、`CN=Nori`、Ed25519 密钥/签名与 MSIX 进程内部署契约；继续遵守不导入证书、不在本机执行 `Add-AppxPackage` 的约束，因此 MSIX 真实安装→自更新→重启仍由 Windows 部署 API 契约、真实 `canonicalize()` 单测、三包结构与清单签名校验覆盖，未在本机实机点击验证；已发布 `v0.1.0`~`v0.1.9` 的 tag 与 Release 不改写、不删除。
 
-## ADR-033 — v0.1.10 窗口材质全局化至终端正文与切换防闪烁
+## ADR-033 — v0.1.11 窗口材质全局化至终端正文与切换防闪烁
 
 - **状态**：Accepted（2026-12-31）
 - **背景**：v0.1.9 的窗口材质只覆盖标题栏、标签栏、状态栏、窗格标题与设置/关于页背景，终端正文画布仍是实色；用户认为材质应是全局性质的，终端正文也应透出材质。此外用户从 Mica / Mica Alt 切回「实色」时观察到背景闪烁。根因是 `materialActive()` 与 `windowBackdropAttr` 由同一个 computed 同步翻转：NSH 的合成窗口在 backdrop 被移除的同一帧把窗口清为不透明底色，而新的实色表面尚未完成重绘，于是闪出一帧未着色/黑底；进入材质时同理可能先显示透明表面再挂上 backdrop。
 - **决策**：
   - **终端正文透明化**：`ext/nori-native/src/surface.rs` 的 `TerminalSurfaceProps` 新增 `transparent_background: Prop<bool>`（默认 false）；为 true 时跳过整幅画布的默认背景实色填充，仅保留非默认单元格底色、选区、光标与文字绘制。`src/PaneView.tsx` 将 `materialActive()` 传给 `transparentBackground`，并把 `term-input` 宿主背景在材质激活时切为透明；窗格容器、工作区、根容器与设置/关于页仍透明，使 Mica / Mica Alt 从标题栏一直透出到终端正文。设置卡片、菜单、命令面板与弹窗继续保持实色；实色模式下不进入跳过填充的分支，渲染与旧版一致。
   - **两阶段切换避免闪烁**：`src/store.ts` 把 `materialActive` 与 `windowBackdropAttr` 从纯 computed 改为受控 signal，`applyConfigState()` 调用 `syncWindowBackdrop()` 按目标材质分阶段更新：进入材质时先把 `<Window backdrop>` 设为 `window` / `sidebar`，待宿主完成绘制后（60ms 定时器）再把表面切为透明；切回实色时先把 `materialActive` 置 false 重绘不透明表面，60ms 后再把 backdrop 移除为 `none`；Mica ↔ Mica Alt 仅切换 backdrop 类型；快速连续切换会取消上一轮定时器并按当前目标重新编排，初始加载直接使用落盘配置不做过渡。
-  - **测试与截图**：Rust 单测保持 67 项（`TerminalSurface` 新增布尔 prop 不改变现有用例）；`App.test.tsx` 保持 17 项并覆盖材质持久化与切换；`NativeShot.test.tsx` 重新生成 12 张带 `0.1.10` 的 Direct2D 截图；文档同步材质全局化、卡片/菜单/弹窗实色边界与防闪烁切换说明。
+  - **测试与截图**：Rust 单测保持 67 项（`TerminalSurface` 新增布尔 prop 不改变现有用例）；`App.test.tsx` 保持 17 项并覆盖材质持久化与切换；`NativeShot.test.tsx` 重新生成 12 张带 `0.1.11` 的 Direct2D 截图；文档同步材质全局化、卡片/菜单/弹窗实色边界与防闪烁切换说明。
 - **后果与约束**：终端文字直接叠在系统材质上，可读性依赖 Windows 11 Mica 主题明暗与调色板配色；不支持系统材质的旧系统仍回退为实色实心背景；不改变 config schema、App ID、签名更新机制；已发布 `v0.1.0`~`v0.1.9` 的 tag 与 Release 不改写、不删除。
+
+## ADR-034 — v0.1.11 关闭主窗口后退出 Nori 进程
+
+- **状态**：Accepted（2026-12-31）
+- **背景**：用户实机反馈 Nori 关闭主窗口后进程未结束，多次打开/关闭后任务管理器中 Nori 进程越来越多。本机复现：启动便携版 `Nori.exe` 并等待主窗口稳定后发送 `WM_CLOSE`，窗口消失但 10 秒后进程仍存活（约 48 个线程、无主窗口）。应用日志给出直接原因：`js: the application (its main window, menu, tray, global shortcuts, quitting and restarting) is not granted: add "application": true to capabilities in nsh.json`。主窗口的 `WindowRef.close()` 是 application 级桌面命令，`nsh.json` 的 `capabilities` 未授予 `application` 时，`requestWindowClose()` → `w.close()` 被核心访问检查拒绝，`<Window>` 根节点从未被移除，窗口只是隐藏；同时 NSH JS 应用核心默认 `quitMode` 为 `explicit`，即使窗口移除，无窗口时核心事件循环也不自动退出。此前 `App.test.tsx` 用 `installTestWindowCloseHook()` 拦截真实关窗，掩盖了这两个问题。
+- **决策**：
+  - 在 `nsh.json` 的 `capabilities` 中声明 `"application": true`，授予主窗口与退出相关的 application 级命令权限，使 `Window.close()` 真正移除 `<Window>` 根节点，而不是被访问检查拒绝后静默留下隐藏窗口。
+  - 在 `nsh.json` 顶层显式声明 `"application": { "quitMode": "lastWindowClosed" }`，由 NSH 核心在最后一个窗口关闭时发出 `DesktopCommand::Quit`，结束消息循环与进程；主窗口的标题栏关闭按钮、系统 `WM_CLOSE`、错误兜底页的关闭都走同一“最后窗口关闭”路径。
+  - 保持 `store.requestWindowClose()` → `closeWindowCleanly()` 的顺序：先 `Term.closeAllSessions()` 释放 ConPTY/管道子进程，再 `w.close()`；`closeOnPress={false}` 与前台子进程确认框不变。
+  - 验证：重新构建打包 0.1.11 后，用 `Start-Process` 启动便携版 `Nori.exe`，等待主窗口句柄，发送 `WM_CLOSE`，断言进程在 5 秒内退出、无残留 `Nori` 进程与窗口；`verify-local-packages.ps1` 新增 `portable-close-main-window-exits-process` 检查，自动启动解压后的便携版、等待主窗口、发送 `WM_CLOSE` 并断言 5 秒内退出，防止关窗退出语义回归。
+- **后果与约束**：关闭唯一主窗口即终止整个 Nori 进程，不再需要任务管理器手动结束，也不影响“运行中前台子进程需确认”的交互；当前 Nori 没有托盘/多窗口常驻需求，未来若加入托盘常驻需重新评估 `quitMode`。由于 0.1.10 尚未发布（Release 工作流在发布前已取消，未创建 Release），本次清理未发布的 `v0.1.10` 标签并把 MSIX URI 修复、材质全局化、防闪烁切换与关窗退出统一并入 `v0.1.11`；已发布 `v0.1.0`~`v0.1.9` 的 tag 与 Release 不改写、不删除。
