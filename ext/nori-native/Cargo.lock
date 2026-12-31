@@ -927,7 +927,7 @@ checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
 
 [[package]]
 name = "nori-native"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -940,6 +940,7 @@ dependencies = [
  "unicode-width",
  "ureq",
  "windows",
+ "windows-future",
  "zip",
 ]
 

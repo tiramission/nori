@@ -4,6 +4,17 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.8] - 2026-12-31
+
+### 修复
+- **鼠标无法完整选中终端文本**：`src/PaneView.tsx` 此前只把 `onPressDown`/`onPressUp` 当作选区生命周期，但 NSH 在真实 mouse 拖拽时同时派发 mouse 类型的 touch 事件（`onTouchStart/Move/End`，坐标为命中子视图相对值）与 `onMouseMove`（`pressedButton="left"`），并且拖拽超过 press slop 后会提前触发 `onPressUp`。原 `onPressUp` 无条件调用 `Term.selectionEnd()`，Rust 侧随即清空 `sel_anchor`，导致后续 `selectionUpdate` 全部失效——用户刚拖出一小段选区就被冻结，无法跨行完整选中。现引入 `dragMoved` / `touchDragging` / `pageOrigin`（由 `innerRef.measure()` 获取页面原点，将 touch 的 `pageX/pageY` 换算为终端局部坐标）与统一的 `finishSelection()`：`onPressUp` 仅在「按下后未移动」的普通点击时收尾，真实松开由 `onMouseUp` / `onTouchEnd` / `onTouchCancel` 最终确定；`onMouseMove` 在拖拽结束且指针回到视图（`pressedButton !== "left"`）时也会收尾，避免松开在视图外导致选区悬空。双击选词与 Shift 扩展选区会重置拖拽状态。回归测试在无头环境拖拽跨多行并校验完整 36 字符行内容与 Escape 清空选区。
+- **MSIX 自更新卡在「更新中」且未实际更新**：原 `ext/nori-native/src/updater.rs` 的 MSIX 分支通过隐藏 PowerShell 子进程执行 `Add-AppxPackage -Path <staged>.msix`，随即直接返回。子进程继承当前包身份，Windows 部署栈会以「包正在使用」拒绝安装，而主进程既不等待也不读取结果，UI 状态永远停留在 `applying`（「正在安装更新…」），应用也不会重启。现按微软非商店 MSIX 自更新文档改为进程内调用 Windows 部署 API：先 `RegisterApplicationRestart(null, 0)`（非 UWP 包更新后自动重启的前提），再通过 `PackageManager::AddPackageByUriAsync` + `AddPackageOptions`（`ForceTargetAppShutdown` / `ForceAppShutdown`）安装已验证的本地 `.msix`（`path_to_file_uri` 正确百分号编码空格、`#`、非 ASCII 与 UNC 路径），同步等待 `IAsyncOperationWithProgress` 完成并检查 `DeploymentResult.ErrorText/ExtendedErrorCode`；任何失败都会回写到更新状态 `error` 并在关于页显示具体原因（`更新失败：…`），不再无限卡住。部署成功（或在部署触发关闭后由系统重启）自动退出并复用既有退出清理；移除 `build_msix_script`。`UpdatePlan::MsixPackageUpdate` 契约保持不变（不覆盖沙箱 exe、走系统包管理部署）。
+- **MSIX 安装下「编辑 config.json」提示文件不存在**：MSIX 桌面桥应用对 `%APPDATA%\Nori`、`%LOCALAPPDATA%\Nori` 的写入会被系统透明重定向到 `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\{Roaming,Local}\Nori`；而设置页把逻辑路径 `%APPDATA%\Nori\config.json` 传给外部 `notepad.exe`，记事本不是打包进程、没有虚拟化视图，因此找不到真实文件。`ext/nori-native/src/paths.rs` 新增 `resolve_with_msix()` 与 `sys::package_family_name()`（`GetCurrentPackageFamilyName`）：非便携且具备包身份时直接把配置/会话、日志与缓存解析为上述 `LocalCache` 物理路径并写入 `AppPaths`，设置页显示真实路径，记事本与打包应用看到同一份文件；未打包的标准版与便携版路径解析保持不变，老 MSIX 用户此前被虚拟化写入的数据位于同一物理位置，可无缝沿用。
+
+### 变更
+- **更新状态文案**：关于页 `applying` 状态改为「正在安装更新，应用将自动重启…」，`error` 前缀由「更新检查失败：」改为更通用的「更新失败：」（MSIX 部署被拒绝、下载/校验失败均使用同一状态位）。
+- **测试与截图**：Rust 单测新增 `paths::tests::msix_mode_resolves_physical_localcache_paths`、`updater::tests::msix_file_uri_encodes_local_paths`（共 **64 项**通过、1 项既有 ignored）；`App.test.tsx` 新增「mouse drag selects text across multiple terminal rows and Escape clears it」回归用例（共 **16 项** Native 端到端测试）；`testBridge.ts` 新增 `selection` / `clearSelection` 测试动作。`NativeShot.test.tsx` 重新生成 12 张带 `0.1.8` 与 `64 项 Rust 单元测试 · 16 项 Native 端到端测试` 自检文案的真实 Direct2D 截图，官网同步 7 张截图与 `og-image.png`；新增 ADR-030 并同步文档与官网指南。
+
 ## [0.1.7] - 2026-12-31
 
 ### 修复

@@ -268,6 +268,33 @@ pub fn is_msix_package() -> bool {
     }
 }
 
+/// Package family name when running with MSIX package identity (None outside a package).
+pub fn package_family_name() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+        use windows::core::PWSTR;
+        unsafe {
+            let mut len: u32 = 0;
+            let err = GetCurrentPackageFamilyName(&mut len, None);
+            if err.0 != 122 || len == 0 {
+                return None;
+            }
+            let mut buf = vec![0u16; len as usize];
+            let err = GetCurrentPackageFamilyName(&mut len, Some(PWSTR(buf.as_mut_ptr())));
+            if err.0 != 0 {
+                return None;
+            }
+            let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            String::from_utf16(&buf[..end]).ok()
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Application version: `NORI_CURRENT_VERSION` test override, else `<exe>/nsh/app.json` `"version"`,
 /// else Cargo package version.
 pub fn app_version() -> String {

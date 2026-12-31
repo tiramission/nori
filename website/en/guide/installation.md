@@ -4,18 +4,18 @@ Nori ships three Windows x64 packages for every release on [GitHub Releases](htt
 
 ## 1. Inno Setup installer (`Nori-setup.exe`)
 
-Versioned filename: `Nori-<version>-setup.exe` (for example `Nori-0.1.7-setup.exe`). A fixed-name alias `Nori-setup.exe` is also published for stable download links.
+Versioned filename: `Nori-<version>-setup.exe` (for example `Nori-0.1.8-setup.exe`). A fixed-name alias `Nori-setup.exe` is also published for stable download links.
 
 ### Install
 
-Run `Nori-0.1.7-setup.exe` interactively or from an unattended script:
+Run `Nori-0.1.8-setup.exe` interactively or from an unattended script:
 
 ```powershell
 # Per-user interactive install (no UAC prompt)
-.\Nori-0.1.7-setup.exe
+.\Nori-0.1.8-setup.exe
 
 # Silent per-user install into a custom directory
-.\Nori-0.1.7-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
+.\Nori-0.1.8-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
 ```
 
 Key properties:
@@ -66,7 +66,7 @@ To uninstall Portable Mode: close Nori (confirm no `Nori.exe` process remains in
 
 ## 3. MSIX package (`Nori.msix`)
 
-Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.1.7.0`).
+Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.1.8.0`).
 
 ### Certificate trust and SmartScreen honesty note
 
@@ -97,6 +97,8 @@ Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` a
 
 > **Upgrading from the 0.1.0 MSIX**: `0.1.0` used identity `io.github.tiramission.mytermnsh`, whereas `0.1.1`+ uses `io.github.tiramission.nori`. Remove the old package first with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage`, then install the new `.msix` (your `%APPDATA%\Nori` config is untouched).
 
+> **0.1.8 MSIX behaviour**: the MSIX build displays and uses the physical path `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\Roaming\Nori\config.json` (where Windows already virtualizes AppData), so external Notepad opens the same file; self-update applies in-process through the Windows deployment API and restarts automatically instead of hanging on updating, and failures are shown with a reason on the About page.
+
 - **SmartScreen for Inno Setup / direct executable:** because we lack a commercial EV/OV signing certificate with Microsoft SmartScreen reputation, Windows may display **"Windows protected your PC"**. Click **More info**, verify the filename and publisher string, and click **Run anyway**. Verify downloads with `SHA256SUMS.txt` (`Get-FileHash .\Nori-setup.exe -Algorithm SHA256`).
 
 ## Verifying downloads
@@ -104,6 +106,6 @@ Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` a
 Every release contains `SHA256SUMS.txt`, `latest.json` and `latest.json.sig` (Ed25519 detached signature). In PowerShell:
 
 ```powershell
-Get-FileHash .\Nori-0.1.7-setup.exe -Algorithm SHA256
+Get-FileHash .\Nori-0.1.8-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```

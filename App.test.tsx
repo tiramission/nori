@@ -1350,6 +1350,37 @@ test("terminal delivers arrow keys and other navigation keys with modifier combi
   }
 }, 120000);
 
+test("mouse drag selects text across multiple terminal rows and Escape clears it", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const leaf = leavesOf(activeTabOf(s0).tree)[0];
+  const paneId = leaf.paneId as string;
+  const sid = leaf.sessionId as number;
+  const sel = `id:term-input-${paneId}`;
+  expect(app.shows(sel)).toBe(true);
+
+  await execAtPrompt(app, sid, "1..45 | % { 'ROW' + $_.ToString('00') + '-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' }", "ROW45-");
+  await app.wait(500);
+  await bridge(app, "clearSelection");
+  await app.drag(sel, { y: 70 });
+  await app.wait(200);
+  const dragged = await bridge(app, "selection");
+  expect(dragged.has).toBe(true);
+  const rows = String(dragged.text ?? "")
+    .split(/\r?\n/)
+    .map((l: string) => l.trim())
+    .filter((l: string) => /^ROW\d{2}-/.test(l));
+  // Before the fix the selection froze on press-up and covered at most one short fragment.
+  expect(rows.length).toBeGreaterThanOrEqual(3);
+  for (const r of rows) expect(r).toContain("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+
+  // Escape clears the finished drag selection (keyboard path).
+  await app.keyboard.press("escape");
+  await app.wait(150);
+  const afterEsc = await bridge(app, "selection");
+  expect(afterEsc.has).toBe(false);
+}, 120000);
+
 afterAll(async () => {
   for (const a of openedApps) {
     try {

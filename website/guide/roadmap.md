@@ -95,3 +95,10 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - 修复终端收不到方向键与 Shift/Ctrl+方向键：按键分发补齐 DOM 拼写 `ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`（保留旧短别名），Rust 侧按终端惯例输出 `ESC[A–D` 与 CSI `1;<mod>` 转义序列。
 - 官网首页标题区重做：移除与 VitePress 默认 `hero`/`features` 重复的内容，由 `LandingPage.vue` 自绘两栏首屏（徽标、双行渐变标题、说明、三个等高按钮、四条事实与真实 Direct2D 实机截图卡片），全宽点阵渐变背景，浅/深色与中英文完整适配；全宽容器不再依赖 `100vw` 负边距，真实滚动条下零横向溢出。
 - `App.test.tsx` 扩至 15 项（新增菜单悬停与方向键两个回归用例）；重新生成 12 张 `0.1.7` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；ADR-029 及文档/指南同步。
+
+## v0.1.8 — 终端跨行拖拽选区、MSIX 进程内自更新与配置物理路径（2026-12-31）
+
+- 修复终端鼠标拖拽选区被提前冻结的问题：`PaneView` 新增 `dragMoved`/`touchDragging`/`pageOrigin` 与统一 `finishSelection()`，`onPressUp` 仅收尾未移动的点击，真实释放由 `onMouseUp`/`onTouchEnd` 完成，mouse 类型 touch 事件按页面原点换算到终端局部坐标，拖拽可完整跨多行选中。
+- 修复 MSIX 自更新一直卡在「更新中」：改为进程内调用 Windows 部署 API（`PackageManager::AddPackageByUriAsync` + `ForceTargetAppShutdown`/`ForceAppShutdown`），部署前 `RegisterApplicationRestart` 注册自动重启，失败回写 `error` 并在关于页显示原因；`file:///` 路径按 URI 规则编码。
+- 修复 MSIX 下「编辑 config.json」找不到文件：`paths.rs` 通过 `GetCurrentPackageFamilyName` 显式解析 `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\{Roaming,Local}\Nori` 物理路径，与 Windows 虚拟化原本的落盘位置一致，旧数据无缝沿用，外部记事本可打开真实文件。
+- Rust 单测扩至 64 项（新增 MSIX 路径映射与 `file:///` 编码）、`App.test.tsx` 扩至 16 项（新增跨行拖拽选区回归）；重新生成 12 张 `0.1.8` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；新增 ADR-030 并同步文档与指南。

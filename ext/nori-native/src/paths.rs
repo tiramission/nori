@@ -28,6 +28,22 @@ impl AppPaths {
         localappdata: &Path,
         portable_flag_exists: bool,
     ) -> AppPaths {
+        Self::resolve_with_msix(exe_dir, appdata, localappdata, portable_flag_exists, None)
+    }
+
+    /// Path resolution with optional MSIX package family name. Inside an MSIX package, writes
+    /// to `%APPDATA%\Nori` / `%LOCALAPPDATA%\Nori` are transparently virtualized into
+    /// `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\{Roaming,Local}\Nori`. Resolving those physical
+    /// paths explicitly keeps the packaged app and external helpers (for example Notepad opening
+    /// `config.json`) looking at the same real file instead of an unvirtualized path that does
+    /// not exist.
+    pub fn resolve_with_msix(
+        exe_dir: &Path,
+        appdata: &Path,
+        localappdata: &Path,
+        portable_flag_exists: bool,
+        package_family_name: Option<&str>,
+    ) -> AppPaths {
         if portable_flag_exists {
             let data = exe_dir.join("data");
             Self {
@@ -36,6 +52,16 @@ impl AppPaths {
                 data_dir: data.clone(),
                 logs_dir: data.join("logs"),
                 cache_dir: data.join("cache"),
+            }
+        } else if let Some(pfn) = package_family_name.filter(|p| !p.trim().is_empty()) {
+            let cache_root = localappdata.join("Packages").join(pfn).join("LocalCache");
+            let local_dir = cache_root.join("Local").join("Nori");
+            Self {
+                mode: PathMode::Standard,
+                exe_dir: exe_dir.to_path_buf(),
+                data_dir: cache_root.join("Roaming").join("Nori"),
+                logs_dir: local_dir.join("logs"),
+                cache_dir: local_dir.join("cache"),
             }
         } else {
             let app_dir = appdata.join("Nori");
@@ -64,7 +90,14 @@ impl AppPaths {
         let localappdata = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| exe_dir.join("data-fallback-local"));
-        Self::resolve(&exe_dir, &appdata, &localappdata, flag_exists)
+        let pfn = crate::sys::package_family_name();
+        Self::resolve_with_msix(
+            &exe_dir,
+            &appdata,
+            &localappdata,
+            flag_exists,
+            pfn.as_deref(),
+        )
     }
 
     pub fn config_file(&self) -> PathBuf {
@@ -129,6 +162,42 @@ mod tests {
             PathBuf::from(r"C:\Users\Alice\AppData\Local\Nori\logs")
         );
         assert!(!p.is_portable());
+    }
+
+    #[test]
+    fn msix_mode_resolves_physical_localcache_paths() {
+        let exe = Path::new(r"C:\Program Files\WindowsApps\Nori_0.1.8.0_x64__abc\Nori.exe");
+        let roaming = Path::new(r"C:\Users\Alice\AppData\Roaming");
+        let local = Path::new(r"C:\Users\Alice\AppData\Local");
+        let pfn = "io.github.tiramission.nori_abc123";
+        let p = AppPaths::resolve_with_msix(exe, roaming, local, false, Some(pfn));
+        let cache_root = local.join("Packages").join(pfn).join("LocalCache");
+        assert_eq!(p.mode, PathMode::Standard);
+        assert_eq!(p.data_dir, cache_root.join("Roaming").join("Nori"));
+        assert_eq!(
+            p.config_file(),
+            cache_root.join("Roaming").join("Nori").join("config.json")
+        );
+        assert_eq!(
+            p.session_file(),
+            cache_root.join("Roaming").join("Nori").join("session.json")
+        );
+        assert_eq!(
+            p.logs_dir,
+            cache_root.join("Local").join("Nori").join("logs")
+        );
+        assert_eq!(
+            p.cache_dir,
+            cache_root.join("Local").join("Nori").join("cache")
+        );
+        // External unpackaged helpers (Notepad) must receive the real, non-virtualized file.
+        assert!(!p.config_file().starts_with(roaming));
+        assert!(!p.is_portable());
+
+        // Portable flag still wins over a package family name.
+        let portable = AppPaths::resolve_with_msix(exe, roaming, local, true, Some(pfn));
+        assert_eq!(portable.mode, PathMode::Portable);
+        assert_eq!(portable.data_dir, exe.join("data"));
     }
 
     #[test]

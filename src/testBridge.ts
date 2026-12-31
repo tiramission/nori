@@ -106,6 +106,15 @@ function handle(msg: BridgeMsg): unknown {
       const sid = num("sessionId", activeSessionId() ?? 0);
       return { sessionId: sid, text: Term.bufferText(sid) };
     }
+    case "selection": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      return { sessionId: sid, text: Term.selectionText(sid), has: Term.hasSelection(sid), metrics: Term.cellMetricsJson() };
+    }
+    case "clearSelection": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      Term.clearSelection(sid);
+      return { sessionId: sid, has: Term.hasSelection(sid) };
+    }
     case "write": {
       const sid = num("sessionId", activeSessionId() ?? 0);
       const ok = Term.writeInput(sid, str("text"));

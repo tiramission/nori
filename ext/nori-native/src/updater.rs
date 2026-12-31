@@ -4,7 +4,9 @@
 //! - `portable`: download zip -> SHA256 + signature check -> safe extract (no `data/`) ->
 //!   external hidden PowerShell swap (preserves `portable.flag` and `data/`, backup + rollback on failure).
 //! - `inno`: download `setup.exe` -> verify -> external hidden `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` upgrade.
-//! - `msix`: package update branch — verify `.msix` then invoke `Add-AppxPackage` (never overwrite sandbox exe files).
+//! - `msix`: package update branch — verify `.msix` then apply it through the Windows
+//!   `PackageManager` API in-process with `ForceTargetAppShutdown` + `RegisterApplicationRestart`
+//!   (never overwrite sandbox exe files, never rely on a package-identity child process).
 //!
 //! Network sources: GitHub Releases `latest/download/latest.json` first, official Pages mirror fallback.
 //! `NORI_UPDATE_MANIFEST_URL` override is restricted to `https://` or `http://127.0.0.1` / `http://localhost`
@@ -1112,15 +1114,21 @@ fn run_download_and_apply() -> Result<(), String> {
             write_ps1_utf8_bom(&work_dir.join("apply-update.ps1"), &script)?
         }
         UpdateChannel::Msix => {
-            // MSIX branch: never touch sandbox exe files; package manager installs the verified MSIX.
-            let script = build_msix_script(&dest, &done_path);
-            let ps = write_ps1_utf8_bom(&work_dir.join("apply-update.ps1"), &script)?;
+            // MSIX branch: never touch sandbox exe files. Apply in-process via the documented
+            // Windows PackageManager API (ForceTargetAppShutdown + RegisterApplicationRestart).
+            // A child powershell/Add-AppxPackage would inherit this package's identity, making
+            // deployment reject the package as in use while the UI stayed in "applying" forever.
             set_state(|s| {
                 s.status = "applying".into();
+                s.progress = 100.0;
                 s.staged_path = dest.to_string_lossy().into_owned();
             });
-            run_hidden_powershell(&ps)?;
-            return Ok(());
+            apply_msix_package_update(&dest)?;
+            // Deployment normally terminates this process before returning; if it completed
+            // without shutdown, exit cleanly so the registered restart relaunches the new build.
+            std::thread::sleep(Duration::from_millis(700));
+            run_registered_exit_cleanup();
+            std::process::exit(0);
         }
     };
 
@@ -1147,20 +1155,110 @@ fn write_ps1_utf8_bom(path: &Path, script: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
-fn build_msix_script(msix_path: &Path, done_path: &Path) -> String {
-    format!(
-        "$ErrorActionPreference = 'Stop'\n\
-         try {{\n\
-         Add-AppxPackage -Path {p} -ErrorAction Stop\n\
-         (@{{ ok = $true; message = 'MSIX package updated'; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }} | ConvertTo-Json -Compress) | Set-Content -LiteralPath {d} -Encoding UTF8\n\
-         exit 0\n\
-         }} catch {{\n\
-         (@{{ ok = $false; message = $_.Exception.Message; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }} | ConvertTo-Json -Compress) | Set-Content -LiteralPath {d} -Encoding UTF8\n\
-         exit 1\n\
-         }}\n",
-        p = ps_single(&msix_path.to_string_lossy()),
-        d = ps_single(&done_path.to_string_lossy())
-    )
+/// Builds a `file:///` URI from a local filesystem path, percent-encoding bytes that are not
+/// valid in a URI path (spaces, `#`, non-ASCII, ...). Windows `Uri` rejects unescaped paths.
+fn path_to_file_uri(path: &Path) -> String {
+    fn encode(s: &str) -> String {
+        let mut out = String::with_capacity(s.len() + 16);
+        for &b in s.as_bytes() {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/' | b':') {
+                out.push(b as char);
+            } else {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+        out
+    }
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if let Some(rest) = normalized.strip_prefix("//") {
+        let (host, tail) = rest.split_once('/').unwrap_or((rest, ""));
+        return format!("file://{}/{}", encode(host), encode(tail));
+    }
+    let stripped = normalized.strip_prefix('/').unwrap_or(&normalized);
+    format!("file:///{}", encode(stripped))
+}
+
+#[cfg(windows)]
+fn msix_error_text(err: &windows::core::Error) -> String {
+    let code = err.code().0 as u32;
+    let msg = err.message();
+    if msg.trim().is_empty() {
+        format!("HRESULT 0x{code:08X}")
+    } else {
+        format!("{msg} (HRESULT 0x{code:08X})")
+    }
+}
+
+/// Applies a verified `.msix` in-process with the Windows deployment API. Registers for restart
+/// first (required for non-UWP packaged apps) and forces the target app to shut down so the
+/// running package is not reported as "in use". Returns an error instead of hanging if Windows
+/// rejects the deployment, so the UI can show the failure and let the user retry.
+#[cfg(windows)]
+fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
+    use windows::Foundation::Uri;
+    use windows::Management::Deployment::{AddPackageOptions, PackageManager};
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    use windows::Win32::System::Recovery::{
+        REGISTER_APPLICATION_RESTART_FLAGS, RegisterApplicationRestart,
+    };
+    use windows::core::{HSTRING, PCWSTR};
+
+    let meta = fs::metadata(msix_path).map_err(|e| format!("更新包不存在或不可读: {e}"))?;
+    if meta.len() == 0 {
+        return Err("MSIX 更新包为空，已拒绝安装".into());
+    }
+    let abs = fs::canonicalize(msix_path).map_err(|e| format!("解析更新包路径失败: {e}"))?;
+    let uri_text = path_to_file_uri(&abs);
+
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+    // For non-UWP MSIX apps, RegisterApplicationRestart must be called before deployment starts
+    // so Windows relaunches the app after the forced shutdown + package update.
+    unsafe {
+        if let Err(e) =
+            RegisterApplicationRestart(PCWSTR::null(), REGISTER_APPLICATION_RESTART_FLAGS(0))
+        {
+            log::warn!("注册 MSIX 更新后自动重启失败: {}", msix_error_text(&e));
+        }
+    }
+
+    let uri = Uri::CreateUri(&HSTRING::from(uri_text.as_str()))
+        .map_err(|e| format!("MSIX 更新包地址无效: {}", msix_error_text(&e)))?;
+    let pm = PackageManager::new()
+        .map_err(|e| format!("无法连接 Windows 包管理器: {}", msix_error_text(&e)))?;
+    let opts = AddPackageOptions::new()
+        .map_err(|e| format!("初始化 MSIX 安装选项失败: {}", msix_error_text(&e)))?;
+    opts.SetForceTargetAppShutdown(true)
+        .map_err(|e| format!("设置 MSIX 更新选项失败: {}", msix_error_text(&e)))?;
+    let _ = opts.SetForceAppShutdown(true);
+    let _ = opts.SetRetainFilesOnFailure(false);
+
+    let op = pm
+        .AddPackageByUriAsync(&uri, &opts)
+        .map_err(|e| format!("启动 MSIX 更新失败: {}", msix_error_text(&e)))?;
+    let result = op
+        .join()
+        .map_err(|e| format!("MSIX 更新被 Windows 拒绝: {}", msix_error_text(&e)))?;
+    let err_text = result
+        .ErrorText()
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    let ext = result.ExtendedErrorCode().map(|hr| hr.0).unwrap_or(0);
+    if ext < 0 || !err_text.trim().is_empty() {
+        return Err(if !err_text.trim().is_empty() {
+            format!("MSIX 更新失败: {}", err_text.trim())
+        } else {
+            format!("MSIX 更新失败（HRESULT 0x{:08X}）", ext as u32)
+        });
+    }
+    log::info!("MSIX 自更新部署已提交: {uri_text}");
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn apply_msix_package_update(_msix_path: &Path) -> Result<(), String> {
+    Err("MSIX 更新仅支持 Windows".into())
 }
 
 fn run_hidden_powershell(script_path: &Path) -> Result<(), String> {
@@ -1323,6 +1421,24 @@ mod tests {
         assert!(validate_manifest_url("http://127.0.0.1:9999/latest.json").is_ok());
         assert!(validate_manifest_url("http://evil.example.com/latest.json").is_err());
         assert!(validate_manifest_url("file:///C:/x.json").is_err());
+    }
+
+    #[test]
+    fn msix_file_uri_encodes_local_paths() {
+        assert_eq!(
+            path_to_file_uri(Path::new(
+                r"C:\Users\Alice Smith\AppData\Local\Nori\cache\updates\v0.1.8\update #1.msix"
+            )),
+            "file:///C:/Users/Alice%20Smith/AppData/Local/Nori/cache/updates/v0.1.8/update%20%231.msix"
+        );
+        assert_eq!(
+            path_to_file_uri(Path::new(r"C:\dev\nori\更新.msix")),
+            "file:///C:/dev/nori/%E6%9B%B4%E6%96%B0.msix"
+        );
+        assert_eq!(
+            path_to_file_uri(Path::new(r"\\server\share\dir\a.msix")),
+            "file://server/share/dir/a.msix"
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { effect, signal, Text, View } from "nsh";
-import type { KeyEvent, MouseEvent, PressEvent, ViewRef, WheelEvent } from "nsh";
+import type { GestureResponderEvent, KeyEvent, MouseEvent, PressEvent, ViewRef, WheelEvent } from "nsh";
 import { Button } from "nsh/base";
 import { homedir } from "os";
 import { Term, TerminalSurface } from "nori-native";
@@ -92,6 +92,9 @@ export function PaneView(props: PaneProps) {
   let lastCols = 0;
   let lastRows = 0;
   let draggingSelect = false;
+  let dragMoved = false;
+  let touchDragging = false;
+  let pageOrigin = { x: 0, y: 0 };
   let rootRef: ViewRef | null = null;
   let innerRef: ViewRef | null = null;
   let imeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -185,12 +188,39 @@ export function PaneView(props: PaneProps) {
   });
 
   // Re-fit after initial font metrics settle.
-  setTimeout(() => fitGrid(boundsRect.w, boundsRect.h), 350);
+  setTimeout(() => {
+    fitGrid(boundsRect.w, boundsRect.h);
+    refreshPageOrigin();
+  }, 350);
 
   const focusAndSync = () => {
     localFocus.set(true);
     focusPane(props.tabKey, paneId);
     setTimeout(() => (innerRef ?? rootRef)?.focus(), 0);
+  };
+
+  // NSH delivers pointer drags both as onMouseMove(pressedButton="left") and as raw mouse-type
+  // touch responder events. Touch locations are relative to the hit child (canvas), so keep the
+  // host view's page origin from layout measurement and translate page coordinates with it.
+  const refreshPageOrigin = () => {
+    if (!innerRef) return;
+    innerRef.measure().then((m) => {
+      if (m) pageOrigin = { x: m.pagePosition.x, y: m.pagePosition.y };
+    }).catch(() => {});
+  };
+
+  const touchToLocal = (e: { pageX: number; pageY: number; locationX: number; locationY: number }) => {
+    if (pageOrigin.x !== 0 || pageOrigin.y !== 0) {
+      return { x: e.pageX - pageOrigin.x, y: e.pageY - pageOrigin.y };
+    }
+    return { x: e.locationX, y: e.locationY };
+  };
+
+  const finishSelection = () => {
+    if (!draggingSelect) return;
+    draggingSelect = false;
+    dragMoved = false;
+    Term.selectionEnd(sid);
   };
 
   const posToCell = (x: number, y: number) => {
@@ -288,24 +318,36 @@ export function PaneView(props: PaneProps) {
     if (e.clickCount >= 2) {
       Term.selectWord(sid, line, col);
       draggingSelect = false;
+      dragMoved = false;
+      touchDragging = false;
       return;
     }
     if (m.shift && Term.hasSelection(sid)) {
       Term.selectionUpdate(sid, line, col);
       Term.selectionEnd(sid);
+      draggingSelect = false;
+      dragMoved = false;
       return;
     }
     Term.selectionBegin(sid, line, col, m.alt);
     draggingSelect = true;
+    dragMoved = false;
   };
 
   const handleMouseMove = (e: MouseEvent) => {
     if (!props.isActiveTab) return;
+    // A release outside this view is not reported as onMouseUp: seeing the view again without a
+    // pressed button means the drag ended, so finalize the selection instead of extending it.
+    if (draggingSelect && e.pressedButton !== "left") {
+      finishSelection();
+      return;
+    }
     const { col, line, screenRow } = posToCell(e.position.x, e.position.y);
     if (draggingSelect || e.pressedButton === "left") {
       if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) {
         Term.mouseReport(sid, 32, col, screenRow, false, true, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
-      } else {
+      } else if (draggingSelect) {
+        dragMoved = true;
         Term.selectionUpdate(sid, line, col);
       }
       return;
@@ -320,10 +362,30 @@ export function PaneView(props: PaneProps) {
       const { col, screenRow } = posToCell(e.position.x, e.position.y);
       Term.mouseReport(sid, 0, col, screenRow, true, false, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
     }
-    if (draggingSelect) {
-      Term.selectionEnd(sid);
-      draggingSelect = false;
-    }
+    touchDragging = false;
+    finishSelection();
+  };
+
+  const handleTouchStart = (e: { pointerType: string }) => {
+    if (!props.isActiveTab || e.pointerType !== "mouse") return;
+    touchDragging = true;
+    dragMoved = false;
+  };
+
+  const handleTouchMove = (e: GestureResponderEvent) => {
+    if (!props.isActiveTab || e.pointerType !== "mouse" || !touchDragging) return;
+    if (!draggingSelect) return;
+    if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) return;
+    const p = touchToLocal(e);
+    const { line, col } = posToCell(p.x, p.y);
+    dragMoved = true;
+    Term.selectionUpdate(sid, line, col);
+  };
+
+  const handleTouchEnd = (e: { pointerType: string }) => {
+    if (e.pointerType !== "mouse") return;
+    touchDragging = false;
+    finishSelection();
   };
 
   const openContextMenu = (pagePos: { x: number; y: number }) => {
@@ -537,7 +599,10 @@ export function PaneView(props: PaneProps) {
           paddingTop: TERM_PAD_T,
           paddingBottom: TERM_PAD_B,
         }}
-        onLayout={(e) => fitGrid(e.bounds.size.width, e.bounds.size.height)}
+        onLayout={(e) => {
+          fitGrid(e.bounds.size.width, e.bounds.size.height);
+          refreshPageOrigin();
+        }}
         onKeyDown={handleKeyDown}
         onTextInput={(e) => {
           if (!props.isActiveTab) return;
@@ -553,13 +618,17 @@ export function PaneView(props: PaneProps) {
         }}
         onPressDown={handlePressDown}
         onPressUp={() => {
-          if (draggingSelect) {
-            Term.selectionEnd(sid);
-            draggingSelect = false;
-          }
+          // A drag past the press slop ends the press early while the selection continues until
+          // the real button release (onMouseUp / onTouchEnd). Only a click without movement
+          // finalizes here.
+          if (draggingSelect && !dragMoved) finishSelection();
         }}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
         onWheel={handleWheel}
         onContextMenu={(e) => openContextMenu(e.pagePosition)}
       >

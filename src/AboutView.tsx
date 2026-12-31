@@ -57,8 +57,8 @@ function updateStatusText(): string {
     case "downloaded":
     case "ready-to-apply":
     case "readyToApply": return `v${st.latestVersion ?? ""} 已准备就绪，重启后完成更新`;
-    case "applying": return "正在安装更新…";
-    case "error": return `更新检查失败：${st.error || "未知错误"}`;
+    case "applying": return "正在安装更新，应用将自动重启…";
+    case "error": return `更新失败：${st.error || "未知错误"}`;
     case "idle": return "点击“检查更新”查询官方稳定版";
     default: return st.latestVersion ? `正在处理更新（v${st.latestVersion}）…` : "正在处理更新…";
   }
