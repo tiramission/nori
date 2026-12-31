@@ -92,7 +92,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.1.3",
+      version: "0.1.4",
       systemDark: true,
     };
   }
@@ -101,7 +101,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.1.3";
+export const appVersion = initialCs.version || "0.1.4";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -139,6 +139,8 @@ export const searchQuery = signal<string>("");
 export const searchCase = signal<boolean>(false);
 export const searchInfo = signal<{ count: number; activeIndex: number }>({ count: 0, activeIndex: 0 });
 export const toastMessage = signal<string>("");
+export type ToastTone = "info" | "success" | "warning" | "error";
+export const toastTone = signal<ToastTone>("info");
 export const confirmClose = signal<{ kind: "pane" | "tab" | "window"; tabKey: string; paneId?: string } | null>(null);
 export const pasteGuard = signal<{ sessionId: number; lines: number; preview: string } | null>(null);
 export const metas = signal<Record<number, MetaInfo>>({});
@@ -163,10 +165,14 @@ let booted = false;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let lastPersistMs = 0;
 
-export function showToast(msg: string): void {
+export function showToast(msg: string, tone: ToastTone = "info"): void {
   toastMessage.set(msg);
+  toastTone.set(tone);
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastMessage.set(""), 3200);
+  toastTimer = setTimeout(() => {
+    toastMessage.set("");
+    toastTone.set("info");
+  }, 3200);
 }
 
 export function activeTab(): TabModel | undefined {
@@ -234,7 +240,7 @@ function makeTab(profileId: string | undefined, cwd: string | undefined): TabMod
     sid = Term.createSession(100, 28, prof.id, launchCwd, prof.encoding || "");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    showToast(`无法启动 Shell「${prof.name}」：${msg}`);
+    showToast(`无法启动 Shell「${prof.name}」：${msg}`, "error");
     return null;
   }
   const paneId = `p${nextPaneNum++}`;
@@ -343,14 +349,14 @@ export function splitPane(dir: "row" | "column", profileId?: string, cwdOverride
     sid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    showToast(`分屏启动 Shell「${prof.name}」失败：${msg}`);
+    showToast(`分屏启动 Shell「${prof.name}」失败：${msg}`, "error");
     return;
   }
   const newTreeJson = Term.splitTreeSplit(JSON.stringify(tab.tree), curLeaf?.paneId ?? "", dir, prof.id, sid, cwd);
   const parsed = safeParse<TreeNode | null>(newTreeJson, null);
   if (!parsed || (parsed as { error?: string }).error || !parsed.type) {
     Term.closeSession(sid);
-    showToast("分屏失败：" + newTreeJson);
+    showToast("分屏失败：" + newTreeJson, "error");
     return;
   }
   const newTree = parsed as TreeNode;
@@ -511,7 +517,7 @@ export function restartPane(sessionId: number): void {
     Term.restartSession(sessionId);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    showToast(`重启 Shell 失败：${msg}`);
+    showToast(`重启 Shell 失败：${msg}`, "error");
     return;
   }
   refreshMetas();
@@ -537,7 +543,7 @@ export function savePatch(patch: Record<string, unknown>): boolean {
     const raw = Term.saveConfig(JSON.stringify(patch));
     const res = safeParse<{ ok: boolean; error?: string }>(raw, { ok: false, error: "无效响应" });
     if (!res.ok) {
-      showToast(res.error || "保存设置失败");
+      showToast(res.error || "保存设置失败", "error");
       return false;
     }
     const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
@@ -545,7 +551,7 @@ export function savePatch(patch: Record<string, unknown>): boolean {
     applyThemeColorScheme(nextCs.config.theme);
     return true;
   } catch (err) {
-    showToast("保存设置异常: " + String(err));
+    showToast("保存设置异常: " + String(err), "error");
     return false;
   }
 }
@@ -557,9 +563,12 @@ export function reloadConfigDisk(): void {
     const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
     applyConfigState(nextCs);
     applyThemeColorScheme(nextCs.config.theme);
-    showToast(nextCs.warning ? "配置已重载，但原文件无效，已恢复默认配置" : "已从磁盘重新加载配置");
+    showToast(
+      nextCs.warning ? "配置已重载，但原文件无效，已恢复默认配置" : "已从磁盘重新加载配置",
+      nextCs.warning ? "warning" : "success"
+    );
   } else {
-    showToast("配置重载失败");
+    showToast("配置重载失败", "error");
   }
 }
 
@@ -568,7 +577,7 @@ export function resetConfigDefaults(): void {
   const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
   applyConfigState(nextCs);
   applyThemeColorScheme(nextCs.config.theme);
-  showToast("已恢复默认设置");
+  showToast("已恢复默认设置", "success");
 }
 
 export function applySearch(sid?: number | null): void {
@@ -616,7 +625,7 @@ function cancelPasteGuardIfNotSession(sessionId: number | null): void {
   const g = pasteGuard();
   if (!g || g.sessionId === sessionId) return;
   cancelPendingPaste();
-  showToast("已切换终端，未确认的多行粘贴已取消");
+  showToast("已切换终端，未确认的多行粘贴已取消", "warning");
 }
 
 export function copySelection(sid?: number | null): boolean {
@@ -626,7 +635,7 @@ export function copySelection(sid?: number | null): boolean {
   if (!txt) return false;
   Clipboard.writeText(txt);
   Term.clearSelection(target);
-  showToast("已复制到剪贴板");
+  showToast("已复制到剪贴板", "success");
   return true;
 }
 
@@ -640,7 +649,7 @@ export async function pasteClipboard(targetId?: number | null): Promise<void> {
     text = "";
   }
   if (!text) {
-    showToast("剪贴板为空");
+    showToast("剪贴板为空", "warning");
     return;
   }
   pasteTextToSession(target, text);
@@ -657,12 +666,12 @@ export function pasteTextToSession(sessionId: number, text: string): void {
     if (res.status === "confirm") {
       pasteGuard.set({ sessionId, lines: res.lines ?? 2, preview: res.preview ?? "" });
     } else if (res.status === "error") {
-      showToast(res.error || "粘贴失败");
+      showToast(res.error || "粘贴失败", "error");
     } else {
       pasteGuard.set(null);
     }
   } catch (err) {
-    showToast("粘贴异常: " + String(err));
+    showToast("粘贴异常: " + String(err), "error");
   }
 }
 
@@ -671,7 +680,7 @@ export function confirmPendingPaste(): void {
   pasteGuard.set(null);
   if (!p) return;
   const res = Term.paste(p.sessionId, "", true);
-  if (res.includes('"error"')) showToast("粘贴确认失败");
+  if (res.includes('"error"')) showToast("粘贴确认失败", "error");
   focusNonce.update((n) => n + 1);
 }
 
@@ -712,24 +721,24 @@ export function exportCurrentBuffer(): void {
   if (sid === null) return;
   try {
     const path = Term.exportBuffer(sid, "");
-    showToast("回滚已导出: " + shortCwd(path));
+    showToast("回滚已导出: " + shortCwd(path), "success");
   } catch (err) {
-    showToast("导出失败: " + String(err));
+    showToast("导出失败: " + String(err), "error");
   }
 }
 
 export function toggleExplorerMenu(): void {
   if (configState().portable) {
-    showToast("便携模式下不写入注册表（保持纯绿色）");
+    showToast("便携模式下不写入注册表（保持纯绿色）", "warning");
     return;
   }
   const next = !explorerMenu();
   try {
     Term.setExplorerMenu(next);
     explorerMenu.set(Term.explorerMenuEnabled());
-    showToast(explorerMenu() ? "已开启资源管理器右键菜单（HKCU）" : "已关闭资源管理器右键菜单");
+    showToast(explorerMenu() ? "已开启资源管理器右键菜单（HKCU）" : "已关闭资源管理器右键菜单", "success");
   } catch (err) {
-    showToast("设置右键菜单失败: " + String(err));
+    showToast("设置右键菜单失败: " + String(err), "error");
   }
 }
 
@@ -818,7 +827,7 @@ export function saveShortcutsDraft(text: string): boolean {
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const err = validateKeybindings(parsed);
     if (err) {
-      showToast(err);
+      showToast(err, "error");
       return false;
     }
     const normalized: Record<string, string> = {};
@@ -830,11 +839,11 @@ export function saveShortcutsDraft(text: string): boolean {
     // the Rust deep-merge deterministic and lets an empty string disable a binding.
     const ok = savePatch({ keybindings: normalized });
     if (ok) {
-      showToast("快捷键配置已保存并生效");
+      showToast("快捷键配置已保存并生效", "success");
     }
     return ok;
   } catch (err) {
-    showToast("快捷键 JSON 解析失败: " + String(err));
+    showToast("快捷键 JSON 解析失败: " + String(err), "error");
     return false;
   }
 }
@@ -990,12 +999,12 @@ export function runCommand(id: string): void {
     const themeId = id.slice("theme:".length);
     const known = themeId === "system" || allPalettes().some((p) => p.id === themeId);
     if (!known) {
-      showToast(`未知的配色主题：${themeId}`);
+      showToast(`未知的配色主题：${themeId}`, "error");
       return;
     }
     if (savePatch({ theme: themeId })) {
       const name = themeId === "system" ? "跟随系统" : paletteById(themeId)?.name || themeId;
-      showToast(`配色主题已切换为 ${name}`);
+      showToast(`配色主题已切换为 ${name}`, "success");
     }
     return;
   }
@@ -1264,7 +1273,7 @@ export function initStoreOnce(): void {
   booted = true;
   applyConfigState(initialCs);
   if (initialCs.warning) {
-    showToast("配置文件格式无效，已备份原文件并恢复默认设置");
+    showToast("配置文件格式无效，已备份原文件并恢复默认设置", "warning");
   }
   try {
     explorerMenu.set(!configState().portable && Term.explorerMenuEnabled());

@@ -1,83 +1,112 @@
-# Changelog
+# 更新日志
 
-All notable changes to **Nori** are documented in this file.
+> 中文为主版本；英文版见 [CHANGELOG.en.md](CHANGELOG.en.md)。
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [0.1.4] - 2026-12-31
+
+### 新增
+- **统一设计系统原语**（`src/ui.tsx`）：新增 `Btn`（primary / secondary / ghost / danger / dangerGhost）、`IconBtn`、`ToolButton`、`Badge`、`Kbd`、`ToggleSwitch`，以及 `withAlpha`、`luminance`、`contrastRatio`、`contrastText` 对比度工具；全部按钮、主题卡片、设置页签、标签页、开关与浮层操作复用同一套悬停/按下/键盘聚焦态（`focusVisible`）与语义名称，Enter/Space 可激活。
+- **WCAG AA 文字对比度守卫**：调整 `themes/palettes.json` 中八套主题的 UI 配色（正文、次级、弱化文字、强调色、强调底色、语义色与按钮文字），并在 Rust `palette.rs` 新增 `every_palette_ui_meets_wcag_aa_text_contrast` 单测，逐主题断言 16 组前景/背景配对（正文 ≥ 7:1、弱化文字与语义色 ≥ 4.5:1）；强调/危险按钮文字由 `contrastText()` 自动选色。
+- **局部说明与状态徽标**：关于页将原始 `transportInfoJson` 解析为「传输通道 / 回退原因」中文信息块，并用「原生 ConPTY / 兼容模式 / 运行信息」徽标标示；更新状态按语义着色；设置页配置提示条改为警告色并加左侧强调线；toast 增加 info / success / warning / error 语义色调与圆点前缀。
+- **中文优先文档与发布模板**：`README.md`、`STATUS.md`、`docs/ARCHITECTURE.md`、`docs/DECISIONS.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` 全部以中文为主版本，英文版保留为 `*.en.md` 次要版本并在文首互链；`README.zh-CN.md` 保留为指向 `README.md` 的短指针；`scripts/make-release-notes.mjs` 改为生成中文优先 Release Notes（下载表、SmartScreen 与 MSIX 证书说明、自更新说明、校验命令），并以 `<details>` 附英文摘要；新增 ADR-025 记录本轮设计系统与中文优先策略。
+
+### 变更
+- **标题栏、工具栏与状态栏**：工具栏动作由 `>_` 改为清晰的中文名称「分屏 / 命令 / 搜索 / 设置 / 关于」并补充分隔线；`+`、下拉、最小化/最大化/关闭改为带悬停反馈的图标按钮，关闭按钮悬停时自动切换为可读对比色；标签页选中区与关闭按钮拆为兄弟按钮（避免嵌套），家目录标签显示 Shell 配置名、非家目录显示目录叶名；状态栏增至 26px、统一 11px 字号与竖线分隔，窄窗口家目录显示 `~`。
+- **命令面板**：每次打开重置选中项；键盘上下移动时列表自动滚动保持选中行可见；行高 56px，头部显示结果计数，底部新增「↑↓ 选择 / Enter 执行 / Esc 关闭」快捷键提示；空态提供搜索图标与引导文案；关闭时统一清空查询。
+- **搜索栏**：计数区域固定 46px 宽并右对齐（0 结果使用危险色），消除输入抖动；`Aa`/上一个/下一个/关闭改为 26px 带悬停/按下反馈的按钮并补充可访问名称；增加分隔线。
+- **多行粘贴确认条**：重做为居中 680px 卡片，显示「共 N 行」与「目标：<Shell 名>」徽标、内容预览（最多 3 行）与 `Esc` 取消提示；Rust `paste_preview` 保留真实换行、tab 转空格、去尾随空行、220 字符截断加 `…`，不再用 `⏎` 控制符拼接。
+- **关闭确认框**：支持点击遮罩判断为取消；Esc 取消 / Enter 仍关闭；危险按钮使用自动对比色前景。
+- **欢迎卡片**：四组快捷键改为 `Kbd` 键帽 + 文案两列网格，不再挤在 11px 单行；保留「知道了」与自动收起行为。
+- **设置中心**：主题区改为 176×92 卡片与 `role="radio"` 语义，统一 5+4 网格并显示选中 2px 边框与对比色对勾，卡片标题按终端背景亮度选色；说明文案注明内置主题均通过 WCAG AA 校验；开关改为 `ToggleSwitch`（role switch、可聚焦）；Shell 配置编码改为 utf8 / gbk / auto 三段分段控件直接切换；默认配置不再渲染无意义的「设为默认」按钮；添加配置区改为内嵌卡片；按钮统一使用设计系统按钮（含 focus/hover/active）；字体/字号与回滚范围提示保持与 Rust 一致。
+- **关于页**：卡片与 Hero 重新排版，右上角徽标与装饰圆统一；按钮恢复自然宽度不再整行拉伸；诊断信息改为三个内嵌信息块（数据目录 / 日志目录 / 终端传输通道）并显示回退原因；项目仓库与官网链接补齐。
+- **面板与分屏**：面板标题栏增至 30px，「管道后备」改为 17px 警告色小徽标；IME 预览条加强调色圆点与「IME 输入中」标签；退出占位由顶部通栏改为全遮罩居中卡片（420px），提供「重启 Shell」主按钮与「关闭面板」按钮并显示退出码徽标；分隔条拖拽线加粗至 2px 便于辨认。
+- **空态与错误兜底**：无会话空态卡片宽度 500px，使用 Badge 与主/次按钮；错误兜底按钮统一为可聚焦设计系统按钮。
+- **官网首页与样式**：首页主/次按钮统一对比度变量并补齐 `:focus-visible` 焦点环；截图切换补全 `role="tablist" / "tab" / "tabpanel"` 与左右方向键/Home/End 切换；每张下载卡片补带版本号文件、`SHA256SUMS.txt` 与 `Nori.cer` 链接；移动端按钮撑满、截图切换动画遵循 `prefers-reduced-motion`；文档页补充链接焦点环与长链接换行；截图说明同步「八款主题通过 WCAG AA 校验」。
+
+### 修复
+- 修复关闭按钮悬停红底时文字/图标仍为弱化色导致对比度下降的问题。
+- 修复设置页主题卡片高度/选中态不一致、主题卡标题在 Solarized Light / Tokyo Night 等主题下对比度不足的问题。
+- 修复关于页按钮被列布局拉伸成整行、原始 JSON 直接暴露给用户的问题。
+- 修复命令面板重开后仍保留上次选中项的问题。
+- 修复搜索栏计数变化导致输入框/按钮抖动的问题。
+- 修复自定义按钮缺少键盘聚焦样式（`focusVisibleStyle`）的问题。
+- 修复关于页「回退说明」重复显示 Win32 错误码的问题（`windows::core::Error` 已自带 `(0x…)` 错误码，不再二次拼接）。
 
 ## [0.1.3] - 2026-12-31
 
-### Changed
-- **Session restore reliability**: restored tabs and split panes now reserve fresh `tN`/`pN` ids (previously the first new tab reused `t1` and could collide with restored keys/pane ids), duplicate restored ids are re-generated, and each saved tab is restored independently so one malformed or unspawnable tab is skipped (with its partial sessions closed) instead of discarding the whole workspace.
-- **Scrollback limit applies live everywhere**: reloading config from disk now updates the scrollback limit of already-running sessions, matching the immediate-apply behavior of the Settings button and of saving config; UI ranges now match Rust exactly (font 8–48 px, line height 1.0–2.2, scrollback 100–200000, zoom 8–48).
-- **Config sanitization**: `AppConfig::sanitize` trims profile fields, drops empty commands/duplicate ids, falls back to auto-detection when all profiles are invalid, canonicalizes encoding aliases (`UTF-8`/`GB2312`/`cp936` → `utf8`/`gbk`/`auto`), and resets unknown theme ids to `system`.
-- **Settings polish**: Settings and About content columns are centered on wide windows; "立即检查更新" opens the About/update page instead of only showing a toast; About promotes the correct apply-update action; title-bar tabs clip cleanly instead of overlapping the toolbar when many tabs are open.
-- **Keybinding validation**: the shortcuts JSON editor now rejects unknown actions, malformed strokes (for example `crtl+shift+t`) and duplicate bindings with a specific inline error; an empty string disables a binding; saving normalizes the draft back to the persisted config.
-- **Profile creation**: startup arguments support single/double quotes and backslash escapes (quoted values stay one argument); encodings are validated and normalized (`utf8`/`gbk`/`auto` aliases accepted, unsupported values rejected); non-ASCII profile names get a safe `custom-shell-…` id.
-- **Paste guard safety**: the confirmation bar names the target shell, switching tabs/panes, splitting or closing the target cancels and discards the pending paste, and a new paste supersedes an older pending confirmation instead of leaving content buffered.
-- **Search bar state**: reopening search re-applies the previous query and count instead of leaving stale results; switching tabs closes the bar and clears highlights properly.
-- **Docs accuracy**: fixed scrollback export extension (`.txt`), status-bar transport labels in FAQ (`管道后备` / `ConPTY`), documented new UI ranges, quoted args, binding validation and paste-guard context cancellation.
+### 变更
+- **会话恢复可靠性**：恢复的标签与分屏面板改用全新的 `tN`/`pN` 标识（此前首个新标签会复用 `t1`，可能与已恢复的 key/pane id 冲突）；重复的已恢复 id 会重新生成；每个保存的标签独立恢复，单个损坏或无法启动的标签会被跳过（并关闭其已创建的部分会话），而不是丢弃整个工作区。
+- **回滚上限在所有入口即时生效**：从磁盘重载配置时同步更新已运行会话的回滚上限，与设置页按钮及保存配置的即时生效行为一致；UI 范围与 Rust 完全一致（字号 8–48 px、行距 1.0–2.2、回滚 100–200000、缩放 8–48）。
+- **配置净化**：`AppConfig::sanitize` 清理 Shell 配置字段、丢弃空命令与重复 id、所有配置非法时回退自动探测、规范化编码别名（`UTF-8`/`GB2312`/`cp936` → `utf8`/`gbk`/`auto`），未知主题 id 重置为 `system`。
+- **设置页打磨**：设置与关于页内容列在宽窗口居中；「立即检查更新」改为打开关于/更新页而非仅弹 toast；关于页按可应用更新状态集合突出主按钮；标题栏多标签时安全裁剪不再压到工具栏。
+- **快捷键校验**：快捷键 JSON 编辑器拒绝未知动作、格式错误的组合（如 `crtl+shift+t`）与重复绑定并给出具体内联错误；空字符串表示停用绑定；保存后草稿归一化回持久化配置。
+- **新建 Shell 配置**：启动参数支持单/双引号与反斜杠转义（带引号的值保持为一个参数）；编码校验并规范化（接受 `utf8`/`gbk`/`auto` 别名，拒绝不支持的值）；非 ASCII 配置名生成安全的 `custom-shell-…` id。
+- **粘贴保护安全性**：确认条标出目标 Shell 名称；切换标签/面板、分屏或关闭目标时取消并丢弃待确认粘贴；新的粘贴会取代旧的待确认项，不再残留缓冲内容。
+- **搜索栏状态**：重新打开搜索会重新应用上次查询与计数，不再显示过期结果；切换标签会关闭搜索栏并正确清理高亮。
+- **文档准确性**：修正回滚导出扩展名（`.txt`）、FAQ 状态栏传输标签（`管道后备` / `ConPTY`），补充 UI 范围、引号参数、绑定校验与粘贴确认上下文取消说明。
 
-### Fixed
-- **Failed shell restart no longer bricks a pane**: the replacement process is spawned before replacing the live session, so if the profile/executable fails the current shell stays alive and usable.
-- **Settings toasts**: reset/reload/apply-display/default-profile/add-profile no longer overwrite error or accurate messages with a second unconditional success toast; appearance/keybinding drafts re-sync after reset or disk reload so a later "apply" cannot write stale values back.
-- **Close-confirmation modal keyboard trap**: Escape cancels and Enter confirms while the terminal has keyboard focus; terminal key presses are no longer leaked to the shell and global shortcuts are suspended while the modal is open.
-- **Minor reliability**: status bar shows `—` instead of `undefined×undefined` when metadata lacks grid size; unknown `theme:` command-palette ids are rejected with a Chinese toast instead of saving an unknown theme.
+### 修复
+- **重启 Shell 失败不再毁掉面板**：先成功拉起替换进程再替换活跃会话，因此配置/可执行文件出错时原 Shell 保持存活可用。
+- **设置页 toast**：重置/重载/应用显示/设默认/添加配置不再用无条件成功 toast 覆盖错误或准确提示；重置或磁盘重载后外观/快捷键草稿会重新同步，避免之后「应用」把旧值写回。
+- **关闭确认框键盘陷阱**：终端持有焦点时 Escape 取消、Enter 确认；模态打开期间不再向 Shell 泄漏按键，全局快捷键暂停。
+- **其他可靠性**：元数据缺网格尺寸时状态栏显示 `—` 而非 `undefined×undefined`；命令面板未知 `theme:` id 以中文 toast 拒绝而非保存未知主题。
 
 ## [0.1.2] - 2026-12-31
 
-### Changed
-- **Chinese-first documentation site**: the default site at `/nori/` now serves the Simplified Chinese home page and guides; the English site moved to `/nori/en/` and stays reachable from the nav language switcher. Legacy `/nori/zh/` bookmarks redirect to `/nori/`.
-- **Chinese-first installer**: the Inno Setup wizard now bundles the official Inno Setup 6.5+ Simplified Chinese messages (`installer/ChineseSimplified.isl`) as its primary language, with English kept as the second language (`ShowLanguageDialog=auto`: Chinese Windows picks Chinese automatically, other system languages show the picker).
-- **Website version single source**: the download heading and nav version badge are injected from `website/package.json` (`__NORI_VERSION__`) instead of hardcoded strings; release notes default version now comes from `nsh.json`, and Full Changelog links are derived from the previous CHANGELOG section.
-- **Chinese-first runtime copy**: remaining English user-facing errors in the Rust core (corrupt-config warning, profile validation, session lookup, paste/export, PTY spawn/read/write errors) are localized. Status bar shows `ConPTY` / `管道后备` and `UTF-8` / `GBK`; every update state has a Chinese label; the exited-shell card shows the configured close-pane shortcut.
-- **Website polish**: fixed `.nori-pillar` typography (markup uses `h3/p`, CSS targeted `strong/span`), added responsive breakpoints for download cards, shortcut grid, screenshot tabs and the hero on narrow/mobile widths; canonical and `hreflang` alternates (`zh-CN`, `en`, `x-default` → Chinese) are emitted for every page.
+### 变更
+- **中文优先文档官网**：默认站点 `/nori/` 提供简体中文首页与指南；英文站点迁至 `/nori/en/` 并保留导航语言切换；旧 `/nori/zh/` 书签重定向到 `/nori/`。
+- **中文优先安装器**：Inno Setup 向导内置官方 Inno Setup 6.5+ 简体中文消息文件（`installer/ChineseSimplified.isl`）作为首选语言，英文为第二语言（`ShowLanguageDialog=auto`：中文 Windows 自动中文，其他系统语言弹出选择）。
+- **官网版本单一来源**：下载标题与导航版本徽标由 `website/package.json` 注入（`__NORI_VERSION__`）而非硬编码；发布说明默认版本取自 `nsh.json`，Full Changelog 链接由上一个 CHANGELOG 节推导。
+- **中文优先运行时文案**：Rust 核心剩余英文用户错误（配置损坏警告、配置校验、会话查找、粘贴/导出、PTY 启动/读写错误）中文化。状态栏显示 `ConPTY` / `管道后备` 与 `UTF-8` / `GBK`；所有更新状态均有中文标签；退出占位卡显示配置的关闭面板快捷键。
+- **官网打磨**：修复 `.nori-pillar` 排版（标记使用 `h3/p`，CSS 却原指向 `strong/span`），为下载卡、快捷键网格、截图标签与 Hero 增加窄屏/移动端断点；每页输出 canonical 与 `hreflang`（`zh-CN`、`en`、`x-default` → 中文）。
 
-### Fixed
-- **Settings keybinding list** rendered action ids (for example "Newtab") instead of the configured shortcuts; it now shows the real normalized binding or `未绑定`, and saving no longer shows a duplicate toast.
-- **Shell launch failures no longer crash the UI**: failed `Term.createSession` during startup, new tab, split or restart is caught, reported via a Chinese toast, and a recoverable "没有可用的终端会话" empty state offers to create a tab or open Shell settings.
-- **Exited shell card Enter-to-restart** now works as the card promises (previously only the restart button did); the card takes focus on click and Enter also restarts from the focused terminal input.
-- **Terminal keyboard/IME focus** now lands on the interactive terminal input itself (`term-input`) instead of the outer pane, so hardware keys and OS IME composition reach the intended view; global shortcuts are bound with `when: "always"` in terminal view (and stay `notEditing` in settings/about and input overlays) so `Ctrl+F`, `Ctrl+Shift+T` and friends keep working there.
-- **Reload config from disk** no longer always reports failure: the Rust reload command now returns `ok: true` and the UI reapplies the theme color scheme after reload; verified by the corrupt-config recovery test (banner + toast + reset).
-- **Deterministic tests**: `App.test.tsx` resets persisted config in `beforeAll`/`afterAll`, and covers keybinding-display, corrupt-config reload banner, broken-shell launch failure and the no-session empty state.
-- **Corrupt config warning** from Rust is now surfaced at boot (toast) and in Settings (notice banner) instead of being silently dropped; resetting defaults clears it.
-- **Welcome card** shows the user's actual keybindings; font presets no longer duplicate `Microsoft YaHei`; closing the active tab focuses the tab that slid into its slot (or the previous one at the end); command-palette selection wraps within the 40 visible rows; the multi-line paste pillar copy no longer swallows the `ESC[201~` example as a control character.
+### 修复
+- **设置快捷键列表**显示配置的真实快捷键或「未绑定」，不再显示动作 id（如 "Newtab"）；保存不再重复弹 toast。
+- **Shell 启动失败不再崩溃 UI**：启动、新建标签、分屏或重启时 `Term.createSession` 失败会被捕获，以中文 toast 提示，并展示可恢复的「没有可用的终端会话」空态（可新建标签或打开 Shell 设置）。
+- **退出占位卡 Enter 重启**按承诺工作（此前仅按钮有效）；点击卡片可聚焦，聚焦的终端输入按 Enter 也能重启。
+- **终端键盘/IME 焦点**落在交互输入 `term-input` 上而非外层 pane，使硬件按键与系统 IME 组合到达目标视图；终端视图全局快捷键以 `when: "always"` 绑定（设置/关于与输入浮层为 `notEditing`），`Ctrl+F`、`Ctrl+Shift+T` 等保持有效。
+- **从磁盘重载配置**不再总是报失败：Rust 重载命令返回 `ok: true`，UI 重载后重新应用主题配色；由损坏配置恢复测试（横幅 + toast + 重置）验证。
+- **确定性测试**：`App.test.tsx` 在 `beforeAll`/`afterAll` 重置持久化配置，并覆盖快捷键显示、损坏配置重载横幅、损坏 Shell 启动失败与无会话空态。
+- **配置损坏警告**在启动时（toast）和设置页（提示横幅）展示，不再被静默丢弃；重置默认后清除。
+- **欢迎卡片**显示用户实际快捷键；字体预设不再重复 `Microsoft YaHei`；关闭活动标签后聚焦滑入原位置的标签（末尾则前一个）；命令面板选择在 40 个可见行内环绕；多行粘贴说明文案不再把 `ESC[201~` 示例吞成控制字符。
 
 ## [0.1.1] - 2026-12-31
 
-### Changed
-- **Unified brand name everywhere**: GitHub repository renamed from `tiramission/myterm-nsh` to [`tiramission/nori`](https://github.com/tiramission/nori), official website moved to `https://tiramission.github.io/nori/` (VitePress base `/nori/`), application / MSIX identity unified to `io.github.tiramission.nori` (`nsh.json` `id` and `windows.identityName`), local development path documented as `C:\dev\nori`.
-- **Updater & release tooling endpoints**: Primary manifest URL is now `https://github.com/tiramission/nori/releases/latest/download/latest.json`, mirror fallback is `https://tiramission.github.io/nori/latest.json`, and release manifest / release notes / release workflow URLs point to `tiramission/nori`.
-- **Version strings sourced dynamically**: `TERM_PROGRAM_VERSION` and `nativeEngineInfo()` now use Rust `CARGO_PKG_VERSION` so they never drift from the package version.
-- **Release notes links**: Fixed the Full Changelog link template; releases now link to a valid compare or tag URL.
+### 变更
+- **全链路统一品牌名**：GitHub 仓库由 `tiramission/myterm-nsh` 更名为 [`tiramission/nori`](https://github.com/tiramission/nori)，官网迁至 `https://tiramission.github.io/nori/`（VitePress base `/nori/`），应用 / MSIX 标识统一为 `io.github.tiramission.nori`（`nsh.json` 的 `id` 与 `windows.identityName`），本地开发路径文档统一为 `C:\dev\nori`。
+- **更新器与发布工具端点**：主清单 URL 改为 `https://github.com/tiramission/nori/releases/latest/download/latest.json`，回退镜像为 `https://tiramission.github.io/nori/latest.json`，清单/发布说明/发布工作流 URL 全部指向 `tiramission/nori`。
+- **版本号动态来源**：`TERM_PROGRAM_VERSION` 与 `nativeEngineInfo()` 改用 Rust `CARGO_PKG_VERSION`，不再与包版本漂移。
+- **发布说明链接**：修正 Full Changelog 链接模板；现在指向有效的 compare 或 tag URL。
 
-### Migration notes
-- **MSIX identity change**: `0.1.0` MSIX used `io.github.tiramission.mytermnsh`; `0.1.1` uses `io.github.tiramission.nori`. If you installed the `0.1.0` MSIX, run `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` once before installing the `0.1.1` MSIX. Your `%APPDATA%\Nori` settings are preserved.
-- **Existing `0.1.0` portable / Inno installs**: They check the old `myterm-nsh` manifest URL, which GitHub automatically redirects to `tiramission/nori`; after upgrading to `0.1.1`, the client natively uses the `nori` repository and `/nori/` mirror endpoints.
+### 迁移说明
+- **MSIX 标识变更**：`0.1.0` MSIX 使用 `io.github.tiramission.mytermnsh`；`0.1.1` 起为 `io.github.tiramission.nori`。若安装过 `0.1.0` MSIX，请在安装 `0.1.1` 前执行一次 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage`。`%APPDATA%\Nori` 配置保留。
+- **既有 `0.1.0` 便携/Inno 安装**：它们检查旧 `myterm-nsh` 清单 URL，GitHub 会自动重定向到 `tiramission/nori`；升级到 `0.1.1` 后客户端直接使用新的 `nori` 仓库与 `/nori/` 镜像端点。
 
 ## [0.1.0] - 2026-12-31
 
-### Added
-- **Native Windows terminal core (NSH 0.12.0 Native backend)**: Win32 + Direct2D/DirectWrite rendering via a Rust `#[component] TerminalSurface` canvas — no web view DOM grid, no GPUI/TUI fallback targets.
-- **ConPTY with automatic pipe fallback**: Uses Windows ConPTY when available; automatically falls back to redirected Win32 pipes with a managed PowerShell REPL bootstrap when the OS console driver is unavailable. Supports `pwsh` (PowerShell 7), `powershell.exe`, `cmd.exe` and auto-detected WSL distributions, plus custom shell profiles (command, args, working directory, environment overrides).
-- **VT / ANSI engine in Rust**: 16/256/truecolor (`38;2` / `48;2`) colors, bold/italic/underline/reverse/dim/blink/strikethrough, cursor shapes & visibility (DECSCUSR), application cursor/keypad modes, bracketed paste (`2004`), alternate screen (`1049`/`47`), scroll regions (`DECSTBM`), scrollback ring buffer, OSC 0/2 window title, OSC 7 current working directory, OSC 52 clipboard, OSC 8 hyperlinks, DSR/DA replies, SGR mouse reporting (click/drag/wheel).
-- **Encoding & CJK handling**: UTF-8, GBK/CP936 and `auto` (UTF-8 first with GBK fallback) decoding before VT parsing so legacy `cmd` tools (`ipconfig`, `ping`) render cleanly; wide CJK cell widths, combining characters, monospace font stack with Microsoft YaHei / Segoe UI Emoji fallback.
-- **Workbench UI (TSX + signals)**:
-  - Multi-tab workspace (`Ctrl+Shift+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`) with live title/cwd display and active child close confirmation.
-  - Horizontal (`Ctrl+Shift+D`) and vertical (`Alt+Shift+D`) recursive split panes with draggable dividers, binary split tree in Rust, and pane focus navigation (`Alt+Arrow`).
-  - Command palette (`Ctrl+Shift+P`) with fuzzy filtering over all workbench actions and profiles.
-  - Scrollback search (`Ctrl+F`) with case sensitivity toggle, next/previous match navigation and highlight painting.
-  - Right-click context menu (copy, paste, paste selection, select all, clear screen, split, close, settings).
-  - Selection & clipboard: drag selection with smart trailing-space trimming, double-click word selection, `Ctrl+Shift+C`/`Ctrl+Shift+V`, smart `Ctrl+C` (copies selection or sends `^C`) and smart `Ctrl+V`.
-  - Multi-line paste safety guard with inline confirmation bar (preview, confirm or cancel), plus bracketed paste support on ConPTY.
-  - Settings center (`Ctrl+Alt+S`): font family/size/line height, 8 curated color themes (dark/light/system), cursor style & blink, default profile, scrollback limit, paste confirmations, keybinding editor, Explorer right-click menu toggle, auto-update toggle; instant apply and JSON persistence with corrupted-file recovery.
-  - Session restore (tabs, split layout, working directory, profile), first-run welcome card, About page with build info, open-source license list, diagnostics copy and update checker, structured file logging, and global error boundary with recovery actions.
-- **Profiles & encoding helpers**: Automatic shell detection (`pwsh`, Windows PowerShell, `cmd`, WSL distros via bounded UTF-16LE `wsl.exe -l -q` probing).
-- **Distribution & Windows integration**: Three package formats (per-user Inno Setup installer with zero UAC and HKCU Explorer context menu, portable `.zip` with `portable.flag` data isolation, and self-signed MSIX), shell exit placeholder with Enter-to-restart, `--cwd` command-line support.
-- **Self-update**: Ed25519-signed `latest.json` + detached `latest.json.sig` and per-asset SHA256 + signature checks; portable in-place swap with `data/` and `portable.flag` preservation, automatic backup and rollback on failure; Inno silent upgrade channel; MSIX package-aware update flow; GitHub Releases primary source with GitHub Pages mirror fallback and optional startup auto-check.
-- **Website & docs**: Bilingual (English / 简体中文) official site and documentation built with VitePress and deployed to GitHub Pages.
+### 新增
+- **原生 Windows 终端核心（NSH 0.12.0 Native 后端）**：通过 Rust `#[component] TerminalSurface` 画布以 Win32 + Direct2D/DirectWrite 渲染——没有 WebView DOM 网格，也没有 GPUI/TUI 回退目标。
+- **ConPTY 与自动管道回退**：可用时使用 Windows ConPTY；OS 控制台驱动不可用时自动回退到重定向 Win32 管道并托管 PowerShell REPL 引导。支持 `pwsh`（PowerShell 7）、`powershell.exe`、`cmd.exe` 与自动探测的 WSL 发行版，以及自定义 Shell 配置（命令、参数、工作目录、环境变量覆盖）。
+- **Rust VT / ANSI 引擎**：16/256/真彩色（`38;2` / `48;2`）、粗体/斜体/下划线/反色/暗化/闪烁/删除线、光标形状与可见性（DECSCUSR）、application cursor/keypad、bracketed paste（`2004`）、副屏（`1049`/`47`）、滚动区域（`DECSTBM`）、回滚环形缓冲、OSC 0/2 窗口标题、OSC 7 工作目录、OSC 52 剪贴板、OSC 8 超链接、DSR/DA 应答、SGR 鼠标上报（点击/拖拽/滚轮）。
+- **编码与 CJK 处理**：UTF-8、GBK/CP936 与 `auto`（UTF-8 优先、GBK 回退）在 VT 解析前解码，老旧 `cmd` 工具（`ipconfig`、`ping`）清晰显示；CJK 宽字符单元格、组合字符、含微软雅黑 / Segoe UI Emoji 回退的等宽字体栈。
+- **工作台界面（TSX + signals）**：
+  - 多标签工作区（`Ctrl+Shift+T`、`Ctrl+Tab`、`Ctrl+Shift+Tab`），实时标题/cwd，关闭活跃子进程二次确认。
+  - 水平（`Ctrl+Shift+D`）与垂直（`Alt+Shift+D`）递归分屏，可拖拽分隔条，Rust 二叉分屏树，方向键焦点切换（`Alt+方向键`）。
+  - 命令面板（`Ctrl+Shift+P`），对所有工作台动作与配置模糊过滤。
+  - 回滚搜索（`Ctrl+F`），区分大小写、上/下一个匹配与高亮绘制。
+  - 右键上下文菜单（复制、粘贴、粘贴选区、全选、清屏、分屏、关闭、设置）。
+  - 选区与剪贴板：拖拽选择并智能裁剪尾部空白、双击选词、`Ctrl+Shift+C`/`Ctrl+Shift+V`、智能 `Ctrl+C`（有选中复制、无选中发 `^C`）与智能 `Ctrl+V`。
+  - 多行粘贴保护：内联确认条（预览、确认或取消），ConPTY 支持 bracketed paste。
+  - 设置中心（`Ctrl+Alt+S`）：字体/字号/行距、8 套主题（深/浅/跟随系统）、光标样式与闪烁、默认配置、回滚上限、粘贴确认、快捷键编辑、资源管理器右键菜单开关、自动更新开关；即时生效与 JSON 持久化，损坏配置自动恢复。
+  - 会话恢复（标签、分屏布局、工作目录、配置）、首次欢迎卡、关于页（构建信息、开源许可清单、诊断复制、更新检查）、结构化文件日志、全局错误边界与恢复动作。
+- **配置与编码辅助**：自动探测 Shell（`pwsh`、Windows PowerShell、`cmd`、WSL 发行版）。
+- **分发与 Windows 集成**：三种包格式（免 UAC 的每用户 Inno Setup 安装版与 HKCU 资源管理器右键菜单、带 `portable.flag` 数据隔离的绿色 `.zip`、自签名 MSIX）、Shell 退出占位卡 Enter 重启、`--cwd` 命令行支持。
+- **自更新**：Ed25519 签名 `latest.json` + 分离 `latest.json.sig` 与逐资产 SHA256 + 签名校验；便携版原地替换保留 `data/` 与 `portable.flag`，失败自动备份回滚；Inno 静默升级通道；MSIX 包感知更新流程；GitHub Releases 主源 + GitHub Pages 镜像回退与可选启动自动检查。
+- **官网与文档**：基于 VitePress 的中英双语官网并部署到 GitHub Pages。
 
-### Known limitations
-- No commercial EV/OV code-signing certificate is used: Windows SmartScreen may show a warning on the Inno installer / portable exe ("More info → Run anyway"), and MSIX sideloading requires trusting the provided `Nori.cer` under `CurrentUser\TrustedPeople` (manual user action).
-- Window-level opacity adjustment is fixed at 100% because NSH 0.12.0's Win32 host does not expose layered-window alpha configuration to apps.
-- When the OS console driver is unavailable and Nori falls back to `pipe-fallback` (line-oriented `ReadLine()` loop with cooked prompt-line local echo), full line-editor navigation/history shortcuts from PSReadLine and Win32 console-handle-coupled native TUI apps (`vim.exe`, `less.exe` without ANSI mode) are limited; ANSI alternate-screen TUI applications and standard shell pipelines work normally. On healthy Windows 10/11 hosts and CI runners real ConPTY is used.
+### 已知限制
+- 不使用商业 EV/OV 代码签名证书：Inno 安装版/便携 exe 可能出现 SmartScreen 提示（“更多信息 → 仍要运行”），MSIX 侧载需要用户在 `CurrentUser\TrustedPeople` 手动信任 `Nori.cer`。
+- 窗口级不透明度固定为 100%，因为 NSH 0.12.0 Win32 宿主未向应用暴露分层窗口 alpha 配置。
+- 当 OS 控制台驱动不可用而回退到 `pipe-fallback`（行式 `ReadLine()` 循环加熟行本地回显）时，PSReadLine 的完整行编辑/历史快捷键与依赖 Win32 控制台句柄的原生 TUI 程序（`vim.exe`、无 ANSI 模式的 `less.exe`）受限；ANSI alternate-screen TUI 与标准 Shell 管道正常。健康 Windows 10/11 主机与 CI runner 上使用真实 ConPTY。

@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="96" height="96" alt="Nori logo" />
+<img src="assets/icon.svg" width="96" height="96" alt="Nori 图标" />
 
 # Nori
 
-**A fast, native Windows terminal built on NSH 0.12.0 (Win32 · Direct2D / DirectWrite)**
+**基于 NSH 0.12.0（Win32 · Direct2D / DirectWrite）打造的快速原生中文 Windows 终端**
 
-TypeScript (TSX) workbench shell · Rust terminal core · ConPTY with automatic pipe fallback · Built-in self-update
+TSX 工作台外壳 · Rust 终端核心 · ConPTY 自动回退管道 · 内建签名自更新
 
-[简体中文](README.zh-CN.md) · [English Website](https://tiramission.github.io/nori/en/) · [中文官网](https://tiramission.github.io/nori/) · [Releases](https://github.com/tiramission/nori/releases/latest)
+[English](README.en.md) · [中文官网](https://tiramission.github.io/nori/) · [English Website](https://tiramission.github.io/nori/en/) · [正式版本](https://github.com/tiramission/nori/releases/latest)
 
 [![CI](https://github.com/tiramission/nori/actions/workflows/ci.yml/badge.svg)](https://github.com/tiramission/nori/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/tiramission/nori)](https://github.com/tiramission/nori/releases/latest)
@@ -18,200 +18,213 @@ TypeScript (TSX) workbench shell · Rust terminal core · ConPTY with automatic 
 
 ---
 
-## Screenshots
+> 本文件为中文主版本。英文说明见 [README.en.md](README.en.md)。
 
-All images below are genuine runtime captures of the Windows native host (Win32 + Direct2D/DirectWrite), saved in `docs/screenshots/` and shared verbatim with the [official website](https://tiramission.github.io/nori/).
+## 实机截图
 
-![Nori dark workspace](docs/screenshots/01-hero-dark.png)
+以下图片全部来自 Windows 原生宿主（Win32 + Direct2D/DirectWrite）的真实运行截屏，保存在 `docs/screenshots/`，并与[官网](https://tiramission.github.io/nori/)同源。
 
-| Multi-tab & 2×2 splits | Command palette |
+![Nori 深色主界面](docs/screenshots/01-hero-dark.png)
+
+| 多标签与 2×2 分屏 | 命令面板 |
 | --- | --- |
-| ![Tabs and splits](docs/screenshots/02-splits-tabs.png) | ![Command palette](docs/screenshots/07-command-palette.png) |
+| ![标签与分屏](docs/screenshots/02-splits-tabs.png) | ![命令面板](docs/screenshots/07-command-palette.png) |
 
-| Light theme & settings | Multi-line paste guard |
+| 浅色主题与设置中心 | 多行粘贴保护 |
 | --- | --- |
-| ![Light settings](docs/screenshots/08-settings-light.png) | ![Paste guard](docs/screenshots/05-paste-confirm.png) |
+| ![浅色与设置](docs/screenshots/08-settings-light.png) | ![粘贴保护](docs/screenshots/05-paste-confirm.png) |
 
-| Compact 700×500 window | Full-screen ANSI TUI (alternate screen) |
+| 700×500 窄窗口自适应 | 全屏 ANSI TUI（alternate screen） |
 | --- | --- |
-| ![Narrow window](docs/screenshots/10-narrow-700x500.png) | ![Full-screen TUI](docs/screenshots/03-tui-alt-screen.png) |
+| ![窄窗口](docs/screenshots/10-narrow-700x500.png) | ![全屏 TUI](docs/screenshots/03-tui-alt-screen.png) |
 
-## What is Nori?
+## 产品定位
 
-Nori is an independent, open-source Windows terminal emulator written from scratch on **Longbridge Native Shell (NSH) 0.12.0**, using **only the native Windows backend** (Win32 windowing, Direct2D/DirectWrite rendering). It is not a GPUI wrapper, not a TUI, and not a web view:
+Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Longbridge Native Shell（NSH）0.12.0**，**仅使用 Windows 原生后端**（Win32 窗口 + Direct2D/DirectWrite 渲染）。它不是 GPUI 封装、不是 TUI、也不是套壳 WebView：
 
-- **TSX owns the workbench**: tab bar, split layout containers, command palette, scrollback search bar, settings center, welcome card, context menu, close-confirmation dialog and About/update view are written in TSX with NSH's `signal` / `computed` / `effect` / `mount` reactive system (not React DOM, not `useState`).
-- **Rust `nshm` owns the terminal core** (`ext/nori-native`, crate `nori-native`): ConPTY creation (with automatic redirected-pipe fallback when `CreatePseudoConsole` fails with `0x80070006`), VT500/xterm parser, screen grid, scrollback, dirty-row batching, wide-character handling, GBK/CP936 ↔ UTF-8 decoding, input encoding, and search run natively on background threads.
-- **Batch rendering bridge, no per-character JS chatter**: the Rust reader thread parses output off the UI thread and coalesces updates on a frame budget; grid snapshots and per-cell style runs are painted by the `TerminalSurface` native component (`src/surface.rs` + `src/engine.rs`).
+- **TSX 负责壳**：标签栏、分屏容器、命令面板、回滚搜索栏、设置中心、欢迎卡片、右键菜单、关闭确认框、关于/更新视图全部用 TSX + NSH 的 `signal` / `computed` / `effect` / `mount` 编写（不是 React DOM，不写 `useState`），并统一复用 `src/ui.tsx` 中的按钮、图标按钮、徽标、键帽、开关与对比度工具。
+- **Rust `nshm` 负责核**（`ext/nori-native`，crate `nori-native`）：ConPTY（`CreatePseudoConsole` 返回 `0x80070006` 等失败时自动回退重定向管道）、VT500/xterm 解析、屏幕网格、回滚缓冲、脏行合并、宽字符处理、GBK/CP936 ↔ UTF-8 编解码、键盘/鼠标输入编码与缓冲搜索全部在原生线程完成。
+- **批量快照渲染**：Rust 读线程在后台解析输出并按帧预算合并刷新，`TerminalSurface` 原生组件绘制网格文本与属性，不做逐字符跨 JS 桥通信。
 
-## Features
+## 核心特性
 
-- **Shell profiles**: auto-detects PowerShell 7 (`pwsh.exe`), falls back to Windows PowerShell 5.1 and `cmd.exe`, lists installed WSL distributions when present, plus custom command/cwd/environment profiles. On `cmd` with CP936/GBK, `ipconfig` and `ping` Chinese output is decoded with automatic UTF-8 / GBK fallback.
-- **Full VT / ANSI**: 24-bit truecolor, 256 colors, bold/italic/underline/inverse/blink, cursor shapes and visibility, application cursor/keypad modes, bracketed paste, alternate screen (`1049`), scroll regions, OSC 0/2 window titles, OSC 7 current working directory, BEL handling.
-- **CJK & emoji friendly**: Unicode East Asian width (width-2 wide cells + continuation cells), combining characters, font fallback stack (Cascadia Mono → JetBrains Mono / Consolas → Microsoft YaHei / Segoe UI Emoji).
-- **Tabs & splits**: multiple tabs (`Ctrl+Tab` / `Ctrl+Shift+Tab`), horizontal (`Ctrl+Shift+D`) and vertical (`Alt+Shift+D`) splits, draggable dividers, `Alt` + arrow-key pane focus navigation, close-confirmation when closing an active pane/tab.
-- **Productivity**: fuzzy command palette (`Ctrl+Shift+P`), scrollback search with match count and prev/next (`Ctrl+F`), right-click context menu, smart `Ctrl+C` (copies selection or sends `^C`) and `Ctrl+V`, mouse wheel and mouse event reporting for TUI apps.
-- **Security-minded paste**: multi-line clipboard pastes preview in an inline banner before anything is written to the shell.
-- **Workbench polish**: light/dark/system appearance with 8 tuned themes (including `Nori Aurora` dark and `Nori Paper` light), font family / size / line-height, cursor style, scrollback size, keybinding table with JSON editing, session/workspace restore, Welcome card, About page with diagnostics copy and third-party licenses, structured local logs, and graceful shell-exit placeholder (`Enter` / button to restart).
-- **Explorer integration**: "在此处打开 Nori" on directory and background right-click menus (`HKCU\Software\Classes\...`, zero admin rights required — configured by the installer, or toggled from Settings for portable builds).
+- **Shell 配置与启动**：自动探测 PowerShell 7 (`pwsh.exe`)，回退 Windows PowerShell 5.1 / `cmd.exe`，检测到 WSL 自动列出发行版，支持自定义命令行、启动目录与环境变量；`cmd` 默认 GBK/CP936 下 `ipconfig`、`ping` 中文输出不乱码（UTF-8 优先 + GBK 回退）。
+- **完整 VT/ANSI**：24-bit 真彩色、256 色、粗体/斜体/下划线/反色/闪烁、光标形状与可见性、application cursor/keypad、bracketed paste、alternate screen (`1049`)、滚动区域、OSC 0/2 标题、OSC 7 工作目录、BEL。
+- **中文与宽字符**：中日韩宽字符宽度 2 与组合字符处理，字体回退链（Cascadia Mono → JetBrains Mono / Consolas → 微软雅黑 / Segoe UI Emoji）。
+- **标签与分屏**：多标签切换（`Ctrl+Tab` / `Ctrl+Shift+Tab`）、左右分屏（`Ctrl+Shift+D`）、上下分屏（`Alt+Shift+D`）、分隔条拖拽比例、`Alt`+方向键切焦点、活跃前台进程关闭二次确认。
+- **效率工具**：模糊搜索命令面板（`Ctrl+Shift+P`，打开即重置选中项、键盘选择自动滚动跟随）、回滚搜索高亮与上下跳转（`Ctrl+F`）、右键上下文菜单、智能 `Ctrl+C`（有选中复制、无选中发 `^C`）与 `Ctrl+V`、鼠标滚轮与鼠标事件上报。
+- **多行粘贴保护**：含换行的剪贴板内容默认先在内联横幅预览，预览保留真实换行、展示总行数与目标 Shell，确认后才送入 Shell，也可按 `Esc` 取消。
+- **产品级视觉与可访问性**：工具栏使用清晰的中文动作名（分屏 / 命令 / 搜索 / 设置 / 关于）；统一按钮、标签页、主题卡片、编码分段控件与开关的悬停、按下和键盘聚焦态；八款内置主题全部通过 WCAG AA 文字对比度校验（含 `Nori Aurora` 深色、`Nori Paper` 浅色与跟随系统）。
+- **工作台体验**：字体/字号/行距、光标样式、回滚行数、快捷键表与 JSON 编辑、工作区恢复、首次欢迎卡（键帽化快捷键提示）、关于页（版本、构建信息、开源许可、传输通道诊断、检查更新）、结构化本地日志、Shell 退出占位卡片一键重启；窄窗口（700×500）与高 DPI 下保持完整对齐。
+- **资源管理器集成**：目录与背景右键“在此处打开 Nori”（`HKCU\Software\Classes\...`，免管理员；安装版自动写入，绿色版可在设置一键开关）。
 
-## Download & Install (Windows x64)
+## 下载与安装（Windows x64）
 
-Get the latest packages from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.1.4）：
 
-| Package | Release asset | Stable alias | Recommended for |
+| 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.1.3-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.1.3-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.1.3-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno 安装版** | `Nori-0.1.4-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.1.4-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.1.4-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
-### Code signing disclosure (read before installing)
+### 代码签名如实说明（安装前请阅读）
 
-Nori is an open-source community release and **has not purchased a commercial EV/OV Authenticode certificate**.
+Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
-- **`.exe` installer (SmartScreen)**: Windows SmartScreen may show a blue "Windows protected your PC" prompt. Verify the SHA256 against `SHA256SUMS.txt`, then click **More info → Run anyway**.
-- **`.msix` (self-signed certificate)**: Windows only installs MSIX packages signed by a certificate trusted on the machine. The public certificate `Nori.cer` is attached to every release. Review it, then explicitly trust it for your current user (no admin required for `CurrentUser\TrustedPeople` on Windows 10/11, subject to local policy):
+- **`.exe` 安装版（SmartScreen）**：首次运行可能弹出蓝色“Windows 已保护你的电脑”。先对照 `SHA256SUMS.txt` 核对文件哈希，再点击 **“更多信息” → “仍要运行”**。
+- **`.msix`（自签名证书）**：Windows 只安装签名证书受信任的 MSIX 包。每个 Release 都会附带公开证书 `Nori.cer`（不含私钥）。确认哈希后，由你**显式手动**信任到当前用户的 `TrustedPeople`：
 
   ```powershell
-  # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.1.3-windows-x86_64.msix -Algorithm SHA256
+  # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
+  Get-FileHash .\Nori.cer, .\Nori-0.1.4-windows-x86_64.msix -Algorithm SHA256
 
-  # Explicit user action — trust the public cert for sideloading
+  # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
-  # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.1.3-windows-x86_64.msix
+  # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
+  Add-AppxPackage -Path .\Nori-0.1.4-windows-x86_64.msix
   ```
 
-> **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.1.3`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
+> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.4`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
 
-  Nori itself **never** imports certificates into your trust store. To remove the trust later: `Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`.
+  Nori 自身**绝不**擅自导入证书或修改系统信任库。如需撤销信任：`Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`。
 
-### Portable mode vs. standard mode
+### 绿色便携模式 vs 标准模式
 
-Nori resolves paths in Rust at startup by checking for an empty `portable.flag` file next to `Nori.exe`:
+程序启动时在 Rust 路径解析层检测 `Nori.exe` 同级是否存在空文件 `portable.flag`：
 
-| Mode | Trigger | Config & session state | Logs |
+| 模式 | 触发条件 | 配置与工作区会话 | 日志目录 |
 | --- | --- | --- | --- |
-| **Portable** | `portable.flag` exists next to `Nori.exe` (already included in the portable zip) | `<exe-dir>\data\` | `<exe-dir>\data\logs\` — **nothing is written to `%APPDATA%`** |
-| **Standard** | Installed by Inno Setup (no `portable.flag`) | `%APPDATA%\Nori\` | `%LOCALAPPDATA%\Nori\logs\` |
+| **Portable 便携** | `Nori.exe` 同级有 `portable.flag`（便携 zip 已内置） | `<exe目录>\data\` | `<exe目录>\data\logs\` — **绝不向 `%APPDATA%` 写任何文件** |
+| **Standard 标准** | Inno 安装（无 `portable.flag`） | `%APPDATA%\Nori\` | `%LOCALAPPDATA%\Nori\logs\` |
 
-Uninstalling the Inno package leaves `%APPDATA%\Nori` intact by default (an interactive uninstall asks if you want to delete it; silent uninstall never touches it). To force portable mode for an unpackaged build, drop an empty `portable.flag` next to `Nori.exe`.
+Inno 卸载默认保留 `%APPDATA%\Nori` 用户配置（非静默卸载弹窗询问是否一并删除；静默卸载不动配置）。资源管理器右键菜单绿色版可在设置页一键开启/关闭（只写 `HKCU`，不改 `PATH`、不写系统注册表）。
 
-## Self-update
+## 自更新（真实可用，非跳转链接）
 
-Nori ships a real, signed self-update pipeline implemented in Rust (`updater.rs`) with TSX progress/notification UI:
+由 Rust 模块 `updater.rs` 实现，TSX 负责进度条与更新横幅：
 
-1. **Check sources**: primary `https://github.com/tiramission/nori/releases/latest/download/latest.json`; automatic fallback to the mirror `https://tiramission.github.io/nori/latest.json` if GitHub is unreachable.
-2. **Verification**: `latest.json` must carry a valid detached **Ed25519** signature (`latest.json.sig`) matching the public key embedded in the binary (`keys/release.pub`). Downloads are additionally checked against per-asset **Ed25519 signatures**, **SHA-256** and **byte size**. Any mismatch aborts before touching application files.
-3. **Per-channel apply**:
-   - **Portable zip**: downloads and verifies in background, then a hidden helper script waits for exit, backs up old files to a temporary directory, swaps in the new build while **preserving `portable.flag` and the entire `data\` directory**, verifies post-swap hashes, rolls back on failure, and restarts `Nori.exe`.
-   - **Inno installed**: downloads and verifies `Nori-setup.exe`, exits and runs `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` in-place upgrade, then relaunches.
-   - **MSIX**: compares package version and launches the signed `.msix` through the Windows package installer — never overwrites files inside an MSIX sandbox directly.
-4. **Non-intrusive UX**: on startup Nori silently checks once in the background (configurable in Settings) and only surfaces a small banner when a newer version is available.
+1. **检查源**：主源 `https://github.com/tiramission/nori/releases/latest/download/latest.json`，主源不可达时自动回退官网镜像 `https://tiramission.github.io/nori/latest.json`（`.sig` 同步镜像）。
+2. **签名校验**：`latest.json` 必须通过内嵌公钥（`keys/release.pub`）的 **Ed25519** 分离签名（`latest.json.sig`）验签；下载完成后还逐资产校验 **Ed25519 资产签名**、**SHA-256** 与字节大小。任一不符立即拒绝，原文件不动。
+3. **分渠道执行**：
+   - **绿色 zip**：后台下载验签后，由隐藏窗口辅助脚本等待旧进程退出 → 备份旧文件到临时目录 → 替换文件但**完整保留 `portable.flag` 与整个 `data\` 目录** → 校验新文件哈希 → 失败自动回滚备份并重启旧版。
+   - **Inno 安装版**：下载验签 `setup.exe` → 退出主程序并以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 原地升级 → 拉起新版。
+   - **MSIX**：比较包版本，通过 Windows 包安装器引导安装新的签名 `.msix`，**绝不裸覆盖 MSIX 沙盒内文件**。
+4. **非打扰体验**：启动后后台静默检查一次（设置可关闭自动检查），只有发现新版才显示小横幅/角标；关于页与设置页均可手动“检查更新”。
 
-## Build from source
+## 从源码构建
 
-Prerequisites (all public, no private prebuilt libraries):
+所有依赖均来自 crates.io、NSH 官方发布包或本仓库源码，无私有预编译 `.lib`/`.dll` 路径依赖：
 
 - Windows 10 (1809+) / Windows 11 x64
-- **NSH CLI 0.12.0** (`nsh` with `windows-linker` component; see `scripts/install-nsh.ps1` for pinned installation into `%LOCALAPPDATA%\nsh` — do not run `nsh upgrade` while targeting `0.12.0`)
-- Rust stable MSVC toolchain (1.101+), Visual Studio 2022 Build Tools (MSVC + Windows 10/11 SDK), `libclang`
-- Inno Setup 6 (`ISCC.exe`) for `.exe` installers; `makeappx.exe` + `signtool.exe` from the Windows SDK for MSIX
-- Node.js 22 for manifest signing scripts and the documentation site
+- **NSH CLI 0.12.0**（含 `windows-linker` 组件；安装脚本见 `scripts/install-nsh.ps1`，不要对 0.12.0 执行 `nsh upgrade`）
+- Rust MSVC 稳定版（1.101+）、VS 2022 Build Tools（MSVC + Windows SDK）、`libclang`
+- Inno Setup 6（`ISCC.exe`）用于安装版；Windows SDK 的 `makeappx.exe` 和 `signtool.exe` 用于 MSIX
+- Node.js 22 用于清单签名脚本与官网构建
 
 ```powershell
-# Clone to a SHORT path (NSH Rust build scripts emit -L paths; deep paths exceed cmdline limits)
+# 务必克隆到短路径（深层路径会触发 Windows 32767 字符命令行上限）
 git clone https://github.com/tiramission/nori.git C:\dev\nori
 Set-Location C:\dev\nori
 
-# Type check TSX + generated native module bindings (0 errors, 0 warnings)
+# TSX 与原生绑定类型检查（0 error, 0 warning）
 nsh check
 
-# Rust unit tests, clippy, formatting
+# Rust 单测、clippy、格式检查
 cargo test --manifest-path ext/nori-native/Cargo.toml
 cargo clippy --manifest-path ext/nori-native/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path ext/nori-native/Cargo.toml --all -- --check
 
-# Headless TSX integration suite (PTY, VT, IME bridge, paste guard, splits, settings, throughput)
+# 无头 TSX 端到端集成测试（10 个场景：PTY、VT、IME 桥、粘贴保护、分屏、设置、命令面板、搜索、10 万行吞吐）
 $env:NSH_RUSTC_CACHE = "0"
-nsh test App.test.tsx --reporter default
+nsh test App.test.tsx --headless --reporter default
 
-# Build Win32 native runner
+# 构建 Win32 原生运行包
 nsh build
 ```
 
-### Build all three distribution packages
+### 一键构建三种发行包
 
 ```powershell
-# 1. Generate a local self-signed code-signing cert + Ed25519 release key pair (never committed to git)
+# 1. 生成本地自签名证书与发布密钥（均在仓库外，.gitignore 排除）
 .\scripts\new-dev-cert.ps1 -OutDir $env:USERPROFILE\.nsh-keys\msix
-# Store Ed25519 secret outside the repo (see scripts/make-manifest.mjs); public key lives in keys/release.pub.
 
-# 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
+# 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.1.3 -Build 1 `
+  -Version 0.1.4 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
   -MsixPassword (Get-Content $env:USERPROFILE\.nsh-keys\msix\cert-password.txt -Raw).Trim()
 ```
 
-### Run local end-to-end self-update tests
+### 本地端到端自更新测试
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.2 + locally built 0.1.3 packages (-Version010 0.1.2 -Version011 0.1.3) and runs 5 scenarios
-# (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
-#  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e
+# 使用 0.1.3 与本地 0.1.4 便携包（-Version010 0.1.3 -Version011 0.1.4），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.3 -Version011 0.1.4
 ```
 
-## Repository layout
+## 仓库结构
 
 ```text
-App.tsx                       Entry mount + top-level layout
-App.test.tsx                  9 end-to-end headless integration tests
-NativeShot.test.tsx           Offscreen real Win32 Direct2D screenshot & TUI verification suite
+App.tsx                       入口挂载与顶层布局（标题栏 / 标签栏 / 状态栏 / 空态 / 错误兜底）
+App.test.tsx                  10 个端到端无头集成测试
+NativeShot.test.tsx           离屏真实 Win32 Direct2D 截图与全屏 TUI 验证测试
 src/
-  store.ts                    signal-based state, keybindings, commands, config persistence
-  PaneView.tsx                Terminal pane, keyboard/mouse/IME handlers, exited placeholder
-  SplitTreeView.tsx           Binary split layout + draggable dividers
-  Overlays.tsx                Command palette, search bar, paste guard, dialogs, welcome card
-  SettingsView.tsx            Settings center UI
-  AboutView.tsx               About, licenses, update controls, diagnostics copy
-  testBridge.ts               In-process test bridge (host channel + scoped loopback file bridge)
-ext/nori-native/              Rust nshm extension (crate nori-native)
-  src/pty.rs                  ConPTY + fallback pipe bootstrap, process tree & exit codes
-  src/vt.rs, grid.rs          VT/OSC parser, cell grid, scrollback, wide chars, selection
-  src/encoding.rs             UTF-8 / GBK (CP936) incremental decoding
-  src/engine.rs               Session threads, frame-batched dirty snapshots, search, input
-  src/surface.rs              Native Direct2D / DirectWrite grid painting component
-  src/config.rs, paths.rs     Config validation/atomic persistence, portable.flag path resolution
-  src/updater.rs              Manifest verification, SHA256, downloader, swap/rollback & Inno/MSIX flows
-scripts/                      Packaging, cert/key/manifest signing, CI NSH installer, link checker, E2E tests
-.github/workflows/            ci.yml, release.yml, pages.yml
-website/                      VitePress bilingual (English + 简体中文) site (base /nori/)
-docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/, local verification notes
+  ui.tsx                      设计系统原语（按钮、图标按钮、徽标、键帽、开关、对比度工具）
+  store.ts                    signal 响应式状态、快捷键、命令面板、配置持久化、toast 语义
+  types.ts                    类型、格式化与编码/参数辅助
+  PaneView.tsx                终端面板、键盘/鼠标/IME 处理、退出占位卡片
+  SplitTreeView.tsx           二叉分屏树渲染与分隔条拖拽
+  Overlays.tsx                命令面板、搜索栏、粘贴保护条、关闭确认框、欢迎卡、toast
+  SettingsView.tsx            设置中心 GUI（主题卡片、字体排版、Shell 配置、行为、快捷键、系统）
+  AboutView.tsx               关于、许可、更新入口、传输通道诊断复制
+  testBridge.ts               测试桥（无头 host 通道 + 受限目录原子文件桥）
+ext/nori-native/              Rust nshm 扩展（crate nori-native）
+  src/pty.rs                  ConPTY / 回退管道启动、进程树与退出码处理
+  src/vt.rs, grid.rs          VT/OSC 解析、屏幕网格、回滚、宽字符、选区
+  src/encoding.rs             UTF-8 / GBK (CP936) 增量解码
+  src/engine.rs               会话线程、帧预算脏行快照、搜索、输入与粘贴预览
+  src/surface.rs              Direct2D / DirectWrite 原生网格绘制组件
+  src/palette.rs              内置主题与 WCAG AA 对比度校验单测
+  src/config.rs, paths.rs     配置校验/原子落盘、portable.flag 路径解析
+  src/updater.rs              清单验签、SHA256、下载器、替换/回滚与 Inno/MSIX 流程
+scripts/                      打包、证书/密钥/清单签名、CI 版 NSH 安装、死链检查、E2E 测试
+.github/workflows/            ci.yml、release.yml、pages.yml
+website/                      VitePress 中文优先双语官网（默认中文在 `/`，英文在 `/en/`，base `/nori/`）
+docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screenshots/、验收记录
 ```
 
-## CI & Release
+## 文档索引（中文优先）
 
-- **CI** (`.github/workflows/ci.yml`, `windows-latest`): installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification (never `install.ps1` or `nsh upgrade`), copies the tree to short path `C:\mt`, runs `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests (`NORI_REQUIRE_REAL_CONPTY=1`), `nsh check` (0 errors / 0 warnings), `nsh build`, and `nsh test App.test.tsx` on real ConPTY. No Chinese package mirrors are used in GitHub Actions.
-- **Release** (`.github/workflows/release.yml`, tag `v*`): validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and release notes from `CHANGELOG.md`, publishes a non-draft release, and triggers Pages redeployment.
+- [STATUS.md](STATUS.md) — 当前版本里程碑、验收数据与发布证据（英文版：[STATUS.en.md](STATUS.en.md)）
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与模块职责（英文版：[docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md)）
+- [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录 ADR-001 ~ ADR-025（英文版：[docs/DECISIONS.en.md](docs/DECISIONS.en.md)）
+- [CHANGELOG.md](CHANGELOG.md) — 版本变更记录（英文版：[CHANGELOG.en.md](CHANGELOG.en.md)）
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 贡献指南（英文版：[CONTRIBUTING.en.md](CONTRIBUTING.en.md)）
+- [SECURITY.md](SECURITY.md) — 安全策略与漏洞报告（英文版：[SECURITY.en.md](SECURITY.en.md)）
 
-## Honest limitations in v0.1.3
+## CI 与发布流水线
 
-- **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
-- **Window opacity**: NSH 0.12.0's Win32 host does not expose a public layered-window alpha API; Settings shows window opacity fixed at 100% rather than shipping a broken slider.
-- **ConPTY vs pipe fallback**: on systems where `CreatePseudoConsole` fails (for example `0x80070006` from a restricted/sandboxed console subsystem), Nori automatically falls back to redirected pipes with a PowerShell bootstrap loop. In pipe fallback, Win32 console-coupled third-party TUI programs (such as native `vim.exe` built without ANSI console support, or console-API-only `far`/`midnight commander` ports) that require an attached Win32 console may behave differently than under real ConPTY; ANSI alternate-screen applications (`1049h`/`1049l`) work. On healthy Windows hosts and GitHub `windows-latest`, real ConPTY is used and verified by `NORI_REQUIRE_REAL_CONPTY=1`.
+- **CI**（`.github/workflows/ci.yml`，`windows-latest`）：从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256（不执行 `install.ps1` 或 `nsh upgrade`），复制到短路径 `C:\mt`，运行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试（`NORI_REQUIRE_REAL_CONPTY=1`）、`nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`。CI 不使用任何国内镜像。
+- **Release**（`.github/workflows/release.yml`，推送 `v*` tag）：校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## Privacy
+## v0.1.4 已知限制（如实披露）
 
-Nori has **zero telemetry**, no analytics SDKs and no crash-report upload. The only network requests Nori makes are update checks and update downloads to GitHub Releases (or the official Pages mirror). Terminal history stays in process memory and your local scrollback export files unless you explicitly enable session restore (which saves tab layouts and working directories, not scrollback text).
+- **无商业代码签名证书**：安装版有 SmartScreen 提示；MSIX 为自签名，需要用户显式导入 `TrustedPeople`。
+- **窗口不透明度**：NSH 0.12.0 Win32 宿主未开放公开分层窗口 alpha 接口，设置页将窗口不透明度固定显示为 100%，不提供无效滑块。
+- **ConPTY 与 PipeFallback 边界**：本机若 `CreatePseudoConsole` 失败（例如受限沙箱内核的 `condrv` 返回 `0x80070006`），会自动回退到重定向管道加 PowerShell 引导循环。在 PipeFallback 下，依赖 Win32 控制台句柄的第三方原生 TUI（例如不经 ANSI 而直接调用 Win32 Console API 的程序）表现可能与真实 ConPTY 不同；标准 ANSI alternate screen（`1049h`/`1049l`）全屏 TUI 正常。健康 Windows 主机与 GitHub `windows-latest` 上走真实 ConPTY 并由 `NORI_REQUIRE_REAL_CONPTY=1` 测试验证。
 
-## License & acknowledgements
+## 隐私
 
-MIT License — see [LICENSE](LICENSE).
+Nori **零遥测**、无统计 SDK、不上传崩溃报告。唯一的网络请求是更新检查和更新包下载（GitHub Releases 或官网 Pages 镜像）。终端回滚内容只存在于内存与你自己导出的文件中；开启会话恢复时仅保存标签分屏结构和工作目录，不保存回滚文本。
 
-- Built on [Native Shell (NSH)](https://nsh.dev) by Longbridge (`nsh`, `nsh-core` 0.12.0) — TSX reactive UI runtime, native Win32 host and Direct2D rendering pipeline.
-- ConPTY on Windows (`kernel32!CreatePseudoConsole`), Direct2D/DirectWrite, and Rust ecosystem crates (`serde`, `serde_json`, `ed25519-dalek`, `sha2`, `zip`, `unicode-width`, `encoding_rs`, `ureq`, `windows-sys` — see `ext/nori-native/Cargo.toml` and the in-app About → Open-source licenses list).
+## 许可证与致谢
+
+MIT License，见 [LICENSE](LICENSE)。
+
+- 基于 Longbridge 开源的 [Native Shell（NSH）](https://nsh.dev)（`nsh`、`nsh-core` 0.12.0）。
+- Windows 内建 ConPTY、Direct2D/DirectWrite，以及 Rust 生态依赖（`serde`、`ed25519-dalek`、`sha2`、`zip`、`unicode-width`、`encoding_rs`、`ureq`、`windows-sys` 等，完整清单见 `ext/nori-native/Cargo.toml` 与应用内“关于 → 开源许可”）。

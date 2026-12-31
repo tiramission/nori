@@ -103,7 +103,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 .\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
-运行本地 `127.0.0.1` HTTP 自更新端到端测试（`0.1.2 → 0.1.3` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
+运行本地 `127.0.0.1` HTTP 自更新端到端测试（`0.1.3 → 0.1.4` 正常更新且保留 `data/`，以及篡改压缩包、伪造签名、复制失败回滚、主源失败回退镜像共 5 个用例）：
 
 ```powershell
 .\scripts\test-update-e2e.ps1
@@ -114,10 +114,10 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-th
 ```
 C:\dev\nori
 ├── App.tsx                     # 根 TSX 组件
-├── App.test.tsx                # 无头原生端到端测试（9 个场景）
+├── App.test.tsx                # 无头原生端到端测试（10 个场景）
 ├── nsh.json                    # NSH 应用清单（id、version、capabilities、windows）
 ├── ext/nori-native/            # Rust nshm 原生扩展
-├── src/                        # TSX 壳组件、store、主题 token、testBridge
+├── src/                        # TSX 壳组件、store、设计系统原语 ui.tsx、types、testBridge
 ├── assets/                     # SVG 应用图标源文件
 ├── themes/                     # 调色板定义
 ├── keys/release.pub            # 自更新公开验签公钥（公开文件！）
@@ -146,6 +146,6 @@ C:\dev\nori
 ## CI 与发布流水线
 
 - **CI（`.github/workflows/ci.yml`）：** 每次 push 到 `main` 或 PR 时在 `windows-latest` 运行：用 `scripts/install-nsh.ps1` 下载并校验 SHA256 后安装官方 NSH 0.12.0 与 `windows-linker`（绝不调用 `install.ps1` 或 `nsh upgrade`），复制代码到短路径 `C:\mt`，执行 `cargo fmt --check`、`clippy -D warnings`、`cargo test`、严格真实 ConPTY 测试、`nsh check`（断言 0 error）、`nsh build` 和 `nsh test App.test.tsx`。CI 走 crates.io 和 npmjs 官方源，不配置国内镜像。
-- **Release（`.github/workflows/release.yml`）：** 推送 `v*` tag 触发，先核对 tag 版本与 `nsh.json` 及 `ext/nori-native/Cargo.toml` 版本一致，然后构建三包、用 Secrets 里的 `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` 给 MSIX 签名、用 `NORI_UPDATE_SIGNING_KEY` 生成 `latest.json` 和 `latest.json.sig`、生成 `SHA256SUMS.txt`，提取 CHANGELOG 对应段落并发布**非 draft、非 prerelease** 正式 Release（含带版本号资产和固定名别名资产）。Release 发布会触发 `pages.yml` 把 `latest.json` 和 `.sig` 镜像部署到官网根目录。
+- **Release（`.github/workflows/release.yml`）：** 推送 `v*` tag 触发，先核对 tag 版本与 `nsh.json` 及 `ext/nori-native/Cargo.toml` 版本一致，然后构建三包、用 Secrets 里的 `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` 给 MSIX 签名、用 `NORI_UPDATE_SIGNING_KEY` 生成 `latest.json` 和 `latest.json.sig`、生成 `SHA256SUMS.txt`，由 `scripts/make-release-notes.mjs` 生成中文优先 Release Notes（附英文折叠摘要）并发布**非 draft、非 prerelease** 正式 Release（含带版本号资产和固定名别名资产）。Release 发布会触发 `pages.yml` 把 `latest.json` 和 `.sig` 镜像部署到官网根目录。
 
 更多设计取舍与架构决策记录见仓库 [`docs/DECISIONS.md`](https://github.com/tiramission/nori/blob/main/docs/DECISIONS.md)。

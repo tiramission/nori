@@ -36,6 +36,14 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - The close-confirmation dialog owns Escape/Enter without leaking keys to the shell; the paste guard names the target shell and cancels pending pastes when switching tabs/panes or closing the target; reopening search restores the previous query and highlights.
 - Centered Settings/About columns on wide windows, clipped tab-strip overflow with many tabs, status-bar grid fallback; documentation fixes for buffer export extension, status-bar transport labels and config field ranges.
 
+## v0.1.4 — Visual & interaction upgrade, WCAG AA contrast guard and Chinese-first docs (2026-12-31)
+
+- Added unified design-system primitives (`src/ui.tsx`): buttons, icon buttons, toolbar actions, badges, keycaps and switches share hover/active/keyboard-focus states; tabs, theme cards, encoding segmented control and settings tabs use native semantic roles.
+- UI colors of all eight themes adjusted for WCAG AA and enforced by a Rust unit test asserting 16 text contrast pairs per theme; accent/danger buttons pick readable foregrounds automatically.
+- Toolbar uses clear Chinese action names (分屏 / 命令 / 搜索 / 设置 / 关于); status bar is 26px / 11px with `~` for the home directory; command palette resets selection on open, scrolls with keyboard navigation, shows result count and footer shortcut hints; search count has a fixed width; paste guard is a 680px card with real line breaks, total lines and target shell badges; close dialog cancels on backdrop click; settings theme cards use a balanced 5+4 grid, keyboard-operable switches, a three-way encoding segmented control and no useless default-profile button; About buttons keep natural width and parse transport diagnostics into Chinese blocks.
+- Repository docs, website home/guides, `scripts/make-release-notes.mjs` and formal Release Notes are Chinese-first, with English `*.en.md` editions and a collapsed summary block as a clear secondary version; website adds `tablist`/`tab`/`tabpanel` semantics with arrow keys, checksum/certificate links per download card, `:focus-visible` rings and full-width mobile buttons.
+- All 11 real Direct2D screenshots recaptured and synced to the website (6 screenshots + `og-image.png`); App tests cover palette query clearing/reopen and segmented encoding switching; Rust adds palette contrast and paste preview assertions.
+
 ## Near-term — v0.2.x
 
 - **ConPTY reliability & input polish:**

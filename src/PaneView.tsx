@@ -1,9 +1,12 @@
 import { effect, signal, Text, View } from "nsh";
 import type { KeyEvent, MouseEvent, PressEvent, ViewRef, WheelEvent } from "nsh";
+import { Button } from "nsh/base";
 import { Menu } from "nsh/desktop";
+import { homedir } from "os";
 import { Term, TerminalSurface } from "nori-native";
 import type { LeafNode, MetaInfo } from "./types";
 import { clamp } from "./types";
+import { Btn, withAlpha } from "./ui";
 import {
   activeTab,
   closePaneNow,
@@ -403,13 +406,13 @@ export function PaneView(props: PaneProps) {
       {/* Compact pane title bar */}
       <View
         style={{
-          height: 28,
+          height: 30,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
           backgroundColor: props.isFocused ? U().surfaceAlt : U().surface,
           paddingLeft: 10,
-          paddingRight: 6,
+          paddingRight: 5,
           borderBottomWidth: 1,
           borderBottomColor: U().border,
           flexShrink: 0,
@@ -427,8 +430,9 @@ export function PaneView(props: PaneProps) {
             }}
           />
           <Text
-            style={{ numberOfLines: 1, 
-              fontSize: 11,
+            style={{
+              numberOfLines: 1,
+              fontSize: 12,
               fontWeight: props.isFocused ? "600" : "400",
               color: props.isFocused ? U().text : U().textSecondary,
               flexShrink: 1,
@@ -437,28 +441,44 @@ export function PaneView(props: PaneProps) {
             {paneTitleText(sid, props.pane.profileId)}
           </Text>
           {metas()[sid]?.transport === "pipe-fallback" ? (
-            <Text style={{ fontSize: 9, color: U().textMuted, marginLeft: 8, flexShrink: 0 }}>管道后备</Text>
+            <View
+              style={{
+                height: 17,
+                paddingHorizontal: 5,
+                borderRadius: 4,
+                backgroundColor: withAlpha(U().warning, 0.14),
+                marginLeft: 8,
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Text style={{ fontSize: 10, color: U().warning }}>管道后备</Text>
+            </View>
           ) : null}
         </View>
-        <View
+        <Button
           testID={`pane-close-${paneId}`}
+          accessibilityLabel="关闭面板"
           onPress={() => {
             focusPane(props.tabKey, paneId);
             requestClosePane(props.tabKey, paneId);
           }}
           hoverStyle={{ backgroundColor: U().hover }}
+          activeStyle={{ opacity: 0.7 }}
+          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
           style={{
-            width: 22,
-            height: 22,
-            borderRadius: 4,
+            width: 24,
+            height: 24,
+            borderRadius: 5,
             alignItems: "center",
             justifyContent: "center",
             cursor: "pointer",
             flexShrink: 0,
           }}
         >
-          <Text style={{ fontSize: 12, color: U().textMuted }}>×</Text>
-        </View>
+          <Text style={{ fontSize: 13, color: U().textMuted }}>×</Text>
+        </Button>
       </View>
 
       {/* Interactive terminal canvas + input host */}
@@ -517,18 +537,20 @@ export function PaneView(props: PaneProps) {
               left: 12,
               bottom: 12,
               backgroundColor: U().elevated,
-              borderColor: U().accent,
+              borderColor: withAlpha(U().accent, 0.62),
               borderWidth: 1,
-              borderRadius: 5,
+              borderRadius: 7,
               paddingLeft: 10,
-              paddingRight: 10,
+              paddingRight: 11,
               paddingTop: 5,
               paddingBottom: 5,
               flexDirection: "row",
               alignItems: "center",
+              boxShadow: "0 10px 28px -10px rgba(0,0,0,0.55)",
             }}
           >
-            <Text style={{ fontSize: 11, color: U().accent, marginRight: 8 }}>IME</Text>
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: U().accent, marginRight: 7 }} />
+            <Text style={{ fontSize: 10, color: U().accent, marginRight: 8, fontWeight: "600" }}>IME 输入中</Text>
             <Text style={{ fontSize: 14, color: U().text }}>{compText()}</Text>
           </View>
         ) : null}
@@ -543,53 +565,75 @@ export function PaneView(props: PaneProps) {
             onKeyDown={handleKeyDown}
             style={{
               position: "absolute",
-              top: 16,
-              left: 16,
-              right: 16,
-              backgroundColor: U().surface,
-              borderWidth: 1,
-              borderColor: U().border,
-              borderRadius: 8,
-              padding: 16,
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: withAlpha(C().background, 0.82),
             }}
           >
-            <Text style={{ fontSize: 13, fontWeight: "600", color: U().text }}>
-              {`进程已退出（退出码 ${metas()[sid].exitCode}）`}
-            </Text>
-            <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 6 }}>
-              {`按 Enter 重启 Shell，或 ${shortcutDisplay(config().keybindings?.closePane || "ctrl+shift+w")} 关闭当前面板。`}
-            </Text>
-            <View style={{ flexDirection: "row", marginTop: 12 }}>
-              <View
-                testID={`pane-restart-${paneId}`}
-                onPress={() => restartPane(sid)}
-                hoverStyle={{ opacity: 0.88 }}
-                style={{
-                  backgroundColor: U().accent,
-                  borderRadius: 5,
-                  paddingLeft: 12,
-                  paddingRight: 12,
-                  paddingTop: 6,
-                  paddingBottom: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <Text style={{ fontSize: 12, color: U().accentText, fontWeight: "600" }}>重启 Shell</Text>
+            <View
+              style={{
+                width: 420,
+                maxWidth: "88%",
+                backgroundColor: U().surface,
+                borderWidth: 1,
+                borderColor: U().border,
+                borderRadius: 12,
+                padding: 20,
+                boxShadow: "0 20px 52px -16px rgba(0,0,0,0.6)",
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+                <View
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 13,
+                    backgroundColor: withAlpha(U().warning, 0.16),
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 9,
+                    flexShrink: 0,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, color: U().warning }}>■</Text>
+                </View>
+                <Text style={{ fontSize: 15, fontWeight: "700", color: U().text, flex: 1 }}>进程已退出</Text>
+                <View
+                  style={{
+                    height: 20,
+                    paddingHorizontal: 7,
+                    borderRadius: 5,
+                    backgroundColor: withAlpha(U().warning, 0.16),
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "600", color: U().warning }}>
+                    {`退出码 ${metas()[sid].exitCode}`}
+                  </Text>
+                </View>
               </View>
-              <View
-                onPress={() => closePaneNow(props.tabKey, paneId)}
-                style={{
-                  marginLeft: 8,
-                  backgroundColor: U().surfaceAlt,
-                  borderRadius: 5,
-                  paddingLeft: 12,
-                  paddingRight: 12,
-                  paddingTop: 6,
-                  paddingBottom: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <Text style={{ fontSize: 12, color: U().textSecondary }}>关闭面板</Text>
+              <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 19 }}>
+                {`Shell 已结束。按 Enter 重启，或使用 ${shortcutDisplay(config().keybindings?.closePane || "ctrl+shift+w")} 关闭当前面板。`}
+              </Text>
+              <View style={{ flexDirection: "row", marginTop: 16, alignItems: "center" }}>
+                <Btn
+                  testId={`pane-restart-${paneId}`}
+                  label="重启 Shell"
+                  variant="primary"
+                  small
+                  onPress={() => restartPane(sid)}
+                />
+                <View style={{ width: 8 }} />
+                <Btn
+                  label="关闭面板"
+                  small
+                  onPress={() => closePaneNow(props.tabKey, paneId)}
+                />
               </View>
             </View>
           </View>
@@ -610,7 +654,10 @@ function paneTitleText(sid: number, profileId: string): string {
   const base = m?.profileName || profileName || "Shell";
   const cwd = m?.cwd || "";
   if (!cwd) return base;
+  // At the user's home directory, the profile name is the most useful title.
   const norm = cwd.replace(/\//g, "\\").replace(/\\+$/, "");
+  const home = homedir().replace(/\//g, "\\").replace(/\\+$/, "");
+  if (norm.toLowerCase() === home.toLowerCase()) return base;
   const parts = norm.split("\\").filter(Boolean);
   const short = parts.length > 0 ? parts[parts.length - 1] : norm;
   return `${base} · ${short}`;

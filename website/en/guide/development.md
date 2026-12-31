@@ -107,7 +107,7 @@ Or portable only (much faster for updater E2E):
 .\scripts\build-windows.ps1 -OnlyPortable -OutDir "C:\dev\nori\dist\windows"
 ```
 
-To run the local `127.0.0.1` HTTP self-update end-to-end test (`0.1.2 → 0.1.3` positive update preserving `data/`, plus tampered zip, forged signature, copy-failure rollback and mirror fallback negative tests):
+To run the local `127.0.0.1` HTTP self-update end-to-end test (`0.1.3 → 0.1.4` positive update preserving `data/`, plus tampered zip, forged signature, copy-failure rollback and mirror fallback negative tests):
 
 ```powershell
 .\scripts\test-update-e2e.ps1
@@ -118,11 +118,11 @@ To run the local `127.0.0.1` HTTP self-update end-to-end test (`0.1.2 → 0.1.3`
 ```
 C:\dev\nori
 ├── App.tsx                     # Root TSX component
-├── App.test.tsx                # Headless native E2E test suite (9 scenarios)
+├── App.test.tsx                # Headless native E2E test suite (10 scenarios)
 ├── nsh.json                    # NSH app manifest (id, version, capabilities, windows)
 ├── ext/nori-native/            # Rust nshm native extension
 │   └── src/                    # engine, pty, vt, grid, encoding, keys, config, paths, updater, sys, term, render
-├── src/                        # TSX UI: PaneView, SettingsView, Overlays, About, store, theme tokens, testBridge
+├── src/                        # TSX UI: PaneView, SettingsView, Overlays, About, store, ui.tsx design primitives, testBridge
 ├── assets/                     # SVG icon source & brand assets
 ├── themes/                     # Palette definitions
 ├── keys/release.pub            # Public Ed25519 update verification key (public!)
@@ -151,6 +151,6 @@ Production file I/O, network downloads, registry `HKCU` keys and process spawnin
 ## CI and release process
 
 - **CI (`.github/workflows/ci.yml`):** on every push to `main` and PR, runs on `windows-latest`: installs fixed NSH 0.12.0 + `windows-linker` via `scripts/install-nsh.ps1` (verifies SHA256 of official release archives — never runs `install.ps1` or `nsh upgrade`), copies repo to short path `C:\mt`, runs `cargo fmt --check`, `clippy -D warnings`, `cargo test`, strict real-ConPTY tests, `nsh check` (asserts 0 errors), `nsh build`, and `nsh test App.test.tsx`. No Chinese mirrors are configured in CI so crates.io and npmjs official registries are used directly.
-- **Release (`.github/workflows/release.yml`):** pushing `v*` tag verifies tag version matches `nsh.json` and `ext/nori-native/Cargo.toml`, builds all three packages, signs MSIX using `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` secrets, generates `latest.json` / `latest.json.sig` with `NORI_UPDATE_SIGNING_KEY` and `SHA256SUMS.txt`, extracts changelog notes and publishes a non-draft Release with both versioned and stable alias assets. Publishing the Release triggers `pages.yml` to mirror `latest.json` and redeploy GitHub Pages.
+- **Release (`.github/workflows/release.yml`):** pushing `v*` tag verifies tag version matches `nsh.json` and `ext/nori-native/Cargo.toml`, builds all three packages, signs MSIX using `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` secrets, generates `latest.json` / `latest.json.sig` with `NORI_UPDATE_SIGNING_KEY` and `SHA256SUMS.txt`, generates Chinese-first release notes via `scripts/make-release-notes.mjs` (with a collapsed English summary) and publishes a non-draft Release with both versioned and stable alias assets. Publishing the Release triggers `pages.yml` to mirror `latest.json` and redeploy GitHub Pages.
 
 For design trade-offs and past architectural decisions, see [`docs/DECISIONS.md`](https://github.com/tiramission/nori/blob/main/docs/DECISIONS.md).

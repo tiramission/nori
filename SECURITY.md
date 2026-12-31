@@ -1,30 +1,34 @@
-# Security Policy
+# Nori 安全策略
 
-## Supported Versions
+> 中文为主版本；英文版见 [SECURITY.en.md](SECURITY.en.md)。
 
-Only the latest stable release published on [GitHub Releases](https://github.com/tiramission/nori/releases) receives security fixes.
+## 受支持版本
 
-| Version | Supported |
-| ------- | --------- |
-| 0.1.x   | Yes       |
+只有 [GitHub Releases](https://github.com/tiramission/nori/releases) 上发布的最新稳定版会获得安全修复。
 
-## Reporting a Vulnerability
+| 版本 | 是否支持 |
+| --- | --- |
+| 0.1.x | 是 |
 
-Please **do not** open public GitHub Issues for security vulnerabilities.
+## 报告漏洞
 
-Report vulnerabilities privately using [GitHub Private Vulnerability Reporting](https://github.com/tiramission/nori/security/advisories/new) on this repository (Security → Advisories → Report a vulnerability).
+请**不要**为安全漏洞提交公开的 GitHub Issue。
 
-Include:
-- Affected version and package type (Inno installer, portable `.zip`, MSIX).
-- Windows version and whether ConPTY (`transport` in session info) or pipe fallback was active.
-- Clear reproduction steps, proof-of-concept bytes/scripts (especially VT escape sequences, OSC sequences or update manifest payloads), and expected vs. actual impact.
+请通过本仓库的 [GitHub 私密漏洞报告](https://github.com/tiramission/nori/security/advisories/new)（Security → Advisories → Report a vulnerability）私下报告。
 
-We aim to acknowledge reports within 72 hours and publish a fix or mitigation as quickly as feasible.
+报告中请包含：
 
-## Scope & Trust Model Highlights
+- 受影响的版本与包类型（Inno 安装版、便携 `.zip`、MSIX）。
+- Windows 版本，以及当时生效的传输通道是 ConPTY（会话元数据 `transport`）还是管道回退。
+- 清晰的复现步骤、概念验证字节/脚本（尤其是 VT 转义序列、OSC 序列或更新清单载荷），以及预期与实际影响。
 
-- **Terminal escape sequences & OSC**: Terminal content comes from child processes and is treated as untrusted input. OSC 52 clipboard writes and similar capabilities are handled conservatively.
-- **Paste protection**: Multi-line paste content is blocked behind an explicit confirmation prompt by default to prevent paste-jacking attacks.
-- **Self-update trust**: Update manifests and payloads must pass Ed25519 signature verification against the public key embedded in Nori (`keys/release.pub`) and SHA256/size checks. Network sources default to HTTPS GitHub Releases plus an HTTPS Pages mirror; loopback HTTP override is only accepted for `127.0.0.1`/`localhost` for testing.
-- **No telemetry**: Nori collects zero telemetry. The only outbound network connections initiated by Nori are update checks/downloads (when enabled or manually requested).
-- **JS/TSX sandbox least privilege**: TSX has no network capability. Its only `fs` grant is `${homeDir}/.nori-test-bridge` (read/write), used exclusively by the automated test bridge (`src/testBridge.ts`) during `nsh test` runs. Production PTY, config, registry and updater I/O all execute inside the Rust extension.
+我们力求在 72 小时内确认收到报告，并尽快发布修复或缓解措施。
+
+## 范围与信任模型要点
+
+- **终端转义序列与 OSC**：终端内容来自子进程，被视为不可信输入。OSC 52 剪贴板写入等能力保守处理。
+- **粘贴保护**：多行粘贴内容默认被显式确认提示拦截，防止粘贴劫持攻击；确认条会标出目标 Shell，切换/关闭目标时取消待确认内容。
+- **自更新信任**：更新清单与载荷必须通过内嵌在 Nori 中的公钥（`keys/release.pub`）的 Ed25519 签名校验以及 SHA256/大小校验。网络来源默认为 HTTPS GitHub Releases 与 HTTPS Pages 镜像；回环 HTTP 覆盖仅接受 `127.0.0.1`/`localhost` 用于测试。
+- **零遥测**：Nori 不收集任何遥测。Nori 发起的唯一对外网络连接是更新检查/下载（启用或手动请求时）。
+- **JS/TSX 沙箱最小权限**：TSX 没有网络能力。其唯一 `fs` 授权为 `${homeDir}/.nori-test-bridge`（读写），仅供 `nsh test` 期间的自动测试桥（`src/testBridge.ts`）使用。生产环境的 PTY、配置、注册表与更新器 I/O 全部在 Rust 扩展中执行。
+- **发布签名**：`latest.json.sig` 为独立于清单字节的 Ed25519 分离签名，逐资产还带 SHA256 与签名；密钥绝不提交仓库或输出到日志。

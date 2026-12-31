@@ -9,9 +9,11 @@ import {
   Text,
   View,
 } from "nsh";
+import { Button } from "nsh/base";
 import type { ViewRef } from "nsh";
 import type { WindowRef } from "nsh/desktop";
 import { Menu, Window, currentWindow } from "nsh/desktop";
+import { homedir } from "os";
 import { Term } from "nori-native";
 import iconSvg from "./assets/icon.svg";
 import {
@@ -56,6 +58,7 @@ import {
 } from "./src/Overlays";
 import { installTestBridge } from "./src/testBridge";
 import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/types";
+import { Badge, Btn, IconBtn, ToolButton, withAlpha } from "./src/ui";
 
 let savedWindowRef: WindowRef | null = null;
 
@@ -98,26 +101,42 @@ function normalizeKeymapStroke(ks: string): string {
   return parts.join("+");
 }
 
+function isHomePath(cwd: string | undefined): boolean {
+  if (!cwd) return false;
+  const norm = (s: string) => s.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  try {
+    return norm(cwd) === norm(homedir());
+  } catch {
+    return false;
+  }
+}
+
 function TabPill(props: { tabKey: string }) {
-  let suppressUntil = 0;
   const tab = () => tabs().find((t) => t.key === props.tabKey);
   const isActive = () => activeTabKey() === props.tabKey && viewMode() === "terminal";
 
   const label = () => {
     const t = tab();
     if (!t) return "";
-    // Prefer concise cwd leaf name; fall back to profile / title.
+    // At the home directory every tab would otherwise read as the username; use the
+    // profile name there, and the concise cwd leaf elsewhere.
+    if (t.cwd && isHomePath(t.cwd)) {
+      const prof = (config().profiles || []).find((p) => p.id === t.profileId);
+      return prof?.name || t.title || shortCwd(t.cwd);
+    }
     if (t.cwd) return shortCwd(t.cwd);
     return t.title || "Shell";
   };
 
+  const fullLabel = () => {
+    const t = tab();
+    if (!t) return label();
+    const prof = (config().profiles || []).find((p) => p.id === t.profileId);
+    return `${prof?.name || t.title || "Shell"}${t.cwd ? ` · ${t.cwd}` : ""}`;
+  };
+
   return (
     <View
-      testID={`tab-${props.tabKey}`}
-      onPress={() => {
-        if (Date.now() < suppressUntil) return;
-        selectTab(props.tabKey);
-      }}
       onContextMenu={(e) => {
         void Menu.popup(
           [
@@ -130,66 +149,85 @@ function TabPill(props: { tabKey: string }) {
           e.pagePosition
         );
       }}
-      hoverStyle={{ backgroundColor: ui().surfaceAlt }}
       style={{
         height: 30,
-        minWidth: winWidth() < 560 || tabs().length > 4 ? 52 : 84,
+        minWidth: winWidth() < 560 || tabs().length > 4 ? 56 : 88,
         maxWidth: winWidth() < 800 ? 145 : 215,
         flexShrink: 1,
         flexGrow: 0,
         marginRight: 3,
         borderRadius: 6,
-        paddingLeft: 10,
-        paddingRight: 4,
+        paddingLeft: 2,
+        paddingRight: 2,
         backgroundColor: isActive() ? ui().bg : "transparent",
         borderWidth: 1,
         borderColor: isActive() ? ui().border : "transparent",
         flexDirection: "row",
         alignItems: "center",
-        cursor: "pointer",
       }}
     >
-      <View
+      <Button
+        testID={`tab-${props.tabKey}`}
+        role="tab"
+        selected={isActive()}
+        accessibilityLabel={fullLabel()}
+        onPress={() => selectTab(props.tabKey)}
+        hoverStyle={{ backgroundColor: isActive() ? "transparent" : ui().surfaceAlt }}
+        activeStyle={{ opacity: 0.82 }}
+        focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
         style={{
-          width: 6,
-          height: 6,
-          borderRadius: 3,
-          backgroundColor: isActive() ? ui().accent : ui().textMuted,
-          marginRight: 6,
-          flexShrink: 0,
-        }}
-      />
-      <Text
-        style={{ numberOfLines: 1, 
-          fontSize: 12,
-          fontWeight: isActive() ? "600" : "400",
-          color: isActive() ? ui().text : ui().textSecondary,
-          flexShrink: 1,
           flex: 1,
+          minWidth: 0,
+          alignSelf: "stretch",
+          borderRadius: 5,
+          paddingLeft: 8,
+          paddingRight: 2,
+          flexDirection: "row",
+          alignItems: "center",
+          cursor: "pointer",
         }}
       >
-        {label()}
-      </Text>
-      <View
+        <View
+          style={{
+            width: 6,
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: isActive() ? ui().accent : ui().textMuted,
+            marginRight: 6,
+            flexShrink: 0,
+          }}
+        />
+        <Text
+          style={{
+            numberOfLines: 1,
+            fontSize: 12,
+            fontWeight: isActive() ? "600" : "400",
+            color: isActive() ? ui().text : ui().textSecondary,
+            flexShrink: 1,
+          }}
+        >
+          {label()}
+        </Text>
+      </Button>
+      <Button
         testID={`tab-close-${props.tabKey}`}
-        onPress={() => {
-          suppressUntil = Date.now() + 250;
-          requestCloseTab(props.tabKey);
-        }}
+        accessibilityLabel="关闭标签页"
+        onPress={() => requestCloseTab(props.tabKey)}
         hoverStyle={{ backgroundColor: ui().hover }}
+        activeStyle={{ opacity: 0.7 }}
+        focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
         style={{
-          width: 20,
-          height: 20,
+          width: 22,
+          height: 22,
           borderRadius: 4,
           alignItems: "center",
           justifyContent: "center",
-          marginLeft: 4,
           flexShrink: 0,
           cursor: "pointer",
         }}
       >
         <Text style={{ fontSize: 12, color: ui().textMuted }}>×</Text>
-      </View>
+      </Button>
     </View>
   );
 }
@@ -210,37 +248,6 @@ function TabWorkspace(props: { tabKey: string }) {
       }}
     >
       <SplitTreeView tabKey={props.tabKey} isActiveTab={activeTabKey() === props.tabKey} />
-    </View>
-  );
-}
-
-function ToolbarButton(props: {
-  label: string;
-  testId: string;
-  onPress: () => void;
-  active?: boolean;
-}) {
-  return (
-    <View
-      testID={props.testId}
-      onPress={props.onPress}
-      hoverStyle={{ backgroundColor: ui().hover }}
-      style={{
-        height: 28,
-        minWidth: 30,
-        paddingHorizontal: 8,
-        borderRadius: 6,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: props.active ? ui().accentSoft : "transparent",
-        marginRight: 2,
-        flexShrink: 0,
-        cursor: "pointer",
-      }}
-    >
-      <Text style={{ fontSize: 11, color: props.active ? ui().accent : ui().textSecondary, fontWeight: "600" }}>
-        {props.label}
-      </Text>
     </View>
   );
 }
@@ -271,11 +278,14 @@ function TitleBar() {
     >
       <View
         desktop={{ windowDrag: true }}
-        style={{ flexDirection: "row", alignItems: "center", marginRight: 10, flexShrink: 0, height: "100%" }}
+        style={{ flexDirection: "row", alignItems: "center", marginRight: 8, flexShrink: 0, height: "100%" }}
       >
         <Image src={iconSvg} style={{ width: 20, height: 20, flexShrink: 0 }} />
         {winWidth() >= 540 ? (
-          <Text style={{ fontSize: 13, fontWeight: "700", color: ui().text, marginLeft: 6 }}>Nori</Text>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: ui().text, marginLeft: 6, marginRight: 10 }}>Nori</Text>
+        ) : null}
+        {winWidth() >= 540 ? (
+          <View style={{ width: 1, height: 16, backgroundColor: ui().border, flexShrink: 0 }} />
         ) : null}
       </View>
 
@@ -288,107 +298,98 @@ function TitleBar() {
         </Each>
       </View>
 
-      <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 4, flexShrink: 0 }}>
-        <View
-          testID="new-tab-btn"
+      <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 6, flexShrink: 0 }}>
+        <IconBtn
+          testId="new-tab-btn"
+          glyph="+"
+          fontSize={16}
+          tooltip="新建标签页"
           onPress={() => newTab()}
-          hoverStyle={{ backgroundColor: ui().hover }}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-        >
-          <Text style={{ fontSize: 16, color: ui().textSecondary, lineHeight: 18 }}>+</Text>
-        </View>
+        />
         {winWidth() >= 700 ? (
-          <View
-            testID="new-tab-menu-btn"
+          <IconBtn
+            testId="new-tab-menu-btn"
+            glyph="▾"
+            fontSize={10}
+            tooltip="选择 Shell 配置新建标签页"
             onPress={(e) => openProfileMenu(e.pagePosition)}
-            hoverStyle={{ backgroundColor: ui().hover }}
-            style={{
-              width: 20,
-              height: 28,
-              borderRadius: 5,
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              marginRight: 3,
-              flexShrink: 0,
-            }}
-          >
-            <Text style={{ fontSize: 10, color: ui().textMuted }}>▾</Text>
-          </View>
+            style={{ width: 20, marginRight: 3 }}
+          />
         ) : null}
 
-        {winWidth() >= 860 ? <ToolbarButton
-          testId="toolbar-split"
-          label="分屏"
-          onPress={() => splitPane("row")}
-        /> : null}
-        <ToolbarButton
+        {winWidth() >= 860 ? (
+          <ToolButton
+            testId="toolbar-split"
+            label="分屏"
+            tooltip="向右分屏"
+            onPress={() => splitPane("row")}
+          />
+        ) : null}
+        <ToolButton
           testId="toolbar-palette"
-          label=">_"
+          label="命令"
+          tooltip="打开命令面板"
           onPress={() => openCommandPalette()}
           active={commandOpen()}
         />
-        <ToolbarButton
+        <ToolButton
           testId="toolbar-search"
           label="搜索"
+          tooltip="在当前终端中搜索"
           onPress={() => dispatchAction("search")}
           active={searchOpen()}
         />
-        <ToolbarButton
+        <ToolButton
           testId="toolbar-settings"
           label="设置"
+          tooltip="打开设置"
           onPress={() => openSettings()}
           active={viewMode() === "settings"}
         />
         {winWidth() >= 660 ? (
-          <ToolbarButton
+          <ToolButton
             testId="toolbar-about"
             label="关于"
+            tooltip="关于 Nori 与软件更新"
             onPress={() => openAbout()}
             active={viewMode() === "about"}
           />
         ) : null}
 
-        <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 6, flexShrink: 0 }}>
-          <View
-            testID="win-min"
+        <View style={{ width: 1, height: 16, backgroundColor: ui().border, marginLeft: 6, marginRight: 6, flexShrink: 0 }} />
+        <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}>
+          <IconBtn
+            testId="win-min"
+            glyph="─"
+            fontSize={13}
+            tooltip="最小化"
             onPress={() => {
               try { getWindow()?.minimize(); } catch { /* ignore */ }
             }}
-            hoverStyle={{ backgroundColor: ui().hover }}
-            style={{ width: 34, height: 32, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
-          >
-            <Text style={{ fontSize: 13, color: ui().textSecondary }}>─</Text>
-          </View>
-          <View
-            testID="win-max"
+            style={{ width: 34, height: 30, borderRadius: 4 }}
+          />
+          <IconBtn
+            testId="win-max"
+            glyph="□"
+            fontSize={11}
+            tooltip="最大化 / 还原"
             onPress={() => {
               const w = getWindow();
               if (!w) return;
               const st = w.state();
               w.setMode(st?.mode === "maximized" ? "normal" : "maximized");
             }}
-            hoverStyle={{ backgroundColor: ui().hover }}
-            style={{ width: 34, height: 32, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
-          >
-            <Text style={{ fontSize: 11, color: ui().textSecondary }}>□</Text>
-          </View>
-          <View
-            testID="win-close"
+            style={{ width: 34, height: 30, borderRadius: 4 }}
+          />
+          <IconBtn
+            testId="win-close"
+            glyph="×"
+            fontSize={14}
+            tooltip="关闭"
+            dangerHover
             onPress={() => requestWindowClose()}
-            hoverStyle={{ backgroundColor: ui().danger }}
-            style={{ width: 36, height: 32, alignItems: "center", justifyContent: "center", cursor: "pointer", borderRadius: 4, flexShrink: 0 }}
-          >
-            <Text style={{ fontSize: 14, color: ui().textSecondary }}>×</Text>
-          </View>
+            style={{ width: 36, height: 30, borderRadius: 4 }}
+          />
         </View>
       </View>
     </View>
@@ -401,12 +402,13 @@ function StatusBar() {
     const id = sid();
     return id !== null ? metas()[id] : undefined;
   };
+  const sep = () => <View style={{ width: 1, height: 10, backgroundColor: ui().border, marginHorizontal: 10, flexShrink: 0 }} />;
 
   return (
     <View
       testID="status-bar"
       style={{
-        height: 25,
+        height: 26,
         backgroundColor: ui().surface,
         borderTopWidth: 1,
         borderTopColor: ui().border,
@@ -428,50 +430,58 @@ function StatusBar() {
             flexShrink: 0,
           }}
         />
-        <Text style={{ numberOfLines: 1,  fontSize: 11, color: ui().textSecondary, flexShrink: 1 }}>
+        <Text style={{ numberOfLines: 1, fontSize: 11, color: ui().textSecondary, flexShrink: 1 }}>
           {meta()?.profileName || meta()?.profileId || activeTab()?.profileId || "Shell"}
-          {meta()?.cwd ? ` · ${winWidth() < 780 ? shortCwd(meta()!.cwd) : meta()!.cwd}` : ""}
+          {meta()?.cwd ? ` · ${winWidth() < 780 ? (isHomePath(meta()!.cwd) ? "~" : shortCwd(meta()!.cwd)) : meta()!.cwd}` : ""}
         </Text>
+        {sep()}
         <Text
           testID="status-transport"
-          style={{ fontSize: 10, color: ui().textMuted, marginLeft: 12, flexShrink: 0 }}
+          style={{ fontSize: 11, color: ui().textMuted, flexShrink: 0 }}
         >
           {transportLabel(meta()?.transport)}
         </Text>
-        <Text style={{ fontSize: 10, color: ui().textMuted, marginLeft: 10, flexShrink: 0 }}>
+        {sep()}
+        <Text style={{ fontSize: 11, color: ui().textMuted, flexShrink: 0 }}>
           {encodingLabel(meta()?.encoding)}
         </Text>
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, marginLeft: 12 }}>
         {updateState().status === "available" ? (
-          <View
+          <Button
             testID="update-badge"
+            accessibilityLabel={`查看可用更新 v${updateState().latestVersion}`}
             onPress={() => openAbout()}
+            hoverStyle={{ backgroundColor: withAlpha(ui().accent, 0.22) }}
+            activeStyle={{ opacity: 0.82 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.6), outlineOffset: 1 }}
             style={{
+              height: 20,
               backgroundColor: ui().accentSoft,
-              borderRadius: 4,
+              borderRadius: 5,
               paddingHorizontal: 7,
-              paddingVertical: 2,
-              marginRight: 10,
+              marginRight: 12,
+              alignItems: "center",
+              justifyContent: "center",
               cursor: "pointer",
             }}
           >
-            <Text style={{ fontSize: 10, color: ui().accent, fontWeight: "600" }}>
+            <Text style={{ fontSize: 10, color: ui().accent, fontWeight: "600", numberOfLines: 1 }}>
               {`更新 v${updateState().latestVersion}`}
             </Text>
-          </View>
+          </Button>
         ) : null}
-        <Text testID="status-cols-rows" style={{ fontSize: 10, color: ui().textMuted, marginRight: 10 }}>
+        <Text testID="status-cols-rows" style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>
           {meta()?.cols && meta()?.rows ? `${meta()!.cols}×${meta()!.rows}` : "—"}
         </Text>
-        <Text testID="status-font-size" style={{ fontSize: 10, color: ui().textMuted, marginRight: 10 }}>
+        <Text testID="status-font-size" style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>
           {`${config().fontSize}px`}
         </Text>
         {winWidth() >= 900 ? (
-          <Text style={{ fontSize: 10, color: ui().textMuted, marginRight: 10 }}>{palette().name}</Text>
+          <Text style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>{palette().name}</Text>
         ) : null}
-        <Text style={{ fontSize: 10, color: ui().textMuted }}>{`v${appVersion}`}</Text>
+        <Text style={{ fontSize: 11, color: ui().textMuted }}>{`v${appVersion}`}</Text>
       </View>
     </View>
   );
@@ -494,49 +504,25 @@ function NoSessionState() {
     >
       <View
         style={{
-          width: 460,
+          width: 500,
           maxWidth: "92%",
           backgroundColor: ui().surface,
           borderWidth: 1,
           borderColor: ui().border,
-          borderRadius: 12,
-          padding: 22,
+          borderRadius: 14,
+          padding: 24,
+          boxShadow: "0 16px 44px -18px rgba(0,0,0,0.45)",
         }}
       >
-        <Text style={{ fontSize: 16, fontWeight: "700", color: ui().text }}>没有可用的终端会话</Text>
-        <Text style={{ fontSize: 12, color: ui().textSecondary, marginTop: 8, lineHeight: 19 }}>
+        <Badge label="未启动会话" tone="warning" style={{ alignSelf: "flex-start", marginBottom: 10 }} />
+        <Text style={{ fontSize: 17, fontWeight: "700", color: ui().text }}>没有可用的终端会话</Text>
+        <Text style={{ fontSize: 12, color: ui().textSecondary, marginTop: 8, lineHeight: 20 }}>
           默认 Shell 可能未安装，或「设置 → Shell 配置」中的命令路径无效。请检查配置后重试，或在设置中切换默认 Shell。
         </Text>
-        <View style={{ flexDirection: "row", marginTop: 16 }}>
-          <View
-            testID="no-session-newtab"
-            onPress={() => newTab()}
-            style={{
-              backgroundColor: ui().accent,
-              borderRadius: 6,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              marginRight: 8,
-              cursor: "pointer",
-            }}
-          >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: ui().accentText }}>新建标签页</Text>
-          </View>
-          <View
-            testID="no-session-settings"
-            onPress={() => openSettings("profiles")}
-            style={{
-              backgroundColor: ui().surfaceAlt,
-              borderWidth: 1,
-              borderColor: ui().border,
-              borderRadius: 6,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              cursor: "pointer",
-            }}
-          >
-            <Text style={{ fontSize: 12, color: ui().text }}>打开 Shell 设置</Text>
-          </View>
+        <View style={{ flexDirection: "row", marginTop: 18 }}>
+          <Btn testId="no-session-newtab" label="新建标签页" variant="primary" onPress={() => newTab()} />
+          <View style={{ width: 8 }} />
+          <Btn testId="no-session-settings" label="打开 Shell 设置" onPress={() => openSettings("profiles")} />
         </View>
       </View>
     </View>
@@ -701,33 +687,42 @@ function ErrorFallback(props: { err: unknown; reset: () => void }) {
             {msg}
           </Text>
         </View>
-        <View style={{ flexDirection: "row", marginTop: 16 }}>
-          <View
+        <View style={{ flexDirection: "row", marginTop: 18 }}>
+          <Button
             testID="error-retry-btn"
             onPress={() => props.reset()}
-            style={{ backgroundColor: "#38BDF8", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 8, marginRight: 10, cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: "#4CC9FF" }}
+            activeStyle={{ opacity: 0.85 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: "#38BDF8", outlineOffset: 2 }}
+            style={{ height: 32, backgroundColor: "#38BDF8", borderRadius: 7, paddingHorizontal: 14, marginRight: 8, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
           >
             <Text style={{ fontSize: 12, fontWeight: "600", color: "#0B1220" }}>重试界面</Text>
-          </View>
-          <View
+          </Button>
+          <Button
             testID="error-restart-btn"
             onPress={() => {
               Term.closeAllSessions();
               try { currentWindow()?.close(); } catch { /* ignore */ }
             }}
-            style={{ backgroundColor: "#334155", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 8, marginRight: 10, cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: "#3F4D63" }}
+            activeStyle={{ opacity: 0.85 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: "#94A3B8", outlineOffset: 2 }}
+            style={{ height: 32, backgroundColor: "#334155", borderRadius: 7, paddingHorizontal: 14, marginRight: 8, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
           >
-            <Text style={{ fontSize: 12, color: "#F8FAFC" }}>重启终端</Text>
-          </View>
-          <View
+            <Text style={{ fontSize: 12, fontWeight: "600", color: "#F8FAFC" }}>重启终端</Text>
+          </Button>
+          <Button
             testID="error-copy-diag-btn"
             onPress={() => {
               Clipboard.writeText(Term.diagnosticsJson() + "\nUI Error: " + msg);
             }}
-            style={{ backgroundColor: "#334155", borderRadius: 6, paddingHorizontal: 14, paddingVertical: 8, cursor: "pointer" }}
+            hoverStyle={{ backgroundColor: "#3F4D63" }}
+            activeStyle={{ opacity: 0.85 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: "#94A3B8", outlineOffset: 2 }}
+            style={{ height: 32, backgroundColor: "#334155", borderRadius: 7, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
           >
-            <Text style={{ fontSize: 12, color: "#F8FAFC" }}>复制诊断信息</Text>
-          </View>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: "#F8FAFC" }}>复制诊断信息</Text>
+          </Button>
         </View>
       </View>
     </View>

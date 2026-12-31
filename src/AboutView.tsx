@@ -12,55 +12,27 @@ import {
   applyUpdateNow,
   checkUpdatesManual,
 } from "./store";
+import { Badge, Btn, monoFont, withAlpha } from "./ui";
 
 const U = () => uiSig();
 
-function Card(props: { title: string; children?: JSX.Element }) {
+function Card(props: { title: string; right?: JSX.Element; children?: JSX.Element }) {
   return (
     <View
       style={{
         backgroundColor: U().surface,
         borderWidth: 1,
         borderColor: U().border,
-        borderRadius: 10,
-        padding: 18,
-        marginBottom: 16,
+        borderRadius: 12,
+        padding: 20,
+        marginBottom: 18,
       }}
     >
-      <Text style={{ fontSize: 14, fontWeight: "700", color: U().text, marginBottom: 10 }}>{props.title}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+        <Text style={{ fontSize: 15, fontWeight: "700", color: U().text }}>{props.title}</Text>
+        {props.right ?? null}
+      </View>
       {props.children}
-    </View>
-  );
-}
-
-function Btn(props: { label: string; testId: string; primary?: boolean; onPress: () => void }) {
-  return (
-    <View
-      testID={props.testId}
-      onPress={props.onPress}
-      hoverStyle={{ opacity: 0.85 }}
-      style={{
-        backgroundColor: props.primary ? U().accent : U().surfaceAlt,
-        borderWidth: props.primary ? 0 : 1,
-        borderColor: U().border,
-        borderRadius: 6,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        marginRight: 8,
-        marginBottom: 6,
-        cursor: "pointer",
-        flexShrink: 0,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 12,
-          fontWeight: "600",
-          color: props.primary ? U().accentText : U().text,
-        }}
-      >
-        {props.label}
-      </Text>
     </View>
   );
 }
@@ -84,6 +56,25 @@ function updateStatusText(): string {
     case "error": return `更新检查失败：${st.error || "未知错误"}`;
     case "idle": return "点击“检查更新”查询官方稳定版";
     default: return st.latestVersion ? `正在处理更新（v${st.latestVersion}）…` : "正在处理更新…";
+  }
+}
+
+function updateStatusTone(): "neutral" | "accent" | "success" | "warning" | "danger" {
+  const st = updateState().status;
+  if (st === "error") return "danger";
+  if (st === "available" || st === "downloading" || st === "verifying" || st === "staging" || st === "applying" || st === "checking") return "accent";
+  if (st === "ready" || st === "downloaded" || st === "ready-to-apply" || st === "readyToApply" || st === "up-to-date" || st === "upToDate" || st === "up_to_date") return "success";
+  return "neutral";
+}
+
+function transportSummary(): { label: string; detail: string; kind: string } {
+  try {
+    const info = JSON.parse(Term.transportInfoJson()) as { channel?: string; fallbackReason?: string };
+    const kind = info.channel || "";
+    const label = kind === "conpty" ? "ConPTY 原生伪终端" : kind === "pipe-fallback" ? "管道后备（兼容模式）" : kind || "未知";
+    return { label, detail: info.fallbackReason ? String(info.fallbackReason) : "", kind };
+  } catch {
+    return { label: Term.transportInfoJson(), detail: "", kind: "" };
   }
 }
 
@@ -111,6 +102,16 @@ export function AboutView() {
   const buildNum = (() => {
     try { return Term.buildNumber(); } catch { return 1; }
   })();
+  const transport = transportSummary();
+  const toneColor = (tone: ReturnType<typeof updateStatusTone>) => {
+    switch (tone) {
+      case "danger": return U().danger;
+      case "accent": return U().accent;
+      case "success": return U().success;
+      case "warning": return U().warning;
+      default: return U().textMuted;
+    }
+  };
 
   const canApplyUpdate = () =>
     ["ready", "downloaded", "ready-to-apply", "readyToApply", "available"].includes(updateState().status);
@@ -126,72 +127,134 @@ export function AboutView() {
               backgroundColor: U().surface,
               borderWidth: 1,
               borderColor: U().border,
-              borderRadius: 12,
+              borderRadius: 14,
               padding: 24,
-              marginBottom: 16,
+              marginBottom: 18,
               flexDirection: "row",
               alignItems: "center",
               flexWrap: "wrap",
+              overflow: "hidden",
+              position: "relative",
             }}
           >
-            <Image src={iconSvg} style={{ width: 72, height: 72, marginRight: 20, flexShrink: 0 }} />
-            <View style={{ flex: 1, minWidth: 180 }}>
-              <Text style={{ fontSize: 28, fontWeight: "800", color: U().text }}>Nori</Text>
-              <Text style={{ fontSize: 13, color: U().textSecondary, marginTop: 6 }}>
+            <View
+              style={{
+                position: "absolute",
+                top: -70,
+                right: -40,
+                width: 190,
+                height: 190,
+                borderRadius: 95,
+                backgroundColor: withAlpha(U().accent, 0.07),
+              }}
+            />
+            <Image src={iconSvg} style={{ width: 68, height: 68, marginRight: 20, flexShrink: 0 }} />
+            <View style={{ flex: 1, minWidth: 220 }}>
+              <Text style={{ fontSize: 30, fontWeight: "800", color: U().text, lineHeight: 34 }}>Nori</Text>
+              <Text style={{ fontSize: 13, color: U().textSecondary, marginTop: 5 }}>
                 基于 NSH Native 的 Windows 原生现代终端
               </Text>
-              <Text testID="about-version-text" style={{ fontSize: 12, color: U().accent, marginTop: 8 }}>
-                {`版本 ${appVersion} (build ${buildNum}) · ${Term.isMsix() ? "MSIX" : Term.isPortable() ? "便携版" : "安装版"} · ${engineInfo}`}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
+                <Text testID="about-version-text" style={{ fontSize: 12, fontWeight: "600", color: U().text }}>
+                  {`版本 ${appVersion} · build ${buildNum}`}
+                </Text>
+                <Badge
+                  label={Term.isMsix() ? "MSIX 包" : Term.isPortable() ? "绿色便携版" : "标准安装版"}
+                  tone="accent"
+                  style={{ marginLeft: 10 }}
+                />
+              </View>
+              <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 6, numberOfLines: 1 }}>{engineInfo}</Text>
             </View>
-            <Btn label="返回终端" testId="about-back-btn" onPress={() => closeAbout()} />
+            <Btn label="← 返回终端" testId="about-back-btn" onPress={() => closeAbout()} />
           </View>
 
           {/* Update section */}
-          <Card title="软件更新">
-            <Text testID="update-status-text" style={{ fontSize: 13, color: U().text, marginBottom: 6 }}>
-              {updateStatusText()}
-            </Text>
-            <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 10 }}>
+          <Card
+            title="软件更新"
+            right={<Badge label={updateStatusTone() === "danger" ? "需要处理" : updateStatusTone() === "success" ? "已就绪" : "稳定版通道"} tone={updateStatusTone() === "neutral" ? "neutral" : updateStatusTone()} />}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+              <View
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: toneColor(updateStatusTone()),
+                  marginRight: 9,
+                  flexShrink: 0,
+                }}
+              />
+              <Text testID="update-status-text" style={{ fontSize: 13, fontWeight: "600", color: U().text, flex: 1 }}>
+                {updateStatusText()}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 12, lineHeight: 18 }}>
               更新包通过 SHA-256 与内嵌 Ed25519 公钥双重校验；主源为 GitHub Releases，官网提供清单镜像加速。
             </Text>
             {updateState().notes ? (
               <View
                 style={{
                   backgroundColor: U().surfaceAlt,
-                  borderRadius: 6,
-                  padding: 10,
-                  marginBottom: 10,
-                  maxHeight: 160,
+                  borderWidth: 1,
+                  borderColor: U().border,
+                  borderRadius: 8,
+                  padding: 11,
+                  marginBottom: 12,
                 }}
               >
+                <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 5 }}>更新说明</Text>
                 <Scroll style={{ maxHeight: 140 }}>
-                  <Text style={{ fontSize: 11, color: U().textSecondary }}>{updateState().notes}</Text>
+                  <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 18 }}>{updateState().notes}</Text>
                 </Scroll>
               </View>
             ) : null}
             {(updateState().status === "downloading") ? (
+              <View style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                  <Text style={{ fontSize: 10, color: U().textMuted }}>下载进度</Text>
+                  <Text style={{ fontSize: 10, color: U().accent, fontWeight: "600" }}>
+                    {`${Math.round(updateState().progress || 0)}%`}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    height: 6,
+                    backgroundColor: U().surfaceAlt,
+                    borderRadius: 3,
+                    overflow: "hidden",
+                  }}
+                >
+                  <View style={{ width: `${Math.max(2, Math.min(100, updateState().progress || 0))}%`, height: 6, backgroundColor: U().accent }} />
+                </View>
+              </View>
+            ) : null}
+            {updateState().status === "error" ? (
               <View
                 style={{
-                  height: 5,
-                  backgroundColor: U().surfaceAlt,
-                  borderRadius: 3,
-                  overflow: "hidden",
-                  marginBottom: 10,
+                  backgroundColor: withAlpha(U().danger, 0.1),
+                  borderWidth: 1,
+                  borderColor: withAlpha(U().danger, 0.32),
+                  borderRadius: 8,
+                  padding: 10,
+                  marginBottom: 12,
                 }}
               >
-                <View style={{ width: `${Math.max(2, Math.min(100, updateState().progress || 0))}%`, height: 5, backgroundColor: U().accent }} />
+                <Text style={{ fontSize: 11, color: U().danger, lineHeight: 18 }}>
+                  可稍后重试，或前往 GitHub Releases 手动下载安装包；已签名清单与校验和可在官网下载区核对。
+                </Text>
               </View>
             ) : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
               <Btn
                 label="检查更新"
                 testId="about-check-updates"
-                primary={!canApplyUpdate() && updateState().status !== "downloading"}
+                variant={!canApplyUpdate() && updateState().status !== "downloading" ? "primary" : "secondary"}
                 onPress={() => {
                   showToast("正在检查更新…");
                   checkUpdatesManual();
                 }}
+                style={{ marginRight: 8, marginBottom: 6 }}
               />
               {canApplyUpdate() ? (
                 <Btn
@@ -203,52 +266,83 @@ export function AboutView() {
                         : "重启并更新到最新版"
                   }
                   testId="about-apply-update"
-                  primary={true}
+                  variant="primary"
                   onPress={() => applyUpdateNow()}
+                  style={{ marginRight: 8, marginBottom: 6 }}
                 />
               ) : null}
               <Btn
                 label="刷新更新状态"
                 testId="about-refresh-update"
                 onPress={() => refreshUpdateState()}
+                style={{ marginBottom: 6 }}
               />
             </View>
           </Card>
 
           {/* Diagnostics */}
-          <Card title="诊断与运行信息">
-            <Text style={{ fontSize: 11, color: U().textSecondary, marginBottom: 6 }}>
-              {`数据目录：${Term.dataDir()}`}
-            </Text>
-            <Text style={{ fontSize: 11, color: U().textSecondary, marginBottom: 6 }}>
-              {`日志目录：${Term.logsDir()}`}
-            </Text>
-            <Text testID="about-transport-text" style={{ fontSize: 11, color: U().textSecondary, marginBottom: 10 }}>
-              {`传输层：${Term.transportInfoJson()}`}
-            </Text>
-            <Btn
-              label="一键复制诊断信息"
-              testId="about-copy-diag"
-              onPress={() => {
-                Clipboard.writeText(Term.diagnosticsJson());
-                showToast("诊断信息已复制到剪贴板");
-              }}
-            />
-            <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 6 }}>
-              项目地址：https://github.com/tiramission/nori · 官网：https://tiramission.github.io/nori/
-            </Text>
+          <Card
+            title="诊断与运行信息"
+            right={
+              <Badge
+                label={transport.kind === "conpty" ? "原生 ConPTY" : transport.kind === "pipe-fallback" ? "兼容模式" : "运行信息"}
+                tone={transport.kind === "conpty" ? "success" : transport.kind === "pipe-fallback" ? "warning" : "neutral"}
+              />
+            }
+          >
+            <View style={{ backgroundColor: U().surfaceAlt, borderWidth: 1, borderColor: U().border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 }}>
+              <Text style={{ fontSize: 11, color: U().textMuted }}>数据目录</Text>
+              <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 3, fontFamily: monoFont, numberOfLines: 1 }}>
+                {Term.dataDir()}
+              </Text>
+            </View>
+            <View style={{ backgroundColor: U().surfaceAlt, borderWidth: 1, borderColor: U().border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8 }}>
+              <Text style={{ fontSize: 11, color: U().textMuted }}>日志目录</Text>
+              <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 3, fontFamily: monoFont, numberOfLines: 1 }}>
+                {Term.logsDir()}
+              </Text>
+            </View>
+            <View style={{ backgroundColor: U().surfaceAlt, borderWidth: 1, borderColor: U().border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, marginTop: 8 }}>
+              <Text style={{ fontSize: 11, color: U().textMuted }}>终端传输通道</Text>
+              <Text testID="about-transport-text" style={{ fontSize: 12, color: U().text, fontWeight: "600", marginTop: 3 }}>
+                {`传输层：${transport.label}`}
+              </Text>
+              {transport.detail ? (
+                <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 3, lineHeight: 16 }}>
+                  {`回退说明：${transport.detail}`}
+                </Text>
+              ) : null}
+            </View>
+            <View style={{ flexDirection: "row", marginTop: 14 }}>
+              <Btn
+                label="一键复制诊断信息"
+                testId="about-copy-diag"
+                onPress={() => {
+                  Clipboard.writeText(Term.diagnosticsJson());
+                  showToast("诊断信息已复制到剪贴板", "success");
+                }}
+              />
+            </View>
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ fontSize: 11, color: U().textMuted, lineHeight: 18 }}>
+                项目仓库：github.com/tiramission/nori
+              </Text>
+              <Text style={{ fontSize: 11, color: U().textMuted, lineHeight: 18 }}>
+                官方网站：tiramission.github.io/nori/
+              </Text>
+            </View>
           </Card>
 
           {/* Open source licenses */}
           <Card title="第三方开源许可">
-            <Text style={{ fontSize: 11, color: U().textSecondary, marginBottom: 10 }}>
+            <Text style={{ fontSize: 12, color: U().textSecondary, marginBottom: 10, lineHeight: 19 }}>
               Nori 本体以 MIT 许可证开源。下列为本产品直接依赖的开源组件及其许可证：
             </Text>
-            {LICENSES.map(([name, lic]) => (
+            {LICENSES.map(([name, lic], idx) => (
               <View
                 style={{
-                  paddingVertical: 7,
-                  borderBottomWidth: 1,
+                  paddingVertical: 8,
+                  borderBottomWidth: idx === LICENSES.length - 1 ? 0 : 1,
                   borderBottomColor: U().border,
                 }}
               >

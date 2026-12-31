@@ -1,0 +1,66 @@
+# Nori — Architecture (English)
+
+> Secondary English edition. The primary Chinese document is [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Overview
+Nori is a native Windows terminal emulator built on **NSH 0.12.0 (Native backend)**:
+- **Shell UI (TypeScript / TSX)**: `App.tsx` and `src/*.tsx` run in NSH's QuickJS runtime on the Win32 native host. No React, no DOM — NSH `signal` / `computed` / `effect` reactive graph and native Win32 controls (custom-drawn `<View>`, `<Text>`, `<Scroll>`, native `<Input>`/`<Button>` from `nsh/base`, native `Menu.popup` from `nsh/desktop`).
+- **Core engine (Rust `nshm` extension)**: `ext/nori-native` compiles into the Windows runner and links directly with the Win32 app host. Responsible for ConPTY, VT parsing, screen grid, scrollback, encoding, key/mouse encoding, Direct2D terminal canvas rendering, configuration & path resolution, process-tree monitoring, Explorer context-menu registration and signed self-update.
+
+## Module map
+```text
+App.tsx                        Entry mount + top-level layout (title bar, tabs, toolbar, status bar, empty/error states)
+src/
+  ui.tsx                       Design-system primitives: Btn / IconBtn / ToolButton / Badge / Kbd / ToggleSwitch
+                               plus withAlpha, luminance, contrastRatio, contrastText, monoFont
+  store.ts                     Global signals: tabs, active tab/pane, config, theme, overlays, session metadata,
+                               commands, toast (semantic tone), settings tab and update state
+  types.ts                     Types, shortcut display, encoding/args helpers, shortCwd
+  PaneView.tsx                 TerminalSurface host: keyboard/mouse/IME proxy, pane header, exited placeholder card
+  SplitTreeView.tsx            Recursive binary split renderer and draggable dividers
+  Overlays.tsx                 Command palette, scrollback search bar, paste guard banner, close dialog, welcome card, toast
+  SettingsView.tsx             Settings center: appearance & fonts (theme cards, typography, cursor), profiles
+                               (segmented encoding control), terminal behavior, shortcuts JSON, system & updates
+  AboutView.tsx                About page: hero version info, update state machine, transport diagnostics copy, licenses
+  testBridge.ts                Test bridge (host channel + scoped loopback file bridge, test-only)
+ext/nori-native/src/
+  lib.rs                       native_module registration, .CRT$XCU early logger/path setup
+  paths.rs                     AppPaths (portable vs standard), pure resolution logic
+  config.rs                    AppConfig / Profile, defaults, corrupt-config recovery, atomic JSON save, sanitize
+  palette.rs                   Built-in palettes + WCAG AA contrast unit tests
+  grid.rs                      Cell, Row, Grid (primary/alt, scrollback ring, cursor, SGR, wide chars, reflow, selection, search)
+  vt.rs                        Streaming VT/ANSI state machine (Ground/ESC/CSI/OSC/DCS...), OSC 0/2/7/9;9/52/8
+  encoding.rs                  UTF-8 streaming, GBK (CP936), Auto detection, input encoding
+  keys.rs                      Keyboard & mouse escape sequence encoding (xterm modifiers, SGR mouse)
+  pty.rs                       Windows ConPTY spawn/read/write/resize, fallback pipes, process tree snapshot & termination, profile detection
+  engine.rs                    Session registry, reader threads, frame-batched dirty snapshots, search/selection/paste queue, paste preview formatting
+  term.rs                      Term native module API (session creation, write, metadata, buffer export, etc.)
+  split_tree.rs                Pure binary split tree operations + neighbor focus navigation
+  surface.rs                   #[component] TerminalSurface: Direct2D canvas renderer + 16ms generation timer
+  updater.rs                   Ed25519/SHA256 manifest + per-asset verification, download, per-channel apply (portable/Inno/MSIX)
+  sys.rs                       HKCU Explorer context menu toggle, diagnostics, app version from app.json
+```
+
+## Concurrency & backpressure model
+1. Each PTY session owns a reader thread blocked on `ReadFile` of the ConPTY output pipe.
+2. Each `ReadFile` batch (up to 64 KiB) is decoded via the profile's streaming decoder and passed through the VT parser into the `Grid` under a short `Mutex` lock. High-volume output is coalesced naturally: the UI never queues per-byte messages.
+3. The grid stores a bounded scrollback (`VecDeque<Row>` capped at `scrollbackLines`, default 10,000), keeping memory bounded under 100,000+ line floods; reloading config applies the new limit to running sessions.
+4. A monotonic `generation: AtomicU64` increments on any visual change. `TerminalSurface` runs a 16 ms interval (owner-scoped to the component lifetime) that repaints only when `generation` or cursor blink phase changes.
+5. User keystrokes travel through a tiny proxy `<View>` → `Term.writeKey(...)` or `Term.writeText(...)` → immediate `WriteFile` on the PTY input pipe (serialized under a write mutex). Escape-sequence encoding for special keys happens in Rust (`keys.rs`).
+6. TSX polls session metadata (`Term.getMetaJson(sessionId)`) on a 250 ms interval for **visible tabs only** to update tab labels and status bar.
+
+## Rendering pipeline
+- `TerminalSurface` mounts `canvas(painter)` filling its parent. `.on_layout` computes integer `cols` and `rows` from measured cell size and calls `ResizePseudoConsole` only when dimensions change.
+- Each frame draws: solid terminal background; per-row background spans; search match and selection highlights; text runs grouped by (foreground, bold, italic) with DirectWrite font fallback for CJK/emoji (wide characters occupy 2 cells); underline/strikethrough, cursor (block/bar/underline, hollow when unfocused), underlined IME composition string and visual bell flash.
+
+## Visual & interaction design system (v0.1.4)
+- **Primitives**: `src/ui.tsx` centralizes buttons (primary / secondary / ghost / danger / dangerGhost), icon buttons, title-bar text buttons, badges, keycaps and switches, with hover/active/focusVisible states and `accessibilityLabel`.
+- **Contrast guard**: UI colors of all eight themes in `themes/palettes.json` are enforced by the Rust test `every_palette_ui_meets_wcag_aa_text_contrast` (muted text ≥ 4.5:1, body text ≥ 7:1); `contrastText()` picks a readable foreground for accent/danger buttons automatically.
+- **Keyboard reachability**: tab selection and tab close are sibling buttons (no nested buttons); tabs, theme cards, encoding segmented control and settings tabs use native `<Button role="tab|radio|option|switch">`; the command palette resets selection on open and scrolls with keyboard navigation; the paste guard supports `Esc`; the close dialog supports backdrop click to cancel.
+- **Information hierarchy**: Chinese toolbar action names (分屏 / 命令 / 搜索 / 设置 / 关于); 26px status bar at 11px with `~` for the home directory; About parses `transportInfoJson` into Chinese diagnostics with badges; paste preview keeps real line breaks, total line count and target shell.
+
+## Verification & test strategy
+- **Pure Rust unit tests** (`cargo test` in `ext/nori-native`): VT sequences, SGR colors, CJK width and combining marks, scroll regions, alternate screen, reflow, GBK/UTF-8 split-chunk decoding, keys/mouse encoding, split tree invariants, config corrupt recovery, portable path resolution, palette WCAG AA contrast, Ed25519 + SHA256 verification, per-channel update plan builders, paste preview formatting.
+- **NSH headless tests** (`nsh test App.test.tsx --headless`): 10 end-to-end cases covering PTY/pipe sessions, VT, IME bridge, paste guard, splits, settings persistence, command palette, throughput, narrow-window and About layout.
+- **Real offscreen native screenshots** (`nsh test NativeShot.test.tsx --target windows --headless`): the app runs on the real Win32 host with real `nori-native` and Direct2D composition; `app.screenshot(...)` produces 11 genuine captures in `docs/screenshots/`, six of which are synced to the website (with `01-hero-dark.png` also used as `og-image.png`).
+- **Packaging & self-update E2E** (`scripts/`): `verify-local-packages.ps1` checks portable isolation, silent Inno install/uninstall and HKCU cleanup, MSIX identity `io.github.tiramission.nori`; `test-update-e2e.ps1` runs five local update scenarios over `127.0.0.1`.

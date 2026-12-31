@@ -166,8 +166,9 @@ function SplitBranchNode(props: {
       >
         <View
           style={{
-            width: isRow() ? 1 : 28,
-            height: isRow() ? 28 : 1,
+            width: isRow() ? 2 : 30,
+            height: isRow() ? 30 : 2,
+            borderRadius: 1,
             backgroundColor: dragging() ? U().accent : U().border,
           }}
         />

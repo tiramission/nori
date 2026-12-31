@@ -130,6 +130,25 @@ pub fn u32_to_hex(c: u32) -> String {
 mod tests {
     use super::*;
 
+    fn relative_luminance(hex: &str) -> f64 {
+        let c = hex_to_u32(hex);
+        let channel = |shift: u32| {
+            let s = ((c >> shift) & 0xFF) as f64 / 255.0;
+            if s <= 0.03928 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    fn contrast_ratio(a: &str, b: &str) -> f64 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
     #[test]
     fn all_eight_palettes_load_and_resolve() {
         assert_eq!(all().len(), 8);
@@ -144,5 +163,53 @@ mod tests {
         assert_eq!(resolve("unknown-id", true).id, "nori-aurora");
         assert_eq!(hex_to_u32("#38BDF8"), 0x38BDF8);
         assert_eq!(u32_to_hex(0x2DD4BF), "#2DD4BF");
+    }
+
+    #[test]
+    fn every_palette_ui_meets_wcag_aa_text_contrast() {
+        for p in all() {
+            let u = &p.ui;
+            let pairs: [(&str, &str, f64, &str); 16] = [
+                (&u.text, &u.surface, 7.0, "text on surface"),
+                (&u.text, &u.elevated, 7.0, "text on elevated"),
+                (&u.text, &u.hover, 7.0, "text on hover"),
+                (
+                    &u.text_secondary,
+                    &u.surface,
+                    4.5,
+                    "textSecondary on surface",
+                ),
+                (&u.text_secondary, &u.bg, 4.5, "textSecondary on bg"),
+                (&u.text_muted, &u.surface, 4.5, "textMuted on surface"),
+                (&u.text_muted, &u.bg, 4.5, "textMuted on bg"),
+                (&u.text_muted, &u.elevated, 4.5, "textMuted on elevated"),
+                (&u.accent, &u.surface, 4.5, "accent on surface"),
+                (&u.accent, &u.bg, 4.5, "accent on bg"),
+                (&u.accent, &u.accent_soft, 4.5, "accent on accentSoft"),
+                (&u.accent_text, &u.accent, 4.5, "accentText on accent"),
+                (&u.danger, &u.surface, 4.5, "danger on surface"),
+                (&u.warning, &u.surface, 4.5, "warning on surface"),
+                (&u.success, &u.surface, 4.5, "success on surface"),
+                (
+                    &u.text_secondary,
+                    &u.surface_alt,
+                    4.5,
+                    "textSecondary on surfaceAlt",
+                ),
+            ];
+            for (fg, bg, min, label) in pairs {
+                let ratio = contrast_ratio(fg, bg);
+                assert!(
+                    ratio >= min,
+                    "palette {} fails WCAG contrast: {} ({} on {}) = {:.2} < {:.1}",
+                    p.id,
+                    label,
+                    fg,
+                    bg,
+                    ratio,
+                    min
+                );
+            }
+        }
     }
 }

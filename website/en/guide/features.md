@@ -9,7 +9,7 @@ Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` +
 - **Resize:** drag the divider between panes. Both the UI ratio and the underlying PTY grid size (`ResizePseudoConsole` on ConPTY, plus grid resize) update live. Resizing clamps `ratio` so neither pane collapses to zero.
 - **Focus movement:** `Alt+Left` / `Alt+Right` / `Alt+Up` / `Alt+Down` focus the geometrically adjacent pane.
 - **Close confirmation:** when a pane has an active foreground child process (tracked natively via process tree inspection), closing the tab or pane shows a confirmation dialog. Disable this with `confirmCloseActive: false`.
-- **Exited process placeholder:** when a shell exits (for example `exit 7`), Nori keeps the pane open and overlays a card showing **进程已退出（退出码 N）** with a **重启 Shell** button. Pressing `Enter` in the pane or clicking the button restarts the shell cleanly in place.
+- **Exited process placeholder:** when a shell exits (for example `exit 7`), Nori keeps the pane open and overlays a centered full-pane card showing **进程已退出**, an exit-code badge, explanation text, and **重启 Shell** / **关闭面板** buttons. Pressing `Enter` in the pane or clicking **重启 Shell** restarts the shell cleanly in place.
 
 ## Selection, clipboard and mouse reporting
 
@@ -28,7 +28,7 @@ Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` +
 Pasting text from a web page into a terminal can silently execute commands if the text contains newlines. Nori guards against clipboard injection:
 
 1. When `pasteConfirmMultiline` is `true` (default) and the text to paste contains **more than one logical line**, nothing is sent to the shell immediately.
-2. An inline banner appears above the terminal showing the line count and a preview (with line breaks displayed as `⏎`).
+2. An inline confirmation card appears above the bottom of the terminal, showing **共 N 行** (total lines) and **目标：Shell** (target shell name) badges plus a preview keeping real line breaks (up to 3 lines; trimmed to 220 characters with `…`, tabs shown as spaces).
 3. Click **确认粘贴** to send it, or **取消** / press `Esc` to discard it. Cancelling clears both the UI banner and the engine's pending buffer so a cancelled paste can never be sent later by accident.
 4. **Escape-sequence injection hardening:** regardless of confirmation, paste encoding strips literal `ESC[201~` sequences from pasted text so a malicious payload cannot break out of a bracketed-paste block early.
 5. **Transport behavior:**
@@ -41,8 +41,8 @@ Pasting text from a web page into a terminal can silently execute commands if th
 - Scroll with the mouse wheel, trackpad two-finger scroll, or `PageUp`/`PageDown`. Typing or pressing a navigation key jumps back to the live bottom (`scrollOffset = 0`).
 - Press `Ctrl+F` to open the search bar:
   - Searches across scrollback and the active screen.
-  - Toggle **Aa** for case-sensitive matching.
-  - Step matches with **↑ / ↓** or `Enter` — the viewport scrolls directly to the active match and highlights matches in the grid.
+  - Toggle **Aa** for case-sensitive matching; the match counter has a fixed width and turns danger-tinted at zero results.
+  - Step matches with **↑ / ↓** or `Enter` — the viewport scrolls directly to the active match and highlights matches in the grid; `×` or `Esc` closes search.
 - Export the retained buffer to a timestamped `.txt` file via the command palette (**导出回滚缓冲 / Export Buffer**). In Standard mode exports are written under your data directory; in Portable mode they go inside `<exe-dir>\data\`.
 
 ## Command palette
@@ -57,16 +57,16 @@ Press `Ctrl+Shift+P` to open the command palette. It fuzzy-matches command names
 - Export scrollback buffer / Copy diagnostic information
 - Check for updates
 
-Type part of an action name (English or Chinese), navigate with `↑`/`↓`, and press `Enter` to run or `Esc` to dismiss.
+Type part of an action name (English or Chinese), navigate with `↑`/`↓` (the list scrolls to keep the selected row visible), and press `Enter` to run or `Esc` to dismiss. Every open resets to the first result; the header shows the result count, the footer keeps shortcut hints, and an empty state guides you when nothing matches.
 
 ## Themes and appearance
 
-Nori ships eight carefully tuned color palettes with ANSI 0–15 mappings, bright ANSI variants, cursor color, selection color and UI surface tokens:
+Nori ships eight carefully tuned color palettes with ANSI 0–15 mappings, bright ANSI variants, cursor color, selection color and UI surface tokens. All built-in themes pass **WCAG AA** text contrast checks for body, secondary, muted, accent and semantic UI colors, guarded by a Rust unit test per theme:
 
 | Theme ID | Appearance | Background | Accent |
 | --- | --- | --- | --- |
 | `nori-aurora` | Dark | `#0B1020` | `#38BDF8` |
-| `nori-paper` | Light | `#FAFBFD` | `#0284C7` |
+| `nori-paper` | Light | `#FAFBFD` | `#0369A1` |
 | `tokyo-night` | Dark | Tokyo Night inspired palette | Cyan/blue |
 | `dracula` | Dark | Dracula inspired palette | Purple/pink |
 | `catppuccin-mocha` | Dark | Mocha warm pastel dark | Mauve |

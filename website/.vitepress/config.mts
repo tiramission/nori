@@ -49,7 +49,7 @@ const sharedSidebarLinks = (lang: 'en' | 'zh'): DefaultTheme.SidebarItem[] => {
 const enNav: DefaultTheme.NavItem[] = [
   { text: 'Docs', link: '/en/guide/getting-started.html', activeMatch: '^/en/guide/' },
   { text: 'Download', link: releaseUrl },
-  { text: 'Changelog', link: `${repoUrl}/blob/main/CHANGELOG.md` },
+  { text: 'Changelog', link: `${repoUrl}/blob/main/CHANGELOG.en.md` },
   { text: `v${version}`, link: releaseUrl },
 ]
 
@@ -75,6 +75,9 @@ export default defineConfig({
   cleanUrls: false,
   lastUpdated: false,
   ignoreDeadLinks: false,
+  sitemap: {
+    hostname: siteUrl,
+  },
 
   vite: {
     define: {
@@ -109,6 +112,8 @@ export default defineConfig({
       ['link', { rel: 'alternate', hreflang: 'en', href: pageUrl(enRel) }],
       ['link', { rel: 'alternate', hreflang: 'x-default', href: pageUrl(zhRel) }],
       ['meta', { property: 'og:url', content: canonical }],
+      ['meta', { property: 'og:locale', content: isEn ? 'en_US' : 'zh_CN' }],
+      ['meta', { property: 'og:locale:alternate', content: isEn ? 'zh_CN' : 'en_US' }],
       ['meta', { property: 'og:title', content: title }],
       ['meta', { property: 'og:description', content: desc }],
       ['meta', { name: 'description', content: desc }],

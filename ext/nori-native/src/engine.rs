@@ -732,7 +732,7 @@ pub fn paste(id: u32, text: &str, confirmed: bool) -> String {
     let needs_guard = cfg.paste_confirm_multiline && logical_lines > 1;
 
     if needs_guard && !confirmed {
-        let preview: String = normalized.replace('\n', " ⏎ ").chars().take(220).collect();
+        let preview = paste_preview(&normalized);
         lock(&s.state).pending_paste = Some(text.to_string());
         return json!({
             "status": "confirm",
@@ -760,6 +760,22 @@ pub fn paste(id: u32, text: &str, confirmed: bool) -> String {
         pipe_local_echo_text(&s, &to_send.replace('\n', "\r"));
     }
     json!({"status": if ok { "sent" } else { "error" }, "bytes": bytes.len(), "bracketed": bracketed}).to_string()
+}
+
+/// Builds a human-readable multi-line preview for the paste confirmation banner.
+/// Keeps real line breaks (the UI renders up to three lines) instead of joining lines with a
+/// control-picture glyph that many terminal/UI fonts render as an unreadable box. Tabs become
+/// spaces, trailing blank lines are dropped, and the excerpt is capped at 220 characters.
+fn paste_preview(normalized: &str) -> String {
+    let mut out = String::new();
+    for (count, ch) in normalized.chars().enumerate() {
+        if count >= 220 {
+            out.push('…');
+            break;
+        }
+        out.push(if ch == '\t' { ' ' } else { ch });
+    }
+    out.trim_end_matches('\n').to_string()
 }
 
 /// Finalize bytes to write for a paste.
@@ -2188,6 +2204,14 @@ mod tests {
         // Pipe never wraps bracketed markers even when child enabled them.
         let pipe_br_req = prepare_paste_payload("echo X\necho Y", true, true, EncodingMode::Utf8);
         assert_eq!(pipe_br_req, b"echo X\recho Y\r".to_vec());
+
+        // 2d) Paste confirmation preview keeps real line breaks, expands tabs, caps length.
+        assert_eq!(paste_preview("echo A\necho B\n"), "echo A\necho B");
+        assert!(!paste_preview("a\nb").contains('\u{23ce}'));
+        assert_eq!(paste_preview("a\tb"), "a b");
+        let long_preview = paste_preview(&"x".repeat(300));
+        assert_eq!(long_preview.chars().count(), 221);
+        assert!(long_preview.ends_with('…'));
 
         // 3) Split-tree wrapper pass-through.
         let base = split_tree::parse_tree("").ok();

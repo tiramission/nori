@@ -1,0 +1,113 @@
+# Changelog (English)
+
+> Secondary English edition. The primary Chinese changelog is [CHANGELOG.md](CHANGELOG.md).
+
+All notable changes to **Nori** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.4] - 2026-12-31
+
+### Added
+- **Unified design-system primitives** (`src/ui.tsx`): `Btn` (primary / secondary / ghost / danger / dangerGhost), `IconBtn`, `ToolButton`, `Badge`, `Kbd`, `ToggleSwitch`, plus `withAlpha`, `luminance`, `contrastRatio`, `contrastText` helpers. Buttons, theme cards, settings tabs, tabs, switches and overlays share hover/active/`focusVisible` states and accessible labels with Enter/Space activation.
+- **WCAG AA contrast guard**: adjusted UI colors of all eight themes in `themes/palettes.json` and added the Rust test `every_palette_ui_meets_wcag_aa_text_contrast` asserting 16 foreground/background pairs per theme (body text ≥ 7:1, muted & semantic colors ≥ 4.5:1); `contrastText()` picks accent/danger button foregrounds automatically.
+- **Diagnostics & semantic status**: About parses raw `transportInfoJson` into Chinese transport/fallback blocks with badges; update states are tinted by meaning; config notice gets warning tint and accent bar; toasts carry info/success/warning/error tones with a dot prefix.
+- **Chinese-first docs & release template**: `README.md`, `STATUS.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` are now Chinese primary with secondary `*.en.md` editions cross-linked at the top; `scripts/make-release-notes.mjs` emits Chinese-first release notes with a collapsed English summary from `CHANGELOG.en.md`; added ADR-025.
+
+### Changed
+- **Title bar, toolbar & status bar**: toolbar actions renamed from `>_` to clear Chinese labels (分屏 / 命令 / 搜索 / 设置 / 关于) with dividers; icon buttons with hover feedback and contrasting close-button hover; tab selection and close are sibling buttons; home-directory tabs show profile name, others show directory leaf; status bar 26px at 11px with separators and `~` for home in narrow windows.
+- **Command palette**: resets selection on every open, scrolls the selected row into view during keyboard navigation, 56px rows, result count, footer shortcut hints, empty-state guidance, query cleared on close.
+- **Search bar**: fixed 46px count column (danger tint at zero results), 26px buttons with hover/active states and accessible labels, separator.
+- **Paste guard**: centered 680px card with total lines and target shell badges, 3-line preview with real line breaks (`paste_preview` keeps `\n`, expands tabs, trims trailing blank lines, caps at 220 chars with `…`), `Esc` hint.
+- **Close confirmation dialog**: backdrop click cancels; automatic contrast on danger button.
+- **Welcome card**: keycap grid for four shortcut groups; dismiss button retained.
+- **Settings**: 176×92 theme cards with `role="radio"`, 5+4 grid, 2px accent selection border and contrast check, contrast-safe card titles, WCAG note; `ToggleSwitch` replaces bare View; profile encoding becomes utf8 / gbk / auto segmented control; default profile no longer renders a useless "set default" button; inset add-profile card; design-system buttons with focus/hover/active states.
+- **About**: re-laid-out cards and hero; buttons keep natural width; three inset diagnostic blocks; repository and website links added.
+- **Panes & splits**: 30px pane header, 17px warning badge for pipe fallback; IME strip with accent dot and label; exited placeholder is a full-overlay centered 420px card with exit-code badge, "重启 Shell" primary and "关闭面板" buttons; 2px divider grip line.
+- **Empty/error states**: 500px no-session card with badge and primary/secondary buttons; error fallback uses focusable design-system buttons.
+- **Website**: unified CTA contrast variables and `:focus-visible` rings; proper `tablist`/`tab`/`tabpanel` semantics with arrow/Home/End keys; versioned asset, `SHA256SUMS.txt` and `Nori.cer` links per download card; full-width mobile buttons and `prefers-reduced-motion`; doc links focus rings and wrapping.
+
+### Fixed
+- Close button hover no longer drops icon contrast on red background.
+- Theme card height/selection consistency and title contrast on Solarized Light / Tokyo Night.
+- About buttons no longer stretched to full row and raw JSON no longer exposed.
+- Command palette selection leaking across opens; search count jitter; missing `focusVisibleStyle` on custom buttons.
+- About fallback reason no longer repeats the Win32 error code (`windows::core::Error` already renders `(0x…)`).
+
+## [0.1.3] - 2026-12-31
+
+### Changed
+- **Session restore reliability**: restored tabs and split panes now reserve fresh `tN`/`pN` ids (previously the first new tab reused `t1` and could collide with restored keys/pane ids), duplicate restored ids are re-generated, and each saved tab is restored independently so one malformed or unspawnable tab is skipped (with its partial sessions closed) instead of discarding the whole workspace.
+- **Scrollback limit applies live everywhere**: reloading config from disk now updates the scrollback limit of already-running sessions, matching the immediate-apply behavior of the Settings button and of saving config; UI ranges now match Rust exactly (font 8–48 px, line height 1.0–2.2, scrollback 100–200000, zoom 8–48).
+- **Config sanitization**: `AppConfig::sanitize` trims profile fields, drops empty commands/duplicate ids, falls back to auto-detection when all profiles are invalid, canonicalizes encoding aliases (`UTF-8`/`GB2312`/`cp936` → `utf8`/`gbk`/`auto`), and resets unknown theme ids to `system`.
+- **Settings polish**: Settings and About content columns are centered on wide windows; "立即检查更新" opens the About/update page instead of only showing a toast; About promotes the correct apply-update action; title-bar tabs clip cleanly instead of overlapping the toolbar when many tabs are open.
+- **Keybinding validation**: the shortcuts JSON editor now rejects unknown actions, malformed strokes (for example `crtl+shift+t`) and duplicate bindings with a specific inline error; an empty string disables a binding; saving normalizes the draft back to the persisted config.
+- **Profile creation**: startup arguments support single/double quotes and backslash escapes (quoted values stay one argument); encodings are validated and normalized (`utf8`/`gbk`/`auto` aliases accepted, unsupported values rejected); non-ASCII profile names get a safe `custom-shell-…` id.
+- **Paste guard safety**: the confirmation bar names the target shell, switching tabs/panes, splitting or closing the target cancels and discards the pending paste, and a new paste supersedes an older pending confirmation instead of leaving content buffered.
+- **Search bar state**: reopening search re-applies the previous query and count instead of leaving stale results; switching tabs closes the bar and clears highlights properly.
+- **Docs accuracy**: fixed scrollback export extension (`.txt`), status-bar transport labels in FAQ (`管道后备` / `ConPTY`), documented new UI ranges, quoted args, binding validation and paste-guard context cancellation.
+
+### Fixed
+- **Failed shell restart no longer bricks a pane**: the replacement process is spawned before replacing the live session, so if the profile/executable fails the current shell stays alive and usable.
+- **Settings toasts**: reset/reload/apply-display/default-profile/add-profile no longer overwrite error or accurate messages with a second unconditional success toast; appearance/keybinding drafts re-sync after reset or disk reload so a later "apply" cannot write stale values back.
+- **Close-confirmation modal keyboard trap**: Escape cancels and Enter confirms while the terminal has keyboard focus; terminal key presses are no longer leaked to the shell and global shortcuts are suspended while the modal is open.
+- **Minor reliability**: status bar shows `—` instead of `undefined×undefined` when metadata lacks grid size; unknown `theme:` command-palette ids are rejected with a Chinese toast instead of saving an unknown theme.
+
+## [0.1.2] - 2026-12-31
+
+### Changed
+- **Chinese-first documentation site**: the default site at `/nori/` now serves the Simplified Chinese home page and guides; the English site moved to `/nori/en/` and stays reachable from the nav language switcher. Legacy `/nori/zh/` bookmarks redirect to `/nori/`.
+- **Chinese-first installer**: the Inno Setup wizard now bundles the official Inno Setup 6.5+ Simplified Chinese messages (`installer/ChineseSimplified.isl`) as its primary language, with English kept as the second language (`ShowLanguageDialog=auto`: Chinese Windows picks Chinese automatically, other system languages show the picker).
+- **Website version single source**: the download heading and nav version badge are injected from `website/package.json` (`__NORI_VERSION__`) instead of hardcoded strings; release notes default version now comes from `nsh.json`, and Full Changelog links are derived from the previous CHANGELOG section.
+- **Chinese-first runtime copy**: remaining English user-facing errors in the Rust core (corrupt-config warning, profile validation, session lookup, paste/export, PTY spawn/read/write errors) are localized. Status bar shows `ConPTY` / `管道后备` and `UTF-8` / `GBK`; every update state has a Chinese label; the exited-shell card shows the configured close-pane shortcut.
+- **Website polish**: fixed `.nori-pillar` typography (markup uses `h3/p`, CSS targeted `strong/span`), added responsive breakpoints for download cards, shortcut grid, screenshot tabs and the hero on narrow/mobile widths; canonical and `hreflang` alternates (`zh-CN`, `en`, `x-default` → Chinese) are emitted for every page.
+
+### Fixed
+- **Settings keybinding list** rendered action ids (for example "Newtab") instead of the configured shortcuts; it now shows the real normalized binding or `未绑定`, and saving no longer shows a duplicate toast.
+- **Shell launch failures no longer crash the UI**: failed `Term.createSession` during startup, new tab, split or restart is caught, reported via a Chinese toast, and a recoverable "没有可用的终端会话" empty state offers to create a tab or open Shell settings.
+- **Exited shell card Enter-to-restart** now works as the card promises (previously only the restart button did); the card takes focus on click and Enter also restarts from the focused terminal input.
+- **Terminal keyboard/IME focus** now lands on the interactive terminal input itself (`term-input`) instead of the outer pane, so hardware keys and OS IME composition reach the intended view; global shortcuts are bound with `when: "always"` in terminal view (and stay `notEditing` in settings/about and input overlays) so `Ctrl+F`, `Ctrl+Shift+T` and friends keep working there.
+- **Reload config from disk** no longer always reports failure: the Rust reload command now returns `ok: true` and the UI reapplies the theme color scheme after reload; verified by the corrupt-config recovery test (banner + toast + reset).
+- **Deterministic tests**: `App.test.tsx` resets persisted config in `beforeAll`/`afterAll`, and covers keybinding-display, corrupt-config reload banner, broken-shell launch failure and the no-session empty state.
+- **Corrupt config warning** from Rust is now surfaced at boot (toast) and in Settings (notice banner) instead of being silently dropped; resetting defaults clears it.
+- **Welcome card** shows the user's actual keybindings; font presets no longer duplicate `Microsoft YaHei`; closing the active tab focuses the tab that slid into its slot (or the previous one at the end); command-palette selection wraps within the 40 visible rows; the multi-line paste pillar copy no longer swallows the `ESC[201~` example as a control character.
+
+## [0.1.1] - 2026-12-31
+
+### Changed
+- **Unified brand name everywhere**: GitHub repository renamed from `tiramission/myterm-nsh` to [`tiramission/nori`](https://github.com/tiramission/nori), official website moved to `https://tiramission.github.io/nori/` (VitePress base `/nori/`), application / MSIX identity unified to `io.github.tiramission.nori` (`nsh.json` `id` and `windows.identityName`), local development path documented as `C:\dev\nori`.
+- **Updater & release tooling endpoints**: Primary manifest URL is now `https://github.com/tiramission/nori/releases/latest/download/latest.json`, mirror fallback is `https://tiramission.github.io/nori/latest.json`, and release manifest / release notes / release workflow URLs point to `tiramission/nori`.
+- **Version strings sourced dynamically**: `TERM_PROGRAM_VERSION` and `nativeEngineInfo()` now use Rust `CARGO_PKG_VERSION` so they never drift from the package version.
+- **Release notes links**: Fixed the Full Changelog link template; releases now link to a valid compare or tag URL.
+
+### Migration notes
+- **MSIX identity change**: `0.1.0` MSIX used `io.github.tiramission.mytermnsh`; `0.1.1` uses `io.github.tiramission.nori`. If you installed the `0.1.0` MSIX, run `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` once before installing the `0.1.1` MSIX. Your `%APPDATA%\Nori` settings are preserved.
+- **Existing `0.1.0` portable / Inno installs**: They check the old `myterm-nsh` manifest URL, which GitHub automatically redirects to `tiramission/nori`; after upgrading to `0.1.1`, the client natively uses the `nori` repository and `/nori/` mirror endpoints.
+
+## [0.1.0] - 2026-12-31
+
+### Added
+- **Native Windows terminal core (NSH 0.12.0 Native backend)**: Win32 + Direct2D/DirectWrite rendering via a Rust `#[component] TerminalSurface` canvas — no web view DOM grid, no GPUI/TUI fallback targets.
+- **ConPTY with automatic pipe fallback**: Uses Windows ConPTY when available; automatically falls back to redirected Win32 pipes with a managed PowerShell REPL bootstrap when the OS console driver is unavailable. Supports `pwsh` (PowerShell 7), `powershell.exe`, `cmd.exe` and auto-detected WSL distributions, plus custom shell profiles (command, args, working directory, environment overrides).
+- **VT / ANSI engine in Rust**: 16/256/truecolor (`38;2` / `48;2`) colors, bold/italic/underline/reverse/dim/blink/strikethrough, cursor shapes & visibility (DECSCUSR), application cursor/keypad modes, bracketed paste (`2004`), alternate screen (`1049`/`47`), scroll regions (`DECSTBM`), scrollback ring buffer, OSC 0/2 window title, OSC 7 current working directory, OSC 52 clipboard, OSC 8 hyperlinks, DSR/DA replies, SGR mouse reporting (click/drag/wheel).
+- **Encoding & CJK handling**: UTF-8, GBK/CP936 and `auto` (UTF-8 first with GBK fallback) decoding before VT parsing so legacy `cmd` tools (`ipconfig`, `ping`) render cleanly; wide CJK cell widths, combining characters, monospace font stack with Microsoft YaHei / Segoe UI Emoji fallback.
+- **Workbench UI (TSX + signals)**:
+  - Multi-tab workspace (`Ctrl+Shift+T`, `Ctrl+Tab`, `Ctrl+Shift+Tab`) with live title/cwd display and active child close confirmation.
+  - Horizontal (`Ctrl+Shift+D`) and vertical (`Alt+Shift+D`) recursive split panes with draggable dividers, binary split tree in Rust, and pane focus navigation (`Alt+Arrow`).
+  - Command palette (`Ctrl+Shift+P`) with fuzzy filtering over all workbench actions and profiles.
+  - Scrollback search (`Ctrl+F`) with case sensitivity toggle, next/previous match navigation and highlight painting.
+  - Right-click context menu (copy, paste, paste selection, select all, clear screen, split, close, settings).
+  - Selection & clipboard: drag selection with smart trailing-space trimming, double-click word selection, `Ctrl+Shift+C`/`Ctrl+Shift+V`, smart `Ctrl+C` (copies selection or sends `^C`) and smart `Ctrl+V`.
+  - Multi-line paste safety guard with inline confirmation bar (preview, confirm or cancel), plus bracketed paste support on ConPTY.
+  - Settings center (`Ctrl+Alt+S`): font family/size/line height, 8 curated color themes (dark/light/system), cursor style & blink, default profile, scrollback limit, paste confirmations, keybinding editor, Explorer right-click menu toggle, auto-update toggle; instant apply and JSON persistence with corrupted-file recovery.
+  - Session restore (tabs, split layout, working directory, profile), first-run welcome card, About page with build info, open-source license list, diagnostics copy and update checker, structured file logging, and global error boundary with recovery actions.
+- **Profiles & encoding helpers**: Automatic shell detection (`pwsh`, Windows PowerShell, `cmd`, WSL distros via bounded UTF-16LE `wsl.exe -l -q` probing).
+- **Distribution & Windows integration**: Three package formats (per-user Inno Setup installer with zero UAC and HKCU Explorer context menu, portable `.zip` with `portable.flag` data isolation, and self-signed MSIX), shell exit placeholder with Enter-to-restart, `--cwd` command-line support.
+- **Self-update**: Ed25519-signed `latest.json` + detached `latest.json.sig` and per-asset SHA256 + signature checks; portable in-place swap with `data/` and `portable.flag` preservation, automatic backup and rollback on failure; Inno silent upgrade channel; MSIX package-aware update flow; GitHub Releases primary source with GitHub Pages mirror fallback and optional startup auto-check.
+- **Website & docs**: Bilingual (English / 简体中文) official site and documentation built with VitePress and deployed to GitHub Pages.
+
+### Known limitations
+- No commercial EV/OV code-signing certificate is used: Windows SmartScreen may show a warning on the Inno installer / portable exe ("More info → Run anyway"), and MSIX sideloading requires trusting the provided `Nori.cer` under `CurrentUser\TrustedPeople` (manual user action).
+- Window-level opacity adjustment is fixed at 100% because NSH 0.12.0's Win32 host does not expose layered-window alpha configuration to apps.
+- When the OS console driver is unavailable and Nori falls back to `pipe-fallback` (line-oriented `ReadLine()` loop with cooked prompt-line local echo), full line-editor navigation/history shortcuts from PSReadLine and Win32 console-handle-coupled native TUI apps (`vim.exe`, `less.exe` without ANSI mode) are limited; ANSI alternate-screen TUI applications and standard shell pipelines work normally. On healthy Windows 10/11 hosts and CI runners real ConPTY is used.

@@ -1,170 +1,152 @@
-# Nori — Product & Engineering Decision Log
+# Nori 产品与工程决策记录
 
-Every major product, naming, visual and technical trade-off is made autonomously (unattended mandate) and recorded here.
+> 中文为主文档；英文版见 [DECISIONS.en.md](DECISIONS.en.md)。所有重大产品、命名、视觉与技术权衡均在授权范围内自主决策并记录于此。
 
-## ADR-001 — Brand name: **Nori**
-- **Decision**: Product name **Nori** (`Nori.exe`), bundle/package id `io.github.tiramission.nori`, executable repository `tiramission/nori`.
-- **Rationale**: 4 letters, memorable in both English and Chinese contexts (海苔 / 极光之美谐音联想), clean ASCII identifier, pairs naturally with the aurora visual motif and "northern light" speed associations. Name chosen *before* implementation and applied consistently across window title, `nsh.json`, installer AppId, MSIX manifest, updater user-agent and docs.
+## ADR-001 — 品牌名：**Nori**
+- **决策**：产品名 **Nori**（`Nori.exe`），包标识 `io.github.tiramission.nori`，仓库 `tiramission/nori`。
+- **理由**：四个字母，中英文语境都易记（海苔 / 极光之意），纯 ASCII 标识符，与极光视觉母题和"北极光"速度联想契合。名称在实现前确定，并统一用于窗口标题、`nsh.json`、安装器 AppId、MSIX 清单、更新器 User-Agent 与全部文档。
 
-## ADR-002 — Brand identity & visual language
-- **Logo**: Deep slate rounded-square (`#0B1020` → `#131D33`), aurora light-curtain arc (`#38BDF8` → `#2DD4BF` → `#818CF8`), geometric shell prompt `>_` (`›` chevron + pill cursor). Vector source in `assets/icon.svg`.
-- **Surfaces**: Solid, crisp, Windows 11 Fluent-aligned solid surfaces — no stacked translucent glass. Dark default theme uses slate `#0B1020`/`#111827`/`#1E293B` with `#38BDF8` accent; light theme uses `#F8FAFC`/`#FFFFFF`/`#E2E8F0` with `#0284C7` accent. 8 curated color schemes bundled from a single source of truth `themes/palettes.json` (embedded by Rust for the 16 ANSI colors and code-generated into TS for UI chrome tokens).
-- **Typography**: Terminal defaults to detected monospace stack (`Cascadia Mono` → `JetBrains Mono` → `Consolas`) plus `Microsoft YaHei` for CJK and `Segoe UI Emoji` for emoji. UI uses system UI stack (`Segoe UI Variable` / `Segoe UI` / `Microsoft YaHei UI`).
+## ADR-002 — 品牌识别与视觉语言
+- **Logo**：深石板圆角方块（`#0B1020` → `#131D33`），极光弧带（`#38BDF8` → `#2DD4BF` → `#818CF8`），几何 Shell 提示符 `>_`（`›` 折角 + 胶囊光标）；矢量源文件 `assets/icon.svg`。
+- **界面表面**：干净利落的 Windows 11 Fluent 风格实色表面，不叠加半透明玻璃。默认深色主题使用石板色 `#0B1020`/`#111827`/`#1E293B` 配 `#38BDF8` 强调色；浅色主题使用 `#F8FAFC`/`#FFFFFF`/`#E2E8F0` 配 `#0284C7` 强调色。八套配色统一维护在 `themes/palettes.json`（Rust 内嵌 16 色 ANSI，TS 侧生成 UI 令牌）。
+- **字体**：终端默认字体栈 `Cascadia Mono` → `JetBrains Mono` → `Consolas`，CJK 回退 `Microsoft YaHei`，emoji 回退 `Segoe UI Emoji`；界面使用系统 UI 字体栈（`Segoe UI Variable` / `Segoe UI` / `Microsoft YaHei UI`）。
 
-## ADR-003 — TSX shell + Rust core, native Direct2D Canvas rendering
-- **Decision**: All workbench chrome (tab strip, split panes, command palette, scrollback search bar, settings view, about/update modal, context menus, exit overlay, error boundary) is written in TSX using NSH signals (`signal`/`computed`/`effect`/`mount`). All terminal state and drawing runs in Rust (`nori-native`).
-- **Why not DOM `<View>` grid per cell**: Thousands of cells per pane would cross the JS bridge and instantiate thousands of nodes. Instead, a single Rust `#[component] TerminalSurface` renders the grid directly via NSH `canvas(painter)` which records a **Direct2D command list** drawn with `IDWriteTextLayout` + `IDWriteFontFallback` (CJK and color emoji fallback included). Rust reads ConPTY on background threads, parses VT, updates the grid, and bumps a generation counter; a 16 ms owner-scoped timer inside Rust triggers canvas repaint only when the frame changed or cursor blink toggled.
-- **Input & IME**: A 2px-wide focusable proxy `<View>` positioned at the cursor's pixel coordinates receives `onKeyDown` (via `captureKeys` list so IME `VK_PROCESSKEY` and non-captured text stay distinct), `onTextInput` and `onCompositionChange`. Positioning this proxy at `(col*cellWidth, row*lineHeight)` causes Windows' native `ImmGetCompositionWindow` / candidate list placement to track the cursor. Inline composition text is also drawn directly on the canvas.
+## ADR-003 — TSX 外壳 + Rust 核心，原生 Direct2D 画布渲染
+- **决策**：全部工作台界面（标签栏、分屏、命令面板、回滚搜索、设置中心、关于/更新视图、右键菜单、退出占位卡、错误边界）使用 TSX + NSH signals（`signal`/`computed`/`effect`/`mount`）；全部终端状态与绘制在 Rust（`nori-native`）中完成。
+- **为何不逐格 `<View>`**：每面板数千单元格跨 JS 桥并实例化数千节点不可接受。单个 Rust `#[component] TerminalSurface` 通过 NSH `canvas(painter)` 记录 **Direct2D 绘制指令列表**，以 `IDWriteTextLayout` + `IDWriteFontFallback` 绘制（含 CJK 与彩色 emoji 回退）。Rust 后台线程读取 ConPTY、解析 VT、更新网格并递增代际计数；组件内 16ms 定时器仅在帧变化或光标闪烁相位变化时触发重绘。
+- **输入与 IME**：位于光标像素坐标的 2px 可聚焦代理 `<View>` 接收 `onKeyDown`、`onTextInput` 与 `onCompositionChange`，使 Windows 原生 `ImmGetCompositionWindow` 候选窗跟随光标；组合串同时直接绘制在画布上。
 
-## ADR-004 — Portable & standard data paths without touching NSH internal storage
-- **Decision**: `portable.flag` next to `Nori.exe` selects **Portable Mode**: all config, session state and logs live under `<exe_dir>\data\` (`data\config.json`, `data\session.json`, `data\logs\`). Without `portable.flag`, **Standard Mode** uses `%APPDATA%\Nori` for config/session and `%LOCALAPPDATA%\Nori\logs` for logs.
-- **Logger isolation**: NSH's default logger writes to `%APPDATA%\<app_id>\logs\app.log` unless the app installs its own logger first. `ext/nori-native` registers a pre-`main` CRT initializer (`.CRT$XCU` function pointer section) that calls `nsh_engine::logging::install` with `LogOptions { directory: Some(resolved_logs_dir), .. }`. Since NSH's logger is a `OnceLock`, ours wins and NSH itself never creates an `%APPDATA%` folder in portable mode. TSX never calls NSH `Storage` (`storage` / `storage.json`); all persistence goes through Rust `std::fs` using resolved `AppPaths`.
+## ADR-004 — 便携与标准数据路径，不触碰 NSH 内部存储
+- **决策**：`Nori.exe` 同级存在 `portable.flag` 时进入**便携模式**，配置、会话与日志全部落在 `<exe_dir>\data\`；否则**标准模式**配置/会话在 `%APPDATA%\Nori`，日志在 `%LOCALAPPDATA%\Nori\logs`。
+- **日志隔离**：`ext/nori-native` 通过 `.CRT$XCU` 预初始化在 NSH 默认日志前安装自有 logger，便携模式下不生成任何 `%APPDATA%` 目录；TSX 从不调用 NSH `Storage`，全部持久化经由 Rust `std::fs` 与 `AppPaths`。
 
-## ADR-005 — Encoding: decode to UTF-8 before VT parsing
-- **Rationale**: Legacy Windows tools (`cmd.exe` running `ipconfig` or `ping`) emit CP936/GBK bytes whose trail bytes (`0x40`–`0x7E`, including `[`) would be misread as ANSI CSI sequences if fed raw into a VT parser.
-- **Decision**: Reader thread decodes raw PTY bytes through a streaming profile encoding (`utf8`, `gbk`, or `auto` which tries streaming UTF-8 and falls back to GBK on invalid sequences) into clean UTF-8 bytes, then feeds the VT state machine. Input typed into the terminal is encoded back to UTF-8 or GBK according to profile setting.
+## ADR-005 — 编码：先解码为 UTF-8 再进入 VT 解析
+- **理由**：老式 Windows 工具（`cmd.exe` 的 `ipconfig`/`ping`）输出 CP936/GBK 字节，其尾字节（`0x40`–`0x7E`，含 `[`）若直接送入 VT 解析器会被误判为 ANSI CSI 序列。
+- **决策**：读线程先按配置编码（`utf8`、`gbk` 或 `auto`：优先流式 UTF-8，遇到非法序列回退 GBK）解码为干净 UTF-8，再送入 VT 状态机；键入内容按配置反向编码为 UTF-8 或 GBK。
 
-## ADR-006 — Split tree state machine in Rust
-- **Decision**: Binary split tree operations (split leaf horizontally/vertically with ratio, close node and collapse parent into sibling, clamp ratio `[0.15, 0.85]`, directional neighbor focus lookup, serialize/restore JSON) are implemented as pure Rust functions with unit tests and exposed synchronously on `Term` (`splitTreeJson`, `closeSplitJson`, `setSplitRatioJson`, `splitNeighborJson`). TSX holds the serialized tree in a `signal` and renders it. This keeps tree invariants testable in pure Rust and identical across tabs.
+## ADR-006 — Rust 中的分屏树状态机
+- **决策**：二叉分屏树操作（水平/垂直分屏与比例、关闭节点并折叠父节点、比例钳制 `[0.15, 0.85]`、方向相邻焦点查找、JSON 序列化/恢复）以纯 Rust 函数实现并单测，在 `Term` 上同步暴露（`splitTreeJson`、`closeSplitJson`、`setSplitRatioJson`、`splitNeighborJson`）。TSX 仅持有序列化树 signal 并渲染，保证跨标签一致且不变量可测。
 
-## ADR-007 — Self-update: self-hosted Ed25519 + SHA256 protocol and per-channel strategies
-- **Why not rely solely on NSH built-in updater**: NSH 0.12.0's built-in updater replaces only `exe` + `app.json` from a zip and does not preserve `portable.flag`/`data/`, nor handle Inno `/VERYSILENT` or MSIX package updates. Prompt explicitly permits self-implementing on/around the official protocol.
-- **Format**: `latest.json` contains `version`, `notes`, `channel`, `publishedAt` and `assets` (`portable`, `inno`, `msix` entries with `url`, `sha256`, `size`). `latest.json.sig` is a standard base64 **Ed25519** signature over the exact raw bytes of `latest.json` (generated by `nsh keygen` keypair, signed in CI via Node `crypto` PKCS#8 Ed25519, verified in Rust via `ed25519-dalek` v2).
-- **Sources**: Primary `https://github.com/tiramission/nori/releases/latest/download/latest.json` (+ `.sig`), fallback mirror `https://tiramission.github.io/nori/latest.json` (+ `.sig`). Local override env `NORI_UPDATE_MANIFEST_URL` is accepted **only** for `https://` or `http://127.0.0.1` / `http://localhost` (loopback testing) to prevent HTTP downgrade attacks.
-- **Channels**:
-  - **Portable zip**: Download → SHA256 check → extract to temp staging dir → strip any `data/` or `portable.flag` inside zip → spawn hidden (`CREATE_NO_WINDOW`) PowerShell helper script that waits for old PID to exit, backs up existing files to temp backup dir, moves staged files in, explicitly preserves `portable.flag` and `data/`, launches new exe; on failure restores backup and launches old exe.
-  - **Inno installer**: Download `setup.exe` → SHA256 verify → launch `setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` (`CREATE_NO_WINDOW` not needed for installer GUI itself, flags suppress all UI) after app exit; helper script waits for installer exit code and relaunches app.
-  - **MSIX**: Detect MSIX packaging via `GetCurrentPackageFullName()` (error `APPMODEL_ERROR_NO_PACKAGE` = unpackaged). Never overwrite exe inside MSIX sandbox. Download `.msix` and offer install via Windows package manager (`Add-AppxPackage` script in `CREATE_NO_WINDOW` powershell after user confirmation). Logic and command construction unit-tested.
+## ADR-007 — 自更新：自托管 Ed25519 + SHA256 协议与分渠道策略
+- **为何不直接用 NSH 内置更新器**：NSH 0.12.0 内置更新仅替换 `exe` 与 `app.json`，不保留 `portable.flag`/`data/`，也不支持 Inno `/VERYSILENT` 与 MSIX 包更新。
+- **格式**：`latest.json` 含 `version`、`notes`、`channel`、`publishedAt`、`assets`（`portable`/`inno`/`msix` 各自 `url`、`sha256`、`size` 与 Ed25519 签名）；`latest.json.sig` 是对 `latest.json` 原始字节的标准 base64 **Ed25519** 分离签名（CI 用 Node `crypto` PKCS#8 签名，Rust 用 `ed25519-dalek` v2 验证）。
+- **来源**：主源 `https://github.com/tiramission/nori/releases/latest/download/latest.json`（含 `.sig`），回退镜像 `https://tiramission.github.io/nori/latest.json`（含 `.sig`）。`NORI_UPDATE_MANIFEST_URL` 仅接受 `https://` 或 `http://127.0.0.1` / `localhost`，防止明文降级。
+- **渠道**：
+  - **便携 zip**：下载 → 校验 SHA256/签名 → 解压到临时暂存目录（剔除包内 `data/`/`portable.flag`）→ 隐藏窗口（`CREATE_NO_WINDOW`）PowerShell 助手等待旧进程退出 → 备份旧文件 → 换入新文件并**保留 `portable.flag` 与整个 `data/`** → 失败回滚并重启旧版。
+  - **Inno 安装版**：下载并校验 `setup.exe` → 退出主程序后以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 原地升级 → 助手等待退出码并重启。
+  - **MSIX**：以 `GetCurrentPackageFullName()` 判断包身份，绝不覆盖沙盒内 exe；下载 `.msix` 后经用户确认由 Windows 包管理器（隐藏窗口 `Add-AppxPackage`）安装；命令构造有单测覆盖。
 
-## ADR-008 — Distribution naming & website download links
-- **Decision**: Release assets carry versioned canonical names:
-  - `Nori-<ver>-setup.exe`
-  - `Nori-<ver>-windows-x86_64.zip` (contains `Nori.exe`, `nsh/`, and empty `portable.flag` at zip root)
-  - `Nori-<ver>-windows-x86_64.msix`
-  - `Nori.cer` (public certificate for MSIX sideload trust), `latest.json`, `latest.json.sig`, `SHA256SUMS.txt`
-  - Fixed-name convenience aliases `Nori-setup.exe`, `Nori-portable.zip`, `Nori.msix` are uploaded alongside versioned files so `releases/latest/download/<name>` links never break across versions. `latest.json` uses full versioned `releases/download/v<ver>/...` URLs. Website download buttons point to `releases/latest/download/` alias URLs (verified live) and also read version from `latest.json` for labels.
+## ADR-008 — 发行包命名与官网下载链接
+- **决策**：发布资产使用带版本号的规范文件名：`Nori-<ver>-setup.exe`、`Nori-<ver>-windows-x86_64.zip`（含 `Nori.exe`、`nsh/` 与 zip 根目录空 `portable.flag`）、`Nori-<ver>-windows-x86_64.msix`，并附 `Nori.cer`、`latest.json`、`latest.json.sig`、`SHA256SUMS.txt`。同时上传固定名别名 `Nori-setup.exe`、`Nori-portable.zip`、`Nori.msix`，保证 `releases/latest/download/<name>` 跨版本不失效；`latest.json` 内使用完整版本化 URL。官网下载按钮指向别名 URL，版本标签来自单一版本源。
 
-## ADR-009 — Code signing honesty & privacy
-- **Decision**: No commercial EV/OV code-signing certificate is purchased. MSIX packages are signed with a self-signed code-signing certificate (`CN=Nori`), `.cer` attached to each release. Website and release notes explicitly explain SmartScreen "More info → Run anyway" for installer/portable and `Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople` for MSIX. Automated scripts **never** import certificates into the user's machine trust store. **Zero telemetry** is collected; the only outbound network requests are update checks/downloads to GitHub (and mirror Pages host), and only when enabled or manually triggered.
-## ADR-010 — ConPTY fallback transport and deterministic pipe REPL lifecycle
-- **Context**: Nori prefers Windows `CreatePseudoConsole` (ConPTY). On some sandboxes / hardened hosts `CreatePseudoConsole` fails with `0x80070006` (`ERROR_INVALID_HANDLE`); on those systems Nori automatically falls back to redirected Win32 pipes (`transport="pipe-fallback"`), while real Windows 10/11 systems and GitHub `windows-latest` runners use ConPTY. CI explicitly runs ConPTY-only smoke tests with `NORI_REQUIRE_REAL_CONPTY=1` so fallback never masks ConPTY regressions.
-- **Pipe fallback shell loop**: For PowerShell profiles over pipes Nori launches `pwsh -NoLogo [-NoProfile] -Command <PIPE_PS_BOOTSTRAP>`. The bootstrap loop skips whitespace-only lines (re-issuing `PS <cwd>> `), sets `[Console]::InputEncoding`/`OutputEncoding` to UTF-8, isolates child process stdin with `$null | & { Invoke-Expression ... } 2>&1` so native children (e.g. `ping`, `ssh`, Python) cannot steal subsequent command lines from `ReadLine()`, and normalizes line endings to `\r\n`. For `exit [code]` in pipe fallback it calls a tiny C# `NtTerminateProcess(GetCurrentProcess(), code)` helper so the process terminates immediately with the exact numeric exit code even after interrupted native children (PowerShell's graceful `-Command` unwind can otherwise wait indefinitely on redirected handles).
-- **Ctrl+C in pipe fallback**: Byte `0x03` invokes `interrupt_child()` (terminates non-console descendant processes of the session shell, never `conhost`/`openconsole`/`csrss`) and strips `0x03` from the bytes written to stdin (PowerShell `ReadLine` on a non-console pipe treats `0x03` as a literal character or line terminator otherwise).
-- **Reader loop broken-pipe finalization (critical bug fixed)**: When a child process exits on a pipe, `PeekNamedPipe`/`ReadFile` reports `ERROR_BROKEN_PIPE` (`Err`). An earlier `Err(_) => break 'outer` jumped directly to handle cleanup and skipped setting `running = false`, `exit_code` and `has_child = false`, leaving sessions reporting `running: true` forever even after the OS process had already exited. Every exit path of `reader_loop` (broken pipe, child exit grace period, explicit close) now runs a unified finalization block: best-effort drain of remaining pipe bytes, stream decoder flush, grid touch, `s.running = false`, `s.exit_code = pty.exit_code()` (with a bounded 400 ms grace wait for the kernel to publish exit status on abrupt pipe break), and `s.has_child = false`. This also applies to real ConPTY sessions whose output pipe closes abruptly.
+## ADR-009 — 代码签名如实披露与隐私
+- **决策**：不购买商业 EV/OV 代码签名证书。MSIX 使用自签名代码签名证书（`CN=Nori`），每个 Release 附 `Nori.cer`。官网与 Release Notes 明确说明 SmartScreen「更多信息 → 仍要运行」以及 MSIX 需用户手动 `Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople`。自动化脚本**绝不**导入证书到系统信任库。**零遥测**：唯一外联是更新检查与下载（GitHub Releases 及官网镜像），且仅在用户启用或手动触发时发生。
 
-## ADR-011 — Native TerminalSurface frame batching and component reuse
-- **Decision**: Terminal drawing is a single Rust `#[component] TerminalSurface` using NSH `canvas(painter)` on the native Win32 Direct2D/DirectWrite host — never DOM/View-per-cell. Background ConPTY reader threads parse VT and bump a per-session generation counter; a 16 ms timer coalesces bursts so rendering never exceeds 60 fps. High-throughput reader bursts yield after a 10 ms budget (`sleep(500µs)`) so UI lock acquisitions never starve (measured: 100,000 lines complete in ~15 s including Ctrl+C interruption and buffer export in `nsh test`, and ~6 s in pure engine tests).
-- **IME**: The focusable proxy `<View>` tracks cell cursor pixel coordinates and calls Rust `set_ime_cursor_pos` (recording client anchor and invoking `ImmSetCompositionWindow` when an HIMC/window is present); composition string is drawn on canvas in an inline preview strip so headless tests and users both get visible feedback.
+## ADR-010 — ConPTY 回退传输与确定性管道 REPL 生命周期
+- **背景**：优先使用 `CreatePseudoConsole`（ConPTY）；在部分沙箱/受限宿主上返回 `0x80070006`，此时自动回退重定向管道（`transport="pipe-fallback"`）。CI 以 `NORI_REQUIRE_REAL_CONPTY=1` 强制真实 ConPTY 冒烟测试，避免回退掩盖回归。
+- **管道回退 Shell 循环**：PowerShell 配置以 `pwsh -NoLogo [-NoProfile] -Command <PIPE_PS_BOOTSTRAP>` 启动；引导循环跳过纯空白行、设置 UTF-8 输入输出编码、用 `$null | & { Invoke-Expression ... } 2>&1` 隔离子进程 stdin，避免 `ping`/`ssh`/Python 抢占后续 `ReadLine()` 输入，并将行尾规范为 `\r\n`；`exit [code]` 通过小型 C# `NtTerminateProcess` 以精确退出码立即终止。
+- **管道回退 Ctrl+C**：字节 `0x03` 触发 `interrupt_child()`（仅终止会话 Shell 的非控制台后代进程，绝不碰 `conhost`/`openconsole`/`csrss`），并从写入 stdin 的字节中剥离 `0x03`（避免被 `ReadLine` 当作普通字符或行结束）。
+- **读线程断管收尾（关键修复）**：所有退出路径（断管、子进程退出宽限、显式关闭）统一执行收尾：尽力排空残余管道字节、刷新流解码器、触碰网格、设置 `running = false`、`exit_code = pty.exit_code()`（断管时有界等待 400ms 让内核发布退出状态）与 `has_child = false`，避免会话永久停留在 `running: true`。
 
-## ADR-012 — Signed update manifest + detached signature and mirror fallback
-- **Decision**: Manifest `latest.json` is signed by a detached base64 Ed25519 signature stored in `latest.json.sig` over exact raw JSON bytes, and each asset additionally carries per-asset `sha256`, `size` and Ed25519 `signature` inside `latest.json`. Release signing scripts (`scripts/make-manifest.mjs`, Node built-in `crypto`) verify private/public key correspondence with embedded `keys/release.pub` and self-verify every signature before writing. Client verifies `latest.json.sig` with `ed25519-dalek` before parsing, verifies SHA256 and Ed25519 asset signatures after download, and restricts env-overridden manifest URLs to `https://` or `http://127.0.0.1`/`localhost`.
-- **Mirrors & CI deployment**: Primary manifest `https://github.com/tiramission/nori/releases/latest/download/latest.json`; automatic mirror fallback to `https://tiramission.github.io/nori/latest.json` (+ `.sig`) for mainland China networks. `pages.yml` mirrors `latest.json`/`latest.json.sig` into `website/public/` on every build. Because `GITHUB_TOKEN` release events do not cascade into other workflows, `release.yml` explicitly dispatches `pages.yml` via the GitHub API after publishing a stable release.
+## ADR-011 — 原生 TerminalSurface 帧批处理与组件复用
+- **决策**：终端绘制是单个 Rust `#[component] TerminalSurface`，在原生 Win32 Direct2D/DirectWrite 宿主上使用 `canvas(painter)`，绝不逐格 DOM/View。后台 ConPTY 读线程解析 VT 并递增每会话代际计数；16ms 定时器合并突发输出，渲染不超过 60fps。高吞吐读突发在 10ms 预算后主动让出（`sleep(500µs)`），避免 UI 锁饥饿（10 万行在 `nsh test` 中约 15 秒完成，含 Ctrl+C 中断与缓冲导出；纯引擎测试约 6 秒）。
+- **IME**：可聚焦代理 `<View>` 跟踪光标单元格像素坐标并调用 Rust `set_ime_cursor_pos`（记录客户端锚点并在有 HIMC/窗口时调用 `ImmSetCompositionWindow`）；组合串以画布内联预览条绘制，无头测试与真实用户都可见反馈。
 
-## ADR-013 — Honest disclosure on window opacity on NSH 0.12 Win32
-- **Decision**: NSH 0.12.0's native Win32 host does not expose a public window-level alpha / layered window API for app code. Rather than shipping an unreliable DWM hack or a non-functional slider, `AppConfig.windowOpacity` remains a schema field fixed to `1` and Settings UI displays a clear 100% label with an explicit note that native window transparency is not supported by the current NSH Win32 runtime.
+## ADR-012 — 签名更新清单 + 分离签名与镜像回退
+- **决策**：`latest.json` 由 `latest.json.sig` 中的 base64 Ed25519 分离签名保护（覆盖精确原始字节），每个资产在清单内另带 `sha256`、`size` 与 Ed25519 `signature`。发布签名脚本（`scripts/make-manifest.mjs`，Node 内置 `crypto`）先核对私钥/公钥与内嵌 `keys/release.pub` 的对应关系并自验所有签名；客户端解析前先验 `latest.json.sig`，下载后验 SHA256 与资产签名，环境变量覆盖仅限 `https://` 或 `127.0.0.1`/`localhost`。
+- **镜像与 CI 部署**：主源为 GitHub Releases，自动回退官网 Pages 镜像以改善中国大陆网络可达性；`pages.yml` 每次构建把 `latest.json`/`.sig` 镜像进 `website/public/`。由于 `GITHUB_TOKEN` 触发的 release 事件不会级联其他工作流，`release.yml` 在发布稳定版后通过 GitHub API 显式派发 `pages.yml`。
 
-## ADR-014 — Zero private precompiled binaries and no vendored proprietary blobs
-- **Decision**: Nori depends only on crates.io Rust dependencies, NSH 0.12.0's own official release/runtime components, and Windows inbox system APIs (`kernel32`, `advapi32`, `d2d1`, `dwrite`, etc.). We deliberately do **not** bundle a custom `conpty.dll` (`openconsole.exe`) or private `.lib` files: `CreatePseudoConsole` comes from the OS (Windows 11 / Windows 10 1809+), and pipe-fallback handles environments where the OS console driver is unavailable. All builds compile from clean source on `windows-latest` GitHub Actions runners.
+## ADR-013 — 如实披露 NSH 0.12 Win32 上的窗口不透明度
+- **决策**：NSH 0.12.0 Win32 宿主未暴露公开的窗口级 alpha / 分层窗口接口。与其交付不可靠的 DWM hack 或无效滑块，`AppConfig.windowOpacity` 保留为固定 `1` 的字段，设置页明确显示 100% 并说明当前 NSH Win32 运行时不支持原生窗口透明。
 
-## ADR-015 — Minimal capabilities, test bridge and offscreen Direct2D verification
-- **Decision**: `nsh.json` requests minimal capabilities: window `kinds: ["normal"]`, `max: 4`, `clipboard: true`, and host channel prefix `"nori-*"` only — no GPUI/TUI/web components, no filesystem/network broad permissions beyond app data directories. Automated testing uses:
-  - Pure Rust unit tests for VT, wide chars, encoding, config/paths, split tree and Ed25519/SHA256 update verification (`cargo test`).
-  - NSH headless integration tests (`nsh test App.test.tsx --target windows --headless`) using an in-process host message bridge (`App.test.tsx` ↔ `src/testBridge.ts`) to drive real terminal sessions and TSX UI actions without `SendKeys`/`SendInput` or focus stealing.
-  - Real Direct2D rendering screenshots captured via `app.screenshot(...)` inside NSH's offscreen/headless native renderer (`docs/screenshots/*.png`), reused verbatim by `README.md` and the official website. Local offscreen headless runs render real Direct2D command lists to PNG without popping foreground windows on the user's desktop.
+## ADR-014 — 零私有预编译二进制、零专有 blob
+- **决策**：Nori 仅依赖 crates.io Rust 依赖、NSH 0.12.0 官方发布/运行组件和 Windows 内置系统 API（`kernel32`、`advapi32`、`d2d1`、`dwrite` 等）。刻意不打包自定义 `conpty.dll`（`openconsole.exe`）或私有 `.lib`：`CreatePseudoConsole` 来自系统（Windows 11 / Windows 10 1809+），管道回退覆盖控制台驱动不可用的环境。全部构建在 `windows-latest` 上从干净源码编译。
 
-## ADR-016 — Scoped `${homeDir}/.nori-test-bridge` file channel for `--target windows` tests
-- **Context**: `nsh test` in default mode runs a headless engine inside the test process, so `app.host.send` → `host.on` → `host.call` ↔ `app.host.calls()` works directly (and `nsh.json` grants `host: ["nori-*"]`). However `app.screenshot()` only draws real pixels on a real platform target (`a headless run draws nothing`). Under `nsh test --target windows --headless`, the app runs in a real Windows native host process: `open(entry, { host: { handlers } })` and `host.handlers` are rejected on targets, `app.host.calls()`/`posts()` only report `open`'s `host.handlers` names, and `nori-native` Rust module methods are not callable from the test VM (`module runs in the app on the host`).
-- **Decision**: Keep the `host` bridge path unchanged for headless `App.test.tsx` (so CI's `App.test.tsx` tests are unaffected), and add a small atomic-file bridge for `NativeShot.test.tsx` on `--target windows`: test writes `req-<id>.tmp` then renames to `req-<id>.json`; the app polls the bridge directory every 25 ms, executes `handle(msg)` (the same handler used by `host.on`), and writes `res-<id>.json` atomically.
-- **Capability scope**: `nsh.json` declares `homeDir: true` and `fs: { read: ["${homeDir}/.nori-test-bridge"], write: ["${homeDir}/.nori-test-bridge"] }`. Both the test VM and app process run under the same OS user on the same machine, so both resolve the exact same absolute bridge directory without hardcoding `C:\...` (platform-specific roots trigger `nsh check` warnings and break cross-platform checks). Network capabilities are **not** granted to JS/TSX, and all production ConPTY/PTY, config, registry and update network I/O continues to run inside the Rust extension.
+## ADR-015 — 最小权限、测试桥与离屏 Direct2D 验证
+- **决策**：`nsh.json` 仅申请最小权限：窗口 `kinds: ["normal"]`、`max: 4`、`clipboard: true`、宿主通道前缀 `"nori-*"`；不含 GPUI/TUI/web 组件，无超出应用数据目录的宽泛文件/网络权限。自动化测试包括：
+  - 纯 Rust 单测覆盖 VT、宽字符、编码、配置/路径、分屏树、主题对比度与 Ed25519/SHA256 更新校验；
+  - NSH 无头集成测试（`nsh test App.test.tsx --headless`）通过进程内宿主消息桥驱动真实终端会话与 TSX 动作，无需 `SendKeys`/`SendInput`，不抢焦点；
+  - 真实 Direct2D 渲染截图由 NSH 离屏原生渲染器中的 `app.screenshot(...)` 生成（`docs/screenshots/*.png`），供 `README.md` 与官网原样复用，不弹出前台窗口。
 
-## ADR-017 — Cooked prompt-line local echo in PipeFallback
-- **Context**: Redirected pipes have no conhost line editor. With PowerShell's `[Console]::In.ReadLine()` loop (`PIPE_PS_BOOTSTRAP`), characters written by the user are buffered inside `ReadLine()` and are not echoed until the child writes output, causing typed commands to appear invisible while typing and prompts (`PS C:\...>`) to pile up on adjacent lines. Sending `0x03` or fake `^C` locally on Ctrl+C would also desynchronize the local `grid` cursor from the buffered `ReadLine()` input state.
-- **Decision**: In `engine.rs`, track `pipe_local_echo` on each session's reader thread (evaluated after VT parsing): enabled only for non-ConPTY sessions, not in alternate screen, when the cursor line's trimmed text ends with `>` (PowerShell prompt) or profile shell prompt is active. Only printable non-escape input in `write_input`, `write_key` (printable & Enter), and confirmed `paste` passes through `pipe_local_echo_text` (a scratch `VtParser` writing into the real `grid`, so width-2 CJK wrapping, colors and scrollback stay consistent). Enter echoes `\r\n` and disarms local echo until the next prompt arrives from child output; Backspace performs `\x08 \x08`; Ctrl+C does not locally print `^C` or newline — it goes through `pty.write` (`0x03` stripped, `interrupt_child()` terminates foreground child processes) and the child/bootstrap produces the prompt. Input line editing (left/right arrows, history) in `pipe-fallback` remains line-based without readline cursor editing; real line editing is provided by PSReadLine over ConPTY.
+## ADR-016 — 为 `--target windows` 测试提供受限 `${homeDir}/.nori-test-bridge` 文件通道
+- **背景**：默认无头模式下 `app.host.send` ↔ `host.call` 可直接工作，但 `app.screenshot()` 只有在真实平台目标上才绘制真实像素。`nsh test --target windows --headless` 下应用运行在真实 Windows 宿主进程，`host.handlers` 与 `nori-native` Rust 方法无法从测试 VM 直接调用。
+- **决策**：无头 `App.test.tsx` 继续使用 `host` 桥；为 `NativeShot.test.tsx` 增加小型原子文件桥：测试写 `req-<id>.tmp` 再改名为 `req-<id>.json`，应用每 25ms 轮询桥目录、执行与 `host.on` 相同的 `handle(msg)`、原子写回 `res-<id>.json`。
+- **权限范围**：`nsh.json` 声明 `homeDir: true` 与 `fs` 读写仅限 `${homeDir}/.nori-test-bridge`；测试 VM 与应用进程同用户同机，自然解析到同一目录，不硬编码平台路径。JS/TSX 不获得网络权限，全部生产 I/O 仍在 Rust 扩展内。
 
-## ADR-018 — Native canvas exact viewport background, batched font/color ops and ANSI fixture discipline
-- **Context**: On NSH's native Direct2D canvas (`canvas(painter)`), issuing `.font(...)`/`.fill_color(...)` per character or painting oversized background rects (`32768px`) produced stale glyph/background artifacts in offscreen frame capture; meanwhile `PIPE_PS_BOOTSTRAP` pipes PowerShell command output through `... 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "`r`n") }`.
-- **Decision**:
-  - In `surface.rs`, track canvas width/height via `.on_layout` signals and fill the exact `(0, 0, vw, vh)` terminal background. Pre-compute the 4 attribute font CSS strings once per frame and cache `last_font`/`last_fg` so `.font()` / `.fill_color()` are only called on changes while `fill_rect`/`fill_text` run per run/cell.
-  - Measured pipeline behavior on Windows PowerShell / PowerShell 7: `Out-String -Stream` does not split strings on bare LF (`0x0A`), and calling `[Console]::Out.Write` inside `Invoke-Expression` can drop string payload because of PowerShell's internal pipeline writer, whereas emitting strings via `Write-Output` / normal expression output preserves ANSI `ESC` bytes. Fixtures therefore emit one string per line via `Write-Output` (letting `ForEach-Object` append `\r\n` so every line returns to column 0 cleanly, without needing `LNM`), clear screen with `ESC[2J ESC[H`, and `NativeShot.test.tsx` invokes short script paths under `tests/fixtures/` so command-line echoes never pollute search or hero screenshots.
+## ADR-017 — PipeFallback 中的熟行本地回显
+- **背景**：重定向管道没有 conhost 行编辑器。PowerShell `[Console]::In.ReadLine()` 循环下用户键入被缓冲在 `ReadLine()` 内，直到子进程输出才回显，导致输入"看不见"。本地伪造 Ctrl+C 还会让网格光标与 `ReadLine()` 缓冲状态失步。
+- **决策**：`engine.rs` 在读线程按 VT 解析后的状态跟踪 `pipe_local_echo`：仅对非 ConPTY、非副屏、光标行去空白后以 `>` 结尾（PowerShell 提示符）时启用。仅可打印非转义输入（`write_input`、`write_key` 的可打印键与 Enter、已确认的 `paste`）经由 `pipe_local_echo_text`（草稿 `VtParser` 写入真实 `grid`，保证 CJK 宽字符换行/颜色/回滚一致）回显。Enter 回显 `\r\n` 并解除本地回显直至下一个提示符；Backspace 输出 `\x08 \x08`；Ctrl+C 不本地打印 `^C`，而是经 `pty.write` 触发 `interrupt_child()` 由子进程/引导产生提示符。管道回退下的左右方向键/历史仍为行式输入，完整行编辑由 ConPTY 下的 PSReadLine 提供。
 
-## ADR-019 — Pipe-fallback stdio isolation and strict ConPTY gating in CI
+## ADR-018 — 原生画布精确视口背景、批量字体/颜色操作与 ANSI 夹具纪律
+- **背景**：原生 Direct2D 画布上逐字符调用 `.font(...)`/`.fill_color(...)` 或绘制超大背景矩形（32768px）会在离屏截图中产生残影；`PIPE_PS_BOOTSTRAP` 的管道输出经过 `... 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "\`r\`n") }`。
+- **决策**：
+  - `surface.rs` 以 `.on_layout` signal 记录画布宽高并精确填充 `(0, 0, vw, vh)` 终端背景；每帧仅预计算 4 种属性字体 CSS 字符串并缓存 `last_font`/`last_fg`，只在变化时调用 `.font()`/`.fill_color()`，`fill_rect`/`fill_text` 按 run/单元格执行。
+  - 实测 PowerShell 5.1/7 的 `Out-String -Stream` 不按裸 LF 分行，且在 `Invoke-Expression` 内调用 `[Console]::Out.Write` 可能丢失字符串负载；夹具统一用 `Write-Output` 每行输出一个字符串（由 `ForEach-Object` 追加 `\r\n` 回到列 0，无需 `LNM`），以 `ESC[2J ESC[H` 清屏，`NativeShot.test.tsx` 调用 `tests/fixtures/` 相对短路径脚本，避免命令回显污染搜索或主界面截图。
 
-- Status: Accepted (2026-12-31)
-- Context: On GitHub Actions `windows-latest` (`10.0.26100`), `cargo test` runs tests concurrently in one process whose OS stdout is a pipe captured by `libtest` (not captured by Rust's thread-local output capture). The initial `spawn_pipe_fallback` declared `STARTUPINFOEXW` (`cb = sizeof(STARTUPINFOEXW)`) but called `CreateProcessW` without `EXTENDED_STARTUPINFO_PRESENT` and with `bInheritHandles = TRUE` without restricting the inherited handle list. Under concurrent process creation this risks unisolated handle inheritance / inconsistent `STARTF_USESTDHANDLES` handling, and CI step 6 did not set `NORI_REQUIRE_REAL_CONPTY=1`, so `conpty_*` tests silently fell back to pipes and masked the host's real ConPTY status.
-- Decision:
-  1. `spawn_pipe_fallback` now passes a matching `STARTUPINFOEXW` + `EXTENDED_STARTUPINFO_PRESENT` and attaches `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` containing exactly `[h_in_read, h_out_write]`, while keeping `HANDLE_FLAG_INHERIT` cleared on parent pipe ends. Only the child stdin/stdout pipe ends are inherited; concurrent sessions cannot cross-inherit pipe handles (no premature EOF suppression or cross-session output).
-  2. Tests never mutate process-global `NORI_REQUIRE_REAL_CONPTY`; `conpty_*` tests serialize on a static mutex and report transport kind, fallback reason, raw byte head (up to 8KB capture, first 1.2KB in dump), and non-empty grid rows on failure.
-  3. CI step 6 sets `NORI_REQUIRE_REAL_CONPTY=1` so hosted-runner tests always exercise real Win32 ConPTY and surface the exact `CreatePseudoConsole` HRESULT on failure instead of silently falling back.
-  4. `scripts/build-windows.ps1` resolves Windows SDK `signtool.exe` into process-local `$env:PATH` before `nsh package --format msix --sign` (no user/system PATH modification).
+## ADR-019 — PipeFallback 标准句柄隔离与 CI 严格 ConPTY 门禁
+- **状态**：Accepted（2026-12-31）
+- **背景**：GitHub Actions `windows-latest`（`10.0.26100`）上 `cargo test` 并发运行测试，进程 stdout 为 `libtest` 捕获的管道；早期 `spawn_pipe_fallback` 声明了 `STARTUPINFOEXW` 却未传 `EXTENDED_STARTUPINFO_PRESENT`，且 `bInheritHandles = TRUE` 未限制继承句柄列表，存在句柄串继承风险；CI 未设置 `NORI_REQUIRE_REAL_CONPTY=1` 导致 `conpty_*` 测试静默回退而掩盖真实 ConPTY 状态。
+- **决策**：
+  1. `spawn_pipe_fallback` 传入匹配的 `STARTUPINFOEXW` + `EXTENDED_STARTUPINFO_PRESENT`，并通过 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 仅继承 `[h_in_read, h_out_write]`，父端管道句柄保持关闭 `HANDLE_FLAG_INHERIT`，避免并发会话串继承。
+  2. 测试不修改进程全局 `NORI_REQUIRE_REAL_CONPTY`；`conpty_*` 测试在静态互斥锁上串行，并在失败时输出传输类型、回退原因、原始字节头与非空网格行。
+  3. CI 第 6 步设置 `NORI_REQUIRE_REAL_CONPTY=1`，托管 runner 始终走真实 Win32 ConPTY，失败时暴露精确 `CreatePseudoConsole` HRESULT。
+  4. `scripts/build-windows.ps1` 在 `nsh package --format msix --sign` 前把 Windows SDK `signtool.exe` 解析进进程级 `$env:PATH`（不修改用户/系统 PATH）。
 
-## ADR-020: ConPTY 子进程标准句柄绑定（Win11 24H2 STARTF_USESTDHANDLES 必需项）
-
+## ADR-020 — ConPTY 子进程标准句柄绑定（Win11 24H2 `STARTF_USESTDHANDLES` 必需项）
 - **状态**：Accepted（2026-12-31，经 GitHub Actions `windows-latest` 实机矩阵验证）
-- **背景**：在 CI（Windows 11 10.0.26100.34034，真实 `CreatePseudoConsole` 成功）上，`cmd.exe` 与 `pwsh.exe` 在输出 85/96 字节 ConPTY 初始化序列后 100ms 内以 `exit code = 0` 退出，既不打印 banner 也不打印提示符，且 `cmd.exe` 的 `C:\mt>` 提示符直接出现在父进程的 stdout 管道上。
-- **诊断手段**：
-  1. 在会话内记录原始字节流 `raw_head` 与退出码诊断快照，确认 `transport=conpty`、`fallback_reason=None`、VT 解析本身无丢字；
-  2. 新增独立探针 `tools/conpty-probe`（仅依赖 `windows` crate，不连 NSH 扩展库，CI 上约 30s 出结果），让子进程 `pwsh` 将自身 `GetFileType(GetStdHandle(...))`、`GetConsoleMode`、`GetConsoleWindow`、`GetConsoleProcessList` 直接写盘；
-  3. 子进程侧遥测确认：`consoleHwnd != 0`（子进程**已连接**到伪控制台窗口），但 `inFileType = 3`（`FILE_TYPE_PIPE`）、`inModeOk = false`、`IsInputRedirected = true`（`hStdInput`/`hStdOutput` 是父进程继承的管道句柄而非控制台 `CONIN$`/`CONOUT$`）。因此 `cmd`/`pwsh` 走非交互管道输入模式并立即读到 EOF，以 0 退出。
-- **根因**：在 Windows 11 24H2 上，`PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` 只负责把子进程附加到伪控制台会话；当 `bInheritHandles = FALSE` 且未指定 `STARTF_USESTDHANDLES` 时，子进程 `RTL_USER_PROCESS_PARAMETERS` 的标准句柄仍从父进程 PEB 拷贝（父进程在 CI runner / 管道宿主下 stdin/stdout 均为管道，stdin 已 EOF）。
-- **决策**：`spawn_conpty` 中 `STARTUPINFOEXW` 显式设置 `si.StartupInfo.dwFlags |= STARTF_USESTDHANDLES`，并保持 `hStdInput`/`hStdOutput`/`hStdError` 为 `NULL`（`STARTUPINFOEXW` 零初始化）。在 `CreateProcess` 中，`STARTF_USESTDHANDLES` + `NULL` 句柄值会由系统填充为该子进程所附控制台的 `CONIN$`/`CONOUT$` 句柄。
-- **验证矩阵结论**（云端实机）：
-  - 方案 A（`STARTF_USESTDHANDLES` + NULL）：`cmd` 输出完整 Windows banner、提示符、命令回显与执行结果；`pwsh` 输出 `PS` 提示符、PSReadLine 彩色高亮、命令输出，`exit` 干净退出码 0。
-  - 方案 B（`STARTF_USESTDHANDLES` + `INVALID_HANDLE_VALUE`）：基本可用但提示符重绘序列更碎；故选更干净的方案 A。
-- **附带约束**：
-  - PipeFallback（`spawn_pipe_fallback`）同样显式设置 `STARTF_USESTDHANDLES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`（仅 `[h_in_read, h_out_write]`），与 ConPTY 分支互不干扰。
-  - CI 测试强制 `NORI_REQUIRE_REAL_CONPTY=1`，确保云端验收不静默退化为管道回退。
+- **背景**：在 CI（Windows 11 10.0.26100.34034，真实 `CreatePseudoConsole` 成功）上，`cmd.exe` 与 `pwsh.exe` 输出约 85/96 字节 ConPTY 初始化序列后 100ms 内以退出码 0 退出，且 `cmd.exe` 提示符出现在父进程 stdout 上。独立探针 `tools/conpty-probe` 证实子进程已连接伪控制台窗口，但 `hStdInput`/`hStdOutput` 是父进程继承的管道句柄（`FILE_TYPE_PIPE`、`IsInputRedirected = true`），于是以非交互管道模式立即读到 EOF。
+- **根因**：Windows 11 24H2 上 `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE` 只负责附加伪控制台会话；当 `bInheritHandles = FALSE` 且未指定 `STARTF_USESTDHANDLES` 时，子进程标准句柄仍从父进程 PEB 拷贝。
+- **决策**：`spawn_conpty` 的 `STARTUPINFOEXW` 显式设置 `STARTF_USESTDHANDLES`，并保持 `hStdInput`/`hStdOutput`/`hStdError` 为 `NULL`（零初始化），由系统填充为子进程所附控制台的 `CONIN$`/`CONOUT$`。对比测试中 `STARTF_USESTDHANDLES + NULL`（方案 A）输出完整、干净，优于 `INVALID_HANDLE_VALUE`（方案 B）。
+- **附带约束**：PipeFallback 同样显式设置 `STARTF_USESTDHANDLES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`，与 ConPTY 分支互不干扰；CI 强制 `NORI_REQUIRE_REAL_CONPTY=1`。
 
-## ADR-021: 自更新发布脚本与 PowerShell 5.1 助手的模块依赖解耦（本地 5 用例 E2E 实证修复）
+## ADR-021 — 自更新发布脚本与 PowerShell 5.1 助手模块依赖解耦（本地 5 用例 E2E 实证修复）
+- **状态**：Accepted（2026-12-31）
+- **问题 1（`make-manifest.mjs` SPKI DER 前缀多 1 字节）**：原 `spkiPrefix` 末尾多一个 `00`，导致公钥 DER 错位、脚本自检拒绝自己刚签的资产签名。修复为 RFC 8410 Ed25519 SPKI 正确 12 字节头 `302a300506032b6570032100` + 32 字节公钥（共 44 字节），并同时自检 `--sign-file` detached 签名。
+- **问题 2（更新助手 `powershell.exe` 继承宿主 `PSModulePath` 导致 `Get-FileHash` 不可用）**：`powershell.exe -NoProfile` 继承父进程 `PSModulePath` 时可能缺少 `System32\WindowsPowerShell\v1.0\Modules`，`Get-FileHash` 找不到。双保险修复：① `build_portable_script` 移除 `Get-FileHash` 依赖，改用纯 .NET `SHA256::Create()` + `IO.File::ReadAllBytes` 计算并比对哈希，并用正则校验替换后的 `nsh\app.json` 含合法语义化版本号；② `run_hidden_powershell` 固定使用 `$SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe` 绝对路径，并在子进程环境中把内置模块目录前插到 `PSModulePath`。
+- **问题 3（E2E 脚本 Node `process.argv` 下标）**：`forge.cjs` 误把脚本自身路径当 JSON 路径、覆盖了 JSON；修正为读 `argv[2]` 写 `argv[3]`（`.sig`），确保客户端真正面对"JSON 合法但签名来自攻击者密钥"的场景。
+- **E2E 可复现性**：`-SkipPackageBuild` 重跑时先把已构建的 `pkg010`/`pkg011` 移出 `$WorkDir` 暂存、清空旧用例目录后再移回，避免清理误删复用安装包。
 
-- **状态**：Accepted（2026-12-31，由真实本机 127.0.0.1 E2E 暴露并验证修复）
-- **问题 1（`make-manifest.mjs` SPKI DER 前缀多 1 字节）**：
-  - 原 `spkiPrefix` 为 `302a300506032b657003210000`（13 字节），多出末尾一个 `00`，导致 BIT STRING 读入 `00 || pub[0..30]` 而错位、公钥对象损坏，脚本自检 `crypto.verify` 拒绝自己刚签出的资产签名。
-  - 修复：RFC 8410 Ed25519 SPKI 正确 12 字节头 `302a300506032b6570032100` + 32 字节公钥（共 44 字节）；同时自检脚本验证与 `--sign-file` detached 签名模式。
-- **问题 2（更新助手 `powershell.exe` 继承宿主 `PSModulePath` 导致 `Get-FileHash` 不可用）**：
-  - 本地实测（父进程为 PowerShell 7 / 自定义宿主环境）：`powershell.exe -NoProfile` 子进程继承父进程 `PSModulePath`，缺少 `System32\WindowsPowerShell\v1.0\Modules`，`Get-FileHash`（脚本模块函数，非预加载二进制 cmdlet）找不到，helper 按设计自动回滚并写 `done.json`（回滚路径与数据保留本身工作正常，负向回滚用例同步验证通过）。
-  - 修复（双保险）：
-    1. `build_portable_script` 移除对 `Get-FileHash` 的依赖，改用纯 .NET `[System.Security.Cryptography.SHA256]::Create()` + `[IO.File]::ReadAllBytes` 计算哈希对比，并用正则检查替换后的 `nsh\app.json` 包含合法语义化版本号（彻底不依赖文件系统模块）；
-    2. `run_hidden_powershell` 固定使用 `$SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe` 绝对路径（防 PATH 劫持），并在子进程环境中把系统内置 `WindowsPowerShell\v1.0\Modules` 目录前插到 `PSModulePath`，确保宿主模块环境再特殊也能运行标准命令。
-- **问题 3（E2E 测试脚本自身 Node `process.argv` 下标）**：`forge.cjs` 误读 `argv[1]`（脚本自身路径）写到 `argv[2]`（覆盖了 JSON），改为读 `argv[2]` 写到 `argv[3]`（`.sig`），让客户端真正面对「JSON 合法但签名由攻击者密钥生成」的场景。此前即使 `.sig` 缺失，客户端也拒绝更新且原进程完好（安全拒绝方向始终正确）。
-- **E2E 可复现性**：`-SkipPackageBuild` 重跑时先将已构建的 `pkg010`/`pkg011` 移出 `$WorkDir` 暂存、清空旧用例目录后再移回，避免工作目录清理误删复用的安装包。
+## ADR-022 — 仓库、App ID、官网 base 与本地路径统一到 `nori`（0.1.1）
+- **背景**：`v0.1.0` 首发时产品名为 Nori，但若干标识仍沿用脚手架名称：GitHub 仓库 `tiramission/myterm-nsh`、Pages base `/myterm-nsh/`、App ID / MSIX `identityName` `io.github.tiramission.mytermnsh`、更新端点与本地路径 `C:\dev\myterm-nsh`。
+- **决策**：把全部在线标识统一为 `nori`：仓库重命名为 `tiramission/nori`（GitHub 保留旧仓库重定向）；官网 base `https://tiramission.github.io/nori/`（VitePress `base: '/nori/'`；Pages 项目 URL 不随仓库重命名重定向，旧客户端靠 GitHub Releases 主源 301 重定向，`ureq` 默认跟随最多 10 跳）；App ID 与 MSIX `identityName` 改为 `io.github.tiramission.nori`；更新主源/镜像、CI 环境变量、脚本与文档 URL 同步；本地检出迁移到 `C:\dev\nori` 并在 0.1.1 重截 11 张真实截图；`TERM_PROGRAM_VERSION` 与 `nativeEngineInfo()` 改用 `env!("CARGO_PKG_VERSION")`；版本升至 `0.1.1`（新 tag，不 force-push `v0.1.0`）。
+- **MSIX 迁移后果**：更改 MSIX `Identity.Name` 会改变包族，Windows 将 `io.github.tiramission.nori` 与 `0.1.0` 的 `io.github.tiramission.mytermnsh` 视为两个包。文档、CHANGELOG 与 Release Notes 说明：先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包（保留 `%APPDATA%\Nori`）。Inno 与便携版不受影响。
 
-## ADR-022: Unify repository, App ID, website base and local path under `nori` (release 0.1.1)
+## ADR-023 — 中文优先官网路由、内置 Inno 中文语言与 0.1.2 产品打磨
+- **状态**：Accepted（2026-12-31）
+- **背景**：`0.1.1` 官网默认首页为英文（`/` 英文、`/zh/` 中文），与中文优先定位相反；本机 Inno Setup 缺少 `ChineseSimplified.isl`；官网版本号硬编码；应用内仍有英文报错、快捷键回显错误、Shell 启动失败未捕获、退出占位卡 Enter 重启未实现、配置损坏警告未展示等问题。
+- **决策**：
+  - **官网中文优先**：中文站点迁至根 `/`（`website/index.md`、`website/guide/*`），英文迁至 `/en/`；`locales.root` 为 `zh-CN`、`link: /`，`en` 为 `en-US`、`link: /en/`；`transformHead` 为每页输出 `canonical` 与 `hreflang`（`zh-CN`/`en`/`x-default` → 中文）；`website/public/zh/index.html` 提供旧 `/nori/zh/` 静态跳转页。
+  - **版本单一来源**：`config.mts` 读取 `website/package.json` 版本注入 `__NORI_VERSION__` 供 `LandingPage.vue` 与导航徽标使用；`scripts/check-links.mjs` 校验 `website/package.json` 与 `nsh.json` 一致。
+  - **离线链接检查**：期望页面包括 `index.html`、`en/index.html`、中英 guide 共 20 页与 `zh/index.html` 跳转页；断言 `/` 为 `lang="zh-CN"` 且含“下载 Nori <version>”、`/en/` 为 `lang="en-US"` 且含“Download Nori <version>”，逐页 canonical/alternates 精确匹配，站内不出现旧 `/nori/zh/` 链接。
+  - **安装器中文优先**：仓库内置 Inno Setup 官方简体中文语言文件 `installer/ChineseSimplified.isl`（来源与许可见 `installer/README.md`），作为 `[Languages]` 第一项，English 为第二项，`ShowLanguageDialog=auto`。
+  - **应用产品打磨**：快捷键列表按实际配置回显；Shell 启动异常转为中文 toast，空会话态提供恢复入口；退出占位卡支持 Enter 重启；`configNotice` 中文化并展示；状态栏/更新/右键菜单文案中文化；欢迎卡按当前绑定渲染；关闭标签选中相邻标签；命令面板选择范围与可见 40 项一致。
+  - **终端焦点与快捷键**：键盘/IME 焦点由内层 `term-input` 持有；全局快捷键在终端视图以 `when: "always"` 绑定，在设置/关于及输入浮层用 `notEditing`；退出占位卡可聚焦并按 Enter 重启。
+  - **重载配置修复**：`reload_config_from_disk_json` 返回 `ok: true`，UI 重载后重新应用主题配色；测试前后重置持久化配置。
+  - **文档与版本**：版本升至 `0.1.2`；`installer/README.md` 记录语言文件来源；中英文 README 与官网链接统一；`make-release-notes.mjs` 默认版本取自 `nsh.json`，Full Changelog 链接由上一版本生成。
+- **后果与约束**：旧 `/nori/zh/guide/*.html` 深链不再逐一重定向（仅首页跳转）；安装器语言仅影响向导，不改 AppId、安装目录与注册表；身份、签名与更新机制保持不变。
 
-- **Context**: At the initial `v0.1.0` open-source release the product itself was already named **Nori** (`Nori.exe`, `CN=Nori`, `data/` config), but several identifiers still carried the scaffold repository name: GitHub repo `tiramission/myterm-nsh`, Pages base `/myterm-nsh/` (site `https://tiramission.github.io/myterm-nsh/`), App ID / MSIX `identityName` `io.github.tiramission.mytermnsh`, updater endpoints pointing to `myterm-nsh` URLs, and local checkout/screenshot path `C:\dev\myterm-nsh`.
-- **Decision**: Unify every live identifier on `nori` (display name `Nori`, lowercase slug `nori`):
-  - GitHub repository renamed via GitHub settings to `tiramission/nori` (GitHub keeps automatic redirects from `tiramission/myterm-nsh` so existing `0.1.0` portable/Inno self-update checks and cloned git remotes keep resolving).
-  - Official website base `https://tiramission.github.io/nori/` with VitePress `base: '/nori/'` (note: unlike github.com repository redirects, GitHub Pages project URLs do not redirect after a repository rename — `https://tiramission.github.io/myterm-nsh/` returns 404, so `0.1.0` clients rely on their primary GitHub Releases updater URL which does 301-redirect to `nori`, and `ureq` follows up to 10 redirects by default for both `latest.json` and `latest.json.sig`); `scripts/check-links.mjs` base updated to `/nori/`; repo `homepage` set to `https://tiramission.github.io/nori/`.
-  - App ID and Windows MSIX `identityName` changed to `io.github.tiramission.nori` (`nsh.json`, `scripts/build-windows.ps1` default `-AppId`, `scripts/verify-local-packages.ps1` assertion).
-  - Updater primary URL `https://github.com/tiramission/nori/releases/latest/download/latest.json`, mirror `https://tiramission.github.io/nori/latest.json`; `release.yml` `GH_REPO` / manifest base URL, `pages.yml` mirror source, `make-manifest.mjs` and `make-release-notes.mjs` URLs updated.
-  - Local checkout moved to `C:\dev\nori`; `NativeShot.test.tsx`, test fixtures and docs updated accordingly; 11 real Direct2D screenshots recaptured on `0.1.1` so in-terminal workspace paths display `C:\dev\nori`.
-  - `TERM_PROGRAM_VERSION` and `nativeEngineInfo()` now use `env!("CARGO_PKG_VERSION")` instead of hardcoded version literals.
-  - Version bumped to `0.1.1` (new tag `v0.1.1` on green `main` CI commit, never force-pushing `v0.1.0`). Earlier ADRs in this file are rendered with current canonical identifiers; this ADR records the historical `myterm-nsh` identifiers for traceability.
-- **MSIX migration consequence**: Changing MSIX `Identity.Name` changes the package family. Windows treats `io.github.tiramission.nori` as a separate package from `0.1.0`'s `io.github.tiramission.mytermnsh` and will refuse/keep both rather than in-place upgrading across identities. Documented in `CHANGELOG.md`, `README*.md`, `installation.md` and release notes: uninstall `0.1.0` MSIX once via `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` (preserves `%APPDATA%\Nori`). Inno and portable installations are unaffected by the App ID change because Inno AppId/uninstall keys use `Nori` and portable files carry no package identity.
-## ADR-023: 中文优先官网路由、内置 Inno 中文语言与 0.1.2 产品打磨
+## ADR-024 — 会话恢复标识、失败重启保护、设置草稿一致性与粘贴确认生命周期（0.1.3）
+- **状态**：Accepted（2026-12-31）
+- **背景**：`0.1.2` 发布后复核发现多处只在真实使用路径出现的问题：会话恢复未推进 `t1`/`p1` 计数器导致新标签/分屏复用 id；单个损坏保存标签让整个恢复循环抛错；`restart_session` 先移除旧会话再拉起新进程，失败时面板成为空壳；设置页重置/重载后草稿未同步；toast 覆盖真实结果；重载配置未把新回滚上限应用到运行中会话；关闭确认框无键盘处理；粘贴确认条未标目标且切换标签后仍可能送入后台会话；快捷键 JSON 接受未知动作/错误格式/重复绑定；新增 Shell 参数不支持引号且编码未校验。
+- **决策**：
+  - **恢复标识与容错**：`restoreWorkspaceFromSaved` 先扫描全部已保存标签键与 pane id 的最大数字后缀并推进计数器；重复/缺失 id 重新生成；每个标签独立 `try/catch`，失败时关闭其已创建的部分会话并跳过。
+  - **失败重启保护**：`restart_session` 先 `spawn_live_session` 成功后再 `insert` 替换旧会话并 `shutdown` 旧进程；失败时旧 Shell 保持可用。
+  - **配置净化与实时生效**：`AppConfig::sanitize` 清洗空命令/重复 id/非法编码（规范为 `utf8`/`gbk`/`auto`）与未知主题（回退 `system`）；重载与保存共用 `apply_scrollback_limit_to_live_sessions`；UI 与 Rust 范围统一为字号 8–48、行距 1.0–2.2、回滚 100–200000、缩放 8–48。
+  - **设置一致性**：重置/重载后调用 `syncDraftsFromConfig()` 同步字体、字号、行距、回滚与快捷键草稿；保存/重置仅在实际成功时提示；`runCommand("theme:…")` 校验主题 id 与保存结果；快捷键保存前校验未知动作、格式与归一化后冲突，空字符串停用绑定；新增配置支持引号参数（`splitArgs`）并校验编码（`normalizeEncodingInput`）。
+  - **模态与粘贴安全**：关闭确认框以 `when: "always"` 绑定 Escape/Enter，主快捷键降级，`PaneView` 在模态打开时不向 Shell 写键；粘贴确认条显示目标 Shell 名称，切换标签/分屏/拆分/关闭目标时取消并丢弃待确认内容；重新打开搜索重新应用上次查询并刷新计数，切换标签关闭搜索并清理高亮。
+  - **视觉与文案**：设置与关于页内容列宽窗口居中；标签栏多标签裁剪；关于页主按钮按可应用更新状态集合判断；状态栏元数据缺尺寸显示 `—`；文档修正导出扩展名（`.txt`）、FAQ 状态栏文案。
+  - **测试与版本**：新增 Rust `sanitize_cleans_profiles_encodings_and_unknown_theme`，App 测试覆盖恢复跳过损坏标签与 id 不复用、模态 Escape/Enter、粘贴确认切标签取消、快捷键校验与辅助函数、重置后草稿同步；版本升至 `0.1.3`。
+- **后果与约束**：不改变 App ID、`Nori.exe`、`CN=Nori`、NSH 0.12.0 Native 架构与 Ed25519 签名更新机制；`resetWorkspaceSequencesForTest` 仅由测试桥调用。
+
+## ADR-025 — v0.1.4 视觉与交互设计系统、WCAG AA 对比度守卫、键盘可达性与中文优先文档策略
 
 - **状态**：Accepted（2026-12-31）
-- **背景**：`0.1.1` 的官网默认首页是英文（`/` 英文、`/zh/` 中文），与“中文优先”的产品定位相反；本机 Inno Setup 6 安装目录不含 `ChineseSimplified.isl`，导致安装向导只能英文；官网下载标题与导航版本号硬编码，发布时易漂移；应用内还有若干英文报错与状态文案、快捷键设置回显错误、Shell 启动失败未捕获、退出占位卡承诺的 Enter 重启未实现、配置文件损坏警告未展示等问题。
+- **背景**：基于真实运行、旧版真实 Direct2D 截图与逐项走查的视觉/交互评审发现：多套主题的 `textMuted`/`accent`/`accentText` 及危险按钮文字对比度低于 WCAG AA；工具栏 `>_` 含义不清、关闭按钮悬停反损对比度、状态栏 10px 过小、多个标签页同名；关于页按钮被拉成整行、诊断直接暴露原始 JSON；粘贴确认条 80% 过宽且以 `⏎` 控制符拼接预览；命令面板重开未重置选中项且键盘选择不滚动；搜索计数宽度抖动；设置页主题卡无选中标记且高度/网格失衡、开关仅裸 View 不可键盘操作、编码只能循环切换、默认 profile 仍有无效"设为默认"按钮；Pane 标题栏 28px 偏挤、退出占位卡顶部通栏；缺少可复用组件；仓库文档、Release Notes 模板与官网为英文优先，且 `docs/ARCHITECTURE.md` 模块表已过时。
 - **决策**：
-  - **官网中文优先**：`website/zh/*` 迁至站点根（`/`），原英文 `website/*` 迁至 `website/en/*`（`/en/`）。VitePress `locales.root` 为简体中文（`lang: zh-CN`，`link: /`），`en` locale 为 `lang: en-US`、`link: /en/`；导航、侧栏、页脚、搜索与 `langMenuLabel` 均为中文/英文双语；`transformHead` 为每页输出 `canonical` 与 `hreflang=zh-CN`/`en`/`x-default`（`x-default` 指向中文）。`website/public/zh/index.html` 提供旧 `/nori/zh/` → `/nori/` 的静态 meta/JS 跳转（GitHub Pages 无服务端重定向）。
-  - **版本单一来源**：`config.mts` 读取 `website/package.json` 的 `version`，通过 Vite `define` 注入 `__NORI_VERSION__` 供 `LandingPage.vue` 使用；导航版本徽标同源；`scripts/check-links.mjs` 校验 `website/package.json` 与 `nsh.json` 一致。
-  - **离线链接检查**：期望页面改为 `index.html`、`en/index.html`、`guide/*.html`、`en/guide/*.html`（保留 `zh/index.html` 跳转页）；断言 `/` 为 `lang="zh-CN"` 且显示“下载 Nori <version>”、`/en/` 为 `lang="en-US"`、每页 canonical/alternates 精确匹配、站内不再出现旧 `/nori/zh/` 链接。
-  - **安装器中文优先**：仓库内置 Inno Setup 官方简体中文语言文件 `installer/ChineseSimplified.isl`（6.5.0+，来源与许可证见 `installer/README.md`）。`build-windows.ps1` 将其作为 `[Languages]` 第一项（绝对路径），English 保留为第二项，`ShowLanguageDialog=auto`：中文 Windows 自动使用中文向导，其他系统语言弹出语言选择。仓库文件缺失时回退本机 Inno `Languages\ChineseSimplified.isl`。
-  - **应用产品打磨**：快捷键列表按实际配置回显；`makeTab`/`splitPane`/`restartPane` 捕获启动异常并以中文 toast 提示，空会话态提供“新建标签页 / 打开 Shell 设置”恢复入口；退出占位卡按 Enter 重启；`configNotice` 在启动与设置页展示并把 Rust 配置损坏警告中文化；状态栏传输/编码、更新状态、Windows 右键菜单等文案中文化；欢迎卡按当前 keybindings 渲染；关闭标签选中相邻标签；命令面板选择范围与可见 40 项一致；字体预设去重。
-  - **终端焦点与快捷键**：键盘/IME 文本焦点改由内层交互输入视图 `term-input` 持有（此前外层 pane 抢走焦点，系统 IME 与直接键入无法落到监听 `onTextInput` 的视图）；全局动作快捷键在终端视图且无输入浮层时以 `when: "always"` 绑定，在设置/关于及命令面板/搜索输入框仍为 `notEditing`，保证终端内 `Ctrl+F`/`Ctrl+Shift+T` 等照常生效且文本框不被劫持。退出占位卡可聚焦，点击后按 Enter 同样触发重启。
-  - **重载配置修复**：`reload_config_from_disk_json` 补回 `ok: true`（此前 UI 因缺字段总提示“配置重载失败”），UI 重载后重新应用主题配色方案；`App.test.tsx` 在 `beforeAll`/`afterAll` 重置持久化配置，避免上一次失败运行的残留配置污染后续测试。
-  - **文档与版本**：版本升至 `0.1.2`；`installer/README.md` 记录语言文件来源；`README*.md` 的中文/英文官网链接改为 `/nori/` 与 `/nori/en/`；修正安装文档中不存在的“英文菜单名”描述并补充安装器语言说明；`make-release-notes.mjs` 默认版本取自 `nsh.json`，Full Changelog 链接由 CHANGELOG 的上一版本生成。
-- **后果与约束**：旧 `/nori/zh/guide/*.html` 深链不再逐一重定向（仅 `/nori/zh/` 首页跳转）；官网中文 URL 变为更短的 `/nori/guide/*.html`，英文为 `/nori/en/guide/*.html`。安装器语言仅影响向导界面，不改动 `AppId`、安装目录与注册表行为。所有改动保持 `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与更新机制不变。
-
-## ADR-024: 会话恢复标识、失败重启保护、设置草稿一致性与粘贴确认生命周期（0.1.3）
-
-- **状态**：Accepted（2026-12-31）
-- **背景**：`0.1.2` 发布后复核发现多处只在真实使用路径出现的问题：会话恢复保留 `t1`/`p1` 等键但未推进计数器，导致启动后新建标签/分屏复用相同 key 与 pane id；单个损坏的保存标签会让整个恢复循环抛错并丢弃全部标签；`restart_session` 先移除并关闭旧会话再拉起新进程，若新进程失败会把面板留在不可恢复的空壳状态；设置页重置/从磁盘重载后草稿未同步（再次点“应用排版”会把旧字号写回）；重置/重载/应用等按钮在已有 toast 后再次弹成功提示覆盖真实结果；重载配置未把新的回滚上限应用到已运行会话；关闭确认框没有键盘处理且打开时终端仍接收按键；粘贴确认条没有标出目标 Shell，且切换标签/分屏后仍可能把内容送进后台会话；快捷键 JSON 接受未知动作、格式错误与重复绑定而静默忽略；新增 Shell 配置的启动参数不支持引号、编码不校验。
-- **决策**：
-  - **恢复标识与容错**：`restoreWorkspaceFromSaved` 先扫描全部已保存标签键与 pane id 的最大数字后缀，把 `nextTabNum`/`nextPaneNum` 推进到其后；重复/缺失 id 重新生成；每个标签独立 `try/catch`，失败时关闭该标签已创建的部分会话并跳过，其余标签继续恢复。
-  - **失败重启保护**：`restart_session` 先 `spawn_live_session` 成功后再 `insert` 替换旧会话并 `shutdown` 旧进程；失败时旧 Shell 保持在原会话中，UI 仅提示中文 toast。
-  - **配置净化与实时生效**：`AppConfig::sanitize` 清洗空命令/重复 id/非法编码（规范为 `utf8`/`gbk`/`auto`）与未知主题（回退 `system`）；`reload_config_from_disk_json` 与保存配置共用 `apply_scrollback_limit_to_live_sessions`，重载后立即更新所有活动会话的回滚上限。UI 与 Rust 的范围统一为字号 8–48、行距 1.0–2.2、回滚 100–200000、缩放 8–48。
-  - **设置一致性**：重置配置/磁盘重载后调用 `syncDraftsFromConfig()` 同步字体、字号、行距、回滚与快捷键草稿；保存/重置等仅在实际 `savePatch` 成功时提示（`runCommand("theme:…")` 同样校验主题 id 与保存结果）；快捷键保存前校验未知动作、修饰键/键名格式与归一化后的冲突，空字符串表示停用；新增配置支持引号参数（`splitArgs`）并校验编码（`normalizeEncodingInput`）。
-  - **模态与粘贴安全**：关闭确认框打开时以 `when: "always"` 绑定 Escape/Enter，主快捷键降级为 `notEditing`，`PaneView` 在模态打开时不向 Shell 写键；粘贴确认条显示目标 Shell 名称，切换标签/分屏/拆分/关闭目标时取消并丢弃待确认内容，新的粘贴会取消旧的待确认项；重新打开搜索会重新应用上次查询并刷新计数，切换标签时完整关闭搜索并清理高亮。
-  - **视觉与文案**：设置与关于页内容列在宽窗口居中；标题栏标签在数量 >4 时降低最小宽度并裁剪溢出；关于页主按钮以“可应用更新状态”集合判断；状态栏在元数据缺网格尺寸时显示 `—`。文档修正导出扩展名（`.txt`）、FAQ 状态栏文案并补全范围/引号/校验说明。
-  - **测试与版本**：新增 Rust `sanitize_cleans_profiles_encodings_and_unknown_theme`，App 测试覆盖恢复时跳过损坏标签与 id 不复用、模态 Escape/Enter、粘贴确认切标签取消、快捷键校验/配置辅助函数与重置后草稿同步；版本升至 `0.1.3` 并沿用既有发布闭环。
-- **后果与约束**：不改变 App ID、`Nori.exe`、`CN=Nori`、NSH 0.12.0 Native 架构与 Ed25519 签名更新机制；`resetWorkspaceSequencesForTest` 仅由测试桥调用，不参与生产逻辑。
+  - **设计系统原语**：新增 `src/ui.tsx`，提供 `Btn`（primary/secondary/ghost/danger/dangerGhost，基于 `nsh/base` 的 `<Button>` 获得 Enter/Space 激活与 role）、`IconBtn`（悬停语义色、危险悬停自动对比色）、`ToolButton`、`Badge`（neutral/accent/success/warning/danger）、`Kbd`、`ToggleSwitch`（role switch、selected、focus/hover）以及 `withAlpha`/`luminance`/`contrastRatio`/`contrastText`/`monoFont`。标题栏、标签、状态栏、空态/错误兜底、浮层、设置、关于、面板统一复用。
+  - **对比度与主题**：调整 `themes/palettes.json` 中八套主题的 UI 色值（不改变终端 ANSI 16 色），并在 `ext/nori-native/src/palette.rs` 新增 `every_palette_ui_meets_wcag_aa_text_contrast` 单测，对每个调色板断言 16 组前景/背景配对（正文 ≥ 7:1、弱化文字与语义色 ≥ 4.5:1）。`contrastText()` 自动为强调/危险按钮选择白或近黑前景色；主题卡片标题统一按背景亮度选色，选中态使用 2px accent 边框与对比色对勾。
+  - **窗口/标题栏/标签/状态栏**：工具栏动作改为「分屏 / 命令 / 搜索 / 设置 / 关于」中文动作名并保留分隔线；标签选中区与关闭按钮拆为兄弟 `<Button>`（`role="tab"` / 关闭按钮），家目录标签显示 Shell 配置名、非家目录显示目录叶名；状态栏 26px、11px 字号、竖线分隔，窄窗口家目录显示 `~`，传输通道/编码/更新徽标均可读。
+  - **面板、浮层与设置**：Pane 标题栏 30px，`管道后备` 改为 17px 警告色小徽标；IME 预览条增加 accent 圆点与「IME 输入中」标签；退出占位卡改为全遮罩居中卡片（420px，主按钮「重启 Shell」+「关闭面板」）；命令面板高 56px 行、打开重置选中项、键盘选择 `scrollTo` 跟随、底部快捷键提示与结果计数、空态引导；搜索栏固定计数宽 46 防抖、按钮 26px 带悬停/按下/可访问名称；粘贴确认条宽 680px、显示总行数与目标 Shell、真实换行预览（Rust `paste_preview` 保留 `\n`、tab 转空格、去尾随空行、220 字符截断加 `…`）、`Esc` 取消；关闭确认框支持点击遮罩取消并自动对比色危险按钮；toast 按语义（info/success/warning/error）着色并加圆点前缀；设置页主题卡片 176×92 统一 5+4 网格、`ToggleSwitch` 替代裸 View、编码改为 utf8/gbk/auto 三段 `role="radio"` 分段控件、默认配置不再渲染无效按钮、按钮 `SmallButton` 统一复用 `Btn`；关于页按钮保持自然宽度、`transportInfoJson` 解析为中文传输通道/回退说明并用 Badge 标示状态、更新状态按语义着色。
+  - **中文优先文档与发布模板**：根目录 `README.md`、`STATUS.md`、`docs/ARCHITECTURE.md`、`docs/DECISIONS.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` 均以中文为主版本；英文版本以 `README.en.md`、`STATUS.en.md`、`docs/ARCHITECTURE.en.md`、`docs/DECISIONS.en.md`、`CHANGELOG.en.md`、`CONTRIBUTING.en.md`、`SECURITY.en.md` 保留为用户可切换的次要版本，互相在开头给出切换入口；`README.zh-CN.md` 保留为指向 `README.md` 的短指针；`scripts/make-release-notes.mjs` 默认输出中文 Release Notes（下载表、SmartScreen/MSIX 证书说明、自更新说明、校验命令均为中文优先），并在 `<details>` 中附由 `CHANGELOG.en.md` 生成的英文摘要；官网首页与指南保持中文根路径 `/nori/`、英文 `/nori/en/`，首页 `LandingPage.vue` 统一主/次按钮变量与 WCAG AA 对比、补齐 `role="tablist"/"tab"/"tabpanel"` 与方向键切换、下载卡片补充带版本号文件与 `SHA256SUMS.txt`/`Nori.cer` 链接、移动端按钮撑满并遵循 `prefers-reduced-motion`，文档正文补充 `:focus-visible` 与长链接换行。
+  - **版本与验证**：版本升至 `0.1.4`（`nsh.json`、`nsh.lock`、`Cargo.toml`/`Cargo.lock`、`website/package.json`/lock、`src/store.ts` 回退版本、`scripts/verify-local-packages.ps1` 默认版本、截图夹具与文档）；App 测试新增命令面板关闭清空查询与重开空白、配置编码分段切换断言；Rust 新增调色板对比度测试与粘贴预览断言；全部 11 张真实 Direct2D 截图由 `NativeShot.test.tsx` 重截并同步官网 6 张与 `og-image.png`；`nori-aurora` 默认深色下需要重截的页面全部重新生成。
+- **后果与约束**：不改变 NSH 0.12.0 Native 架构、App ID `io.github.tiramission.nori`、`Nori.exe`、`CN=Nori`、Ed25519 密钥与签名更新机制；不新增任何网络、遥测或权限；`Btn` 的 `accessibilityLabel` 承担语义命名（NSH 的 `tooltip` 只接受元素，不向原生控件透传字符串 tooltip）；已发布 `v0.1.0`~`v0.1.3` tag 与 Release 不改写、不删除。

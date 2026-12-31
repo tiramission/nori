@@ -1,65 +1,75 @@
-# Contributing to Nori
+# 为 Nori 做贡献
 
-Thanks for your interest in Nori! Nori is an independent open-source Windows native terminal built on **NSH 0.12.0 (Native Win32 + Direct2D/DirectWrite only)**, with a **TSX** workbench shell and a **Rust `nshm` core** (`ext/nori-native`).
+> 中文为主版本；英文版见 [CONTRIBUTING.en.md](CONTRIBUTING.en.md)。
 
-## Ground Rules
+感谢你关注 Nori！Nori 是一个独立的开源 Windows 原生终端，构建在 **NSH 0.12.0（仅 Native Win32 + Direct2D/DirectWrite）** 之上，采用 **TSX** 工作台外壳与 **Rust `nshm` 核心**（`ext/nori-native`）。
 
-1. **Native only**: Keep NSH on its Native backend (`nsh dev` / `nsh run` / `nsh test` on Windows, `nsh package --target windows`). Do **not** add or use `gpui`, `tui` or `web` targets, React/React-DOM APIs (`useState`, `useEffect`), or DOM-style component trees for terminal cells. TSX uses NSH signals (`signal`, `computed`, `effect`, `mount`), and text inside `<View>` must be wrapped in `<Text>`.
-2. **Clean dependencies**: All dependencies must resolve from crates.io, public Git sources, official NSH release artifacts or this repository's own source. Never commit private precompiled `.lib`/`.dll` files, `*.secret`, `*.pfx`, `*.cer` or absolute local paths.
-3. **Performance boundary**: Never pass per-character or per-cell state over the JS bridge. ConPTY I/O, VT parsing, grid/scrollback and frame generation belong in Rust.
-4. **No UAC or global settings mutations**: Per-user (`HKCU`, `%LOCALAPPDATA%\Programs\Nori`) installation only; never touch machine PATH or system trust stores in scripts or product code.
+## 基本原则
 
-## Local Prerequisites (Windows)
+1. **仅 Native 后端**：保持 NSH Native 后端（Windows 上 `nsh dev` / `nsh run` / `nsh test`，`nsh package --target windows`）。**不要**添加或使用 `gpui`、`tui`、`web` 目标，不要使用 React/React-DOM API（`useState`、`useEffect`）或逐单元格 DOM 树。TSX 使用 NSH signals（`signal`、`computed`、`effect`、`mount`），`<View>` 内文本必须包在 `<Text>` 中；`Button` 等基础控件从 `"nsh/base"` 导入；列表渲染用 `<Each>`，不要写 React 风格的 `key=`。
+2. **依赖干净**：所有依赖必须来自 crates.io、公开 Git 源、NSH 官方发布产物或本仓库源码。绝不提交私有预编译 `.lib`/`.dll`、`*.secret`、`*.pfx`、`*.cer` 或本机绝对路径。
+3. **性能边界**：绝不跨 JS 桥传递逐字符/逐单元格状态。ConPTY I/O、VT 解析、网格/回滚与帧生成属于 Rust。
+4. **零 UAC、不动全局设置**：只做每用户安装（`HKCU`、`%LOCALAPPDATA%\Programs\Nori`）；脚本或产品代码绝不修改机器 PATH 或系统受信任根证书库。
+5. **中文优先**：面向用户的界面文案、错误提示、文档与 Release Notes 以中文为主；新增或修改的文档先更新中文主版本，再同步对应 `*.en.md` 英文次要版本，保持链接与版本号一致。
 
-- Windows 10 (1809+) or Windows 11 x64.
-- Rust stable MSVC toolchain (`stable-x86_64-pc-windows-msvc`) with `rustfmt` and `clippy`.
-- Visual Studio 2022 Build Tools (MSVC + Windows 10/11 SDK, providing `makeappx.exe` and `signtool.exe`).
-- NSH CLI **0.12.0** (`7b4d3a7`) with component `windows-linker` installed (CI helper: `scripts/install-nsh.ps1` — intended for clean runners/VMs; on a machine with an existing NSH install do not run it over your live installation).
-- Inno Setup 6 (optional for installer builds; `ISCC.exe`).
-- Node.js 22+ (for `scripts/*.mjs` and `website/`).
-- `libclang.dll` available via `LIBCLANG_PATH` (needed by some Rust `-sys` crates).
+## 本地环境（Windows）
 
-## Short Path & Build Discipline
+- Windows 10 (1809+) 或 Windows 11 x64。
+- Rust 稳定版 MSVC 工具链（`stable-x86_64-pc-windows-msvc`），含 `rustfmt` 与 `clippy`。
+- Visual Studio 2022 Build Tools（MSVC + Windows 10/11 SDK，提供 `makeappx.exe` 与 `signtool.exe`）。
+- NSH CLI **0.12.0**（`7b4d3a7`）并安装 `windows-linker` 组件（CI 辅助脚本：`scripts/install-nsh.ps1`，仅供干净 runner/VM 使用；已有 NSH 的机器不要覆盖安装）。
+- Inno Setup 6（可选，构建安装版时需要 `ISCC.exe`）。
+- Node.js 22+（用于 `scripts/*.mjs` 与 `website/`）。
+- 可通过 `LIBCLANG_PATH` 找到 `libclang.dll`（部分 Rust `-sys` crate 需要）。
 
-NSH compiles native Rust runners into deep `target\debug\build\...` trees. Build in a short root path such as `C:\dev\nori` (or `C:\mt` in CI) to avoid Windows' 32,767-character command-line limit.
+## 短路径与构建纪律
 
-Never run multiple concurrent `cargo` / `nsh` builds in the same working copy — they serialize on target directory locks and look hung. For Rust-only work, use `ext/nori-native`'s standalone Cargo target directory.
+NSH 会把原生 Rust runner 编译到较深的 `target\debug\build\...` 目录。请把仓库放在较短根路径（如 `C:\dev\nori`，CI 用 `C:\mt`）以避免 Windows 32,767 字符命令行上限。
 
-## Common Commands
+同一工作副本中**绝不并发运行多个 `cargo` / `nsh` 构建**——它们会在目标目录锁上串行，看起来像卡死。仅做 Rust 工作时可使用 `ext/nori-native` 独立的 Cargo 目标目录。
 
-Run from the repository root (PowerShell 7):
+## 常用命令
+
+在仓库根目录（PowerShell 7）运行：
 
 ```powershell
-# Fast pure-Rust loop (VT, encoding, grid, config, paths, updater, split tree, keys)
-$env:APPDATA = "C:\dev\nori-cargo-test-appdata"   # optional isolation
+# 快速纯 Rust 循环（VT、编码、网格、配置、路径、更新器、分屏树、键盘、调色板）
+$env:APPDATA = "C:\dev\nori-cargo-test-appdata"   # 可选隔离
 cargo test --manifest-path ext/nori-native/Cargo.toml
 cargo clippy --manifest-path ext/nori-native/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path ext/nori-native/Cargo.toml -- --check
 
-# Type checking and native build
-$env:NSH_RUSTC_CACHE = "0"   # avoids long -L wrapper paths on Windows
-nsh check --format json
+# 类型检查与原生构建
+$env:NSH_RUSTC_CACHE = "0"   # 避免 Windows 上过长的 -L 包装路径
+nsh check
 nsh build
 
-# Headless UI + PTY integration tests
+# 无头 UI + PTY 集成测试（不要加 --target windows）
 $env:APPDATA = "C:\dev\nori-test-appdata"
-nsh test App.test.tsx --reporter default
+nsh test App.test.tsx --headless --reporter default
 
-# Strict ConPTY-only unit smoke tests (fail if ConPTY falls back to pipes)
+# 重新生成 11 张真实 Direct2D 截图
+nsh test NativeShot.test.tsx --target windows --headless --reporter default
+
+# 严格 ConPTY 单测冒烟（回退到管道即失败）
 $env:NORI_REQUIRE_REAL_CONPTY = "1"
 cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_
 ```
 
-## Packaging & Release Scripts
+## 打包与发布脚本
 
-- `scripts/build-windows.ps1 -OutDir dist/windows [-PfxPath ... -CerPath ... -MsixPassword ...]` builds the portable `.zip` (with `portable.flag`), customized Inno Setup `.iss` + `setup.exe`, MSIX and `SHA256SUMS.txt`.
-- `scripts/new-dev-cert.ps1` generates a local self-signed MSIX code-signing certificate (kept outside the repo; never imported into trusted root stores).
-- `scripts/make-manifest.mjs` signs `latest.json` (Ed25519) and writes `latest.json.sig` using Node's built-in `crypto`.
-- `scripts/test-update-e2e.ps1` runs five local end-to-end update scenarios over `http://127.0.0.1` (success with `data/` preservation, tampered zip rejection, forged signature rejection, simulated copy failure rollback, mirror fallback).
-- `website/` contains the bilingual VitePress documentation and landing page (`npm run build` inside `website/`, then `node scripts/check-links.mjs`).
+- `scripts/build-windows.ps1 -Version 0.1.4 -Build 1 -OutDir dist/windows [-PfxPath ... -CerPath ... -MsixPassword ...]`：构建绿色 `.zip`（含 `portable.flag`）、定制 Inno `.iss` + `setup.exe`、MSIX 与 `SHA256SUMS.txt`。
+- `scripts/new-dev-cert.ps1`：生成本地自签名 MSIX 代码签名证书（保存在仓库外；绝不导入受信任根）。
+- `scripts/make-manifest.mjs`：使用 Node 内置 `crypto` 以 Ed25519 签名 `latest.json` 并写 `latest.json.sig`。
+- `scripts/make-release-notes.mjs`：从 `CHANGELOG.md` 与 `CHANGELOG.en.md` 生成中文优先的 Release Notes（英文摘要折叠在 `<details>` 中）。
+- `scripts/test-update-e2e.ps1`：在 `http://127.0.0.1` 上运行 5 个本地自更新场景（成功升级并保留 `data/`、篡改 zip 拒绝、伪造签名拒绝、模拟复制失败回滚、主源失败回退镜像）。
+- `scripts/verify-local-packages.ps1`：验证本地三包（便携隔离、Inno 静默安装/卸载与注册表清理、MSIX 身份）。
+- `website/`：中文优先 VitePress 官网与首页（在 `website/` 内 `npm run build`，回到根目录运行 `node scripts/check-links.mjs`）。
+- `scripts/check-links.mjs`：离线检查页面、canonical/hreflang、版本一致性、资产与死链，构建官网后必须通过。
 
-## Pull Requests
+## 提交 Pull Request
 
-- Keep changes focused and well-tested. Update `CHANGELOG.md` (`Unreleased` section for changes after `0.1.0`).
-- Ensure `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `nsh check`, `nsh build`, and `nsh test App.test.tsx` all pass before requesting review.
-- Document non-obvious architectural decisions as new ADRs in `docs/DECISIONS.md`.
+- 保持改动聚焦并有测试。更新 `CHANGELOG.md`（新版本节或 `Unreleased`）并同步 `CHANGELOG.en.md`。
+- 提交前确保 `cargo fmt --check`、`cargo clippy -- -D warnings`、`cargo test`、`nsh check`、`nsh build`、`nsh test App.test.tsx --headless`、官网 `npm run build` 与 `node scripts/check-links.mjs` 全部通过。
+- 非显而易见的架构决策在 `docs/DECISIONS.md` 新增 ADR，并同步英文版 `docs/DECISIONS.en.md`。
+- UI 改动必须重新运行 `NativeShot.test.tsx` 生成真实截图，并同步 `website/public/screenshots/` 与 `website/public/og-image.png`；禁止伪造或手工修图。

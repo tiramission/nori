@@ -25,7 +25,7 @@
 param(
   [string]$PackagesDir = "",
   [string]$WorkDir = "C:\dev\nori-pkg-test",
-  [string]$Version = "0.1.3",
+  [string]$Version = "0.1.4",
   [string]$ExpectedCertThumbprint = "496C979AA52EFE7804B83E9EDCFF459978F77774"
 )
 

@@ -41,8 +41,8 @@ const shots = computed(() => [
     file: '08-settings-light.png',
     label: isZh.value ? '浅色与设置' : 'Light & settings',
     caption: isZh.value
-      ? '八款精心调配的主题与设置中心，修改即时生效并原子写入本地 JSON 配置。'
-      : 'Eight carefully tuned color themes and a settings center that applies and persists instantly.',
+      ? '八款通过 WCAG AA 文字对比度校验的主题与设置中心，修改即时生效并原子写入本地 JSON 配置。'
+      : 'Eight WCAG AA-checked color themes and a settings center that applies and persists instantly.',
   },
   {
     key: 'paste',
@@ -64,6 +64,14 @@ const shots = computed(() => [
 
 const activeShot = ref('hero');
 const currentShot = computed(() => shots.value.find((s) => s.key === activeShot.value) || shots.value[0]);
+const shotTabRefs: Record<string, HTMLButtonElement | null> = {};
+function selectShotByOffset(delta: number): void {
+  const list = shots.value;
+  const idx = Math.max(0, list.findIndex((s) => s.key === activeShot.value));
+  const next = list[(idx + delta + list.length) % list.length];
+  activeShot.value = next.key;
+  shotTabRefs[next.key]?.focus();
+}
 
 const keys = computed(() =>
   isZh.value
@@ -119,6 +127,10 @@ const keys = computed(() =>
               : 'Installs per-user to %LOCALAPPDATA%\\Programs\\Nori (no UAC), adds Start Menu and Explorer context menu entries, and supports silent in-place upgrades.' }}
           </p>
           <a class="nori-dl-btn" :href="`${downloadBase}/Nori-setup.exe`">{{ isZh ? '下载 Nori-setup.exe' : 'Download Nori-setup.exe' }}</a>
+          <div class="nori-dl-links">
+            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-setup.exe`">Nori-{{ version }}-setup.exe</a>
+            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          </div>
         </div>
 
         <div class="nori-dl-card">
@@ -131,6 +143,10 @@ const keys = computed(() =>
               : 'Unzip and run Nori.exe. The sibling portable.flag stores all config, logs and sessions in the sibling data\\ folder — never in %APPDATA%.' }}
           </p>
           <a class="nori-dl-btn" :href="`${downloadBase}/Nori-portable.zip`">{{ isZh ? '下载 Nori-portable.zip' : 'Download Nori-portable.zip' }}</a>
+          <div class="nori-dl-links">
+            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.zip`">Nori-{{ version }}-windows-x86_64.zip</a>
+            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          </div>
         </div>
 
         <div class="nori-dl-card">
@@ -143,7 +159,11 @@ const keys = computed(() =>
               : 'Standard MSIX package signed with the project self-signed certificate (no commercial EV/OV cert). Trust Nori.cer manually first.' }}
           </p>
           <a class="nori-dl-btn" :href="`${downloadBase}/Nori.msix`">{{ isZh ? '下载 Nori.msix' : 'Download Nori.msix' }}</a>
-          <a class="nori-dl-sub" style="display:inline-block;margin-top:8px;color:var(--vp-c-brand-1);font-size:13px;text-decoration:none" :href="`${downloadBase}/Nori.cer`">{{ isZh ? '下载公开证书 Nori.cer →' : 'Download certificate Nori.cer →' }}</a>
+          <div class="nori-dl-links">
+            <a class="nori-dl-link" :href="`${downloadBase}/Nori.cer`">{{ isZh ? '公开证书 Nori.cer' : 'Certificate Nori.cer' }}</a>
+            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.msix`">Nori-{{ version }}-windows-x86_64.msix</a>
+            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          </div>
         </div>
       </div>
 
@@ -163,19 +183,34 @@ const keys = computed(() =>
           : 'Every image below is captured from Nori’s real Win32 + Direct2D/DirectWrite window running on Windows 11.' }}
       </p>
 
-      <div class="nori-shot-tabs" role="tablist">
+      <div class="nori-shot-tabs" role="tablist" :aria-label="isZh ? '产品截图分类' : 'Product screenshot categories'">
         <button
           v-for="s in shots"
           :key="s.key"
+          :ref="(el) => { shotTabRefs[s.key] = el as HTMLButtonElement | null }"
+          :id="'nori-shot-tab-' + s.key"
           type="button"
+          role="tab"
           class="nori-shot-tab"
           :class="{ active: activeShot === s.key }"
+          :aria-selected="activeShot === s.key ? 'true' : 'false'"
+          aria-controls="nori-shot-panel"
+          :tabindex="activeShot === s.key ? 0 : -1"
           @click="activeShot = s.key"
+          @keydown.left.prevent="selectShotByOffset(-1)"
+          @keydown.right.prevent="selectShotByOffset(1)"
+          @keydown.home.prevent="activeShot = shots[0].key"
+          @keydown.end.prevent="activeShot = shots[shots.length - 1].key"
         >{{ s.label }}</button>
       </div>
 
-      <div class="nori-shot-frame">
-        <img :src="withBase('/screenshots/' + currentShot.file)" :alt="currentShot.label" loading="lazy" />
+      <div
+        id="nori-shot-panel"
+        class="nori-shot-frame"
+        role="tabpanel"
+        :aria-labelledby="'nori-shot-tab-' + currentShot.key"
+      >
+        <img :key="currentShot.file" :src="withBase('/screenshots/' + currentShot.file)" :alt="`${currentShot.label} — ${currentShot.caption}`" loading="lazy" />
       </div>
       <p class="nori-shot-caption">{{ currentShot.caption }}</p>
     </section>
@@ -240,11 +275,11 @@ const keys = computed(() =>
       <p class="nori-sub">
         {{ isZh ? '三分钟跑起来，或用 PowerShell $PROFILE 接入 OSC 7 与提示符集成。' : 'Up and running in three minutes — wire up OSC 7 and prompt integration in your PowerShell $PROFILE.' }}
       </p>
-      <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:20px">
-        <a class="nori-dl-btn" style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;background:#0284c7;color:#fff;font-weight:600" :href="withBase(isZh ? '/guide/getting-started.html' : '/en/guide/getting-started.html')">
+      <div class="nori-cta-row">
+        <a class="nori-cta nori-cta-primary" :href="withBase(isZh ? '/guide/getting-started.html' : '/en/guide/getting-started.html')">
           {{ isZh ? '阅读快速开始文档 →' : 'Read the Quick Start →' }}
         </a>
-        <a style="display:inline-block;text-decoration:none;padding:12px 26px;border-radius:9px;border:1px solid var(--vp-c-divider);font-weight:600" :href="releaseUrl">
+        <a class="nori-cta nori-cta-secondary" :href="releaseUrl">
           GitHub Releases (v{{ version }})
         </a>
       </div>

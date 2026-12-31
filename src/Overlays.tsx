@@ -1,5 +1,6 @@
 import { effect, keymap, signal, Text, View, Scroll } from "nsh";
-import { Input } from "nsh/base";
+import type { ScrollRef } from "nsh";
+import { Button, Input } from "nsh/base";
 import {
   acceptCloseConfirm,
   cancelPendingPaste,
@@ -23,19 +24,15 @@ import {
   applySearch,
   shortcutDisplay,
   toastMessage,
+  toastTone,
   viewMode,
   ui as uiSig,
 } from "./store";
+import { Badge, Btn, Kbd, withAlpha } from "./ui";
 
 const U = () => uiSig();
 const PALETTE_LIMIT = 40;
-
-function welcomeLine(entries: Array<[string | undefined, string]>): string {
-  return entries
-    .filter(([ks]) => !!(ks && ks.trim()))
-    .map(([ks, label]) => `${shortcutDisplay(ks)}  ${label}`)
-    .join(" · ");
-}
+const PALETTE_ITEM_HEIGHT = 56;
 
 function triggerSelectedCommand(index: number): void {
   const list = filteredCommands(commandQuery());
@@ -44,63 +41,78 @@ function triggerSelectedCommand(index: number): void {
   runCommand(list[idx].id);
 }
 
+function closePalette(): void {
+  commandOpen.set(false);
+  commandQuery.set("");
+  focusNonce.update((n) => n + 1);
+}
+
 export function CommandPalette() {
   const selectedIndex = signal(0);
+  let paletteScroll: ScrollRef | null = null;
+
+  const moveSelection = (delta: number) => {
+    const len = Math.min(PALETTE_LIMIT, filteredCommands(commandQuery()).length);
+    if (len <= 0) return;
+    const next = (selectedIndex() + delta + len) % len;
+    selectedIndex.set(next);
+    if (paletteScroll) {
+      paletteScroll.scrollTo({
+        y: Math.max(0, next * PALETTE_ITEM_HEIGHT - PALETTE_ITEM_HEIGHT * 3),
+        animated: false,
+      });
+    }
+  };
 
   effect(() => {
     if (!commandOpen()) return;
-    const c1 = keymap.bind("escape", () => {
-      commandOpen.set(false);
-      commandQuery.set("");
-      focusNonce.update((n) => n + 1);
-    }, { when: "always" });
-    const c2 = keymap.bind("up", () => {
-      const len = Math.min(PALETTE_LIMIT, filteredCommands(commandQuery()).length);
-      if (len > 0) selectedIndex.update((i) => (i - 1 + len) % len);
-    }, { when: "always" });
-    const c3 = keymap.bind("down", () => {
-      const len = Math.min(PALETTE_LIMIT, filteredCommands(commandQuery()).length);
-      if (len > 0) selectedIndex.update((i) => (i + 1) % len);
-    }, { when: "always" });
+    // Every open starts from the first result, regardless of the previous session's selection.
+    const resetTimer = setTimeout(() => {
+      selectedIndex.set(0);
+      if (paletteScroll) paletteScroll.scrollTo({ y: 0, animated: false });
+    }, 0);
+    const c1 = keymap.bind("escape", () => closePalette(), { when: "always" });
+    const c2 = keymap.bind("up", () => moveSelection(-1), { when: "always" });
+    const c3 = keymap.bind("down", () => moveSelection(1), { when: "always" });
     return () => {
+      clearTimeout(resetTimer);
       c1();
       c2();
       c3();
     };
   });
 
+  const resultCount = () => filteredCommands(commandQuery()).length;
+
   return (
     <>
       {commandOpen() ? (
         <View
           testID="command-palette-backdrop"
-          onPress={() => {
-            commandOpen.set(false);
-            commandQuery.set("");
-            focusNonce.update((n) => n + 1);
-          }}
+          onPress={() => closePalette()}
           style={{
             position: "absolute",
             top: 0,
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.42)",
+            backgroundColor: "rgba(3,7,15,0.52)",
             zIndex: 700,
             alignItems: "center",
-            paddingTop: 68,
+            paddingTop: 64,
           }}
         >
           <View
             onPress={() => {}}
             style={{
-              width: 620,
+              width: 640,
               maxWidth: "94%",
               backgroundColor: U().elevated,
               borderWidth: 1,
               borderColor: U().border,
-              borderRadius: 12,
+              borderRadius: 14,
               overflow: "hidden",
+              boxShadow: "0 28px 72px -18px rgba(0,0,0,0.7)",
             }}
           >
             <View
@@ -108,13 +120,26 @@ export function CommandPalette() {
                 flexDirection: "row",
                 alignItems: "center",
                 paddingHorizontal: 14,
-                paddingVertical: 12,
+                paddingVertical: 11,
                 borderBottomWidth: 1,
                 borderBottomColor: U().border,
               }}
             >
-              <Text style={{ fontSize: 13, color: U().accent, marginRight: 10, fontWeight: "700" }}>›</Text>
-              <View style={{ flex: 1 }}>
+              <View
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 7,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: U().accentSoft,
+                  marginRight: 10,
+                  flexShrink: 0,
+                }}
+              >
+                <Text style={{ fontSize: 15, color: U().accent, fontWeight: "700" }}>›</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Input
                   testID="command-input"
                   autoFocus={true}
@@ -123,6 +148,7 @@ export function CommandPalette() {
                   onChange={(e) => {
                     commandQuery.set(e.value);
                     selectedIndex.set(0);
+                    if (paletteScroll) paletteScroll.scrollTo({ y: 0, animated: false });
                   }}
                   onSubmit={() => triggerSelectedCommand(selectedIndex())}
                   style={{
@@ -133,15 +159,35 @@ export function CommandPalette() {
                   }}
                 />
               </View>
-              <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 8 }}>ESC 关闭</Text>
+              <Text style={{ fontSize: 11, color: U().textMuted, marginLeft: 10, flexShrink: 0 }}>
+                {`${resultCount()} 项`}
+              </Text>
             </View>
 
-            <Scroll style={{ maxHeight: 390 }}>
+            <Scroll ref={(r: ScrollRef | null) => { paletteScroll = r; }} style={{ maxHeight: 392 }}>
               <View style={{ paddingVertical: 6 }}>
                 {filteredCommands(commandQuery()).length === 0 ? (
-                  <View style={{ padding: 20, alignItems: "center" }}>
-                    <Text testID="command-empty" style={{ fontSize: 12, color: U().textMuted }}>
+                  <View style={{ paddingHorizontal: 24, paddingVertical: 28, alignItems: "center" }}>
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                        backgroundColor: U().surfaceAlt,
+                        borderWidth: 1,
+                        borderColor: U().border,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        marginBottom: 10,
+                      }}
+                    >
+                      <Text style={{ fontSize: 18, color: U().textMuted }}>⌕</Text>
+                    </View>
+                    <Text testID="command-empty" style={{ fontSize: 13, fontWeight: "600", color: U().text }}>
                       没有匹配的命令
+                    </Text>
+                    <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 4 }}>
+                      换一个关键词，或按 Esc 关闭后重试
                     </Text>
                   </View>
                 ) : (
@@ -150,20 +196,24 @@ export function CommandPalette() {
                     .map((it, idx) => {
                       const sel = idx === selectedIndex();
                       return (
-                        <View
+                        <Button
                           testID={`command-item-${it.id}`}
-                          onPress={() => {
-                            runCommand(it.id);
-                          }}
+                          role="option"
+                          selected={sel}
+                          accessibilityLabel={`${it.group}：${it.title}`}
+                          onPress={() => runCommand(it.id)}
                           onMouseMove={() => {
                             if (selectedIndex() !== idx) selectedIndex.set(idx);
                           }}
+                          hoverStyle={{ backgroundColor: sel ? U().accentSoft : U().hover }}
+                          activeStyle={{ opacity: 0.86 }}
+                          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: -2 }}
                           style={{
-                            paddingHorizontal: 16,
-                            paddingVertical: 9,
+                            height: PALETTE_ITEM_HEIGHT,
+                            paddingHorizontal: 12,
                             marginHorizontal: 6,
                             marginVertical: 1,
-                            borderRadius: 6,
+                            borderRadius: 7,
                             backgroundColor: sel ? U().accentSoft : "transparent",
                             flexDirection: "row",
                             alignItems: "center",
@@ -171,9 +221,10 @@ export function CommandPalette() {
                             cursor: "pointer",
                           }}
                         >
-                          <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                          <View style={{ flex: 1, minWidth: 0, paddingRight: 10, flexDirection: "column" }}>
                             <Text
-                              style={{ numberOfLines: 1, 
+                              style={{
+                                numberOfLines: 1,
                                 fontSize: 13,
                                 fontWeight: sel ? "600" : "400",
                                 color: sel ? U().text : U().textSecondary,
@@ -181,21 +232,52 @@ export function CommandPalette() {
                             >
                               {it.title}
                             </Text>
-                            <Text style={{ numberOfLines: 1,  fontSize: 11, color: U().textMuted, marginTop: 2 }}>
-                              {`${it.group} · ${it.subtitle}`}
+                            <Text
+                              style={{
+                                numberOfLines: 1,
+                                fontSize: 11,
+                                color: U().textMuted,
+                                marginTop: 3,
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: "600", color: sel ? U().accent : U().textSecondary }}>
+                                {it.group}
+                              </Text>
+                              {` · ${it.subtitle}`}
                             </Text>
                           </View>
-                          {it.shortcut ? (
-                            <Text style={{ fontSize: 11, color: U().textMuted, flexShrink: 0 }}>
-                              {it.shortcut}
-                            </Text>
-                          ) : null}
-                        </View>
+                          {it.shortcut ? <Kbd label={it.shortcut} /> : null}
+                        </Button>
                       );
                     })
                 )}
               </View>
             </Scroll>
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderTopWidth: 1,
+                borderTopColor: U().border,
+                backgroundColor: U().surface,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Kbd label="↑" />
+                <View style={{ width: 3 }} />
+                <Kbd label="↓" />
+                <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5, marginRight: 12 }}>选择</Text>
+                <Kbd label="Enter" />
+                <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5, marginRight: 12 }}>执行</Text>
+                <Kbd label="Esc" />
+                <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5 }}>关闭</Text>
+              </View>
+              <Text style={{ fontSize: 10, color: U().textMuted }}>命令面板</Text>
+            </View>
           </View>
         </View>
       ) : null}
@@ -222,6 +304,16 @@ export function SearchBar() {
     };
   });
 
+  const countLabel = () => {
+    if (searchInfo().count > 0) return `${searchInfo().activeIndex + 1}/${searchInfo().count}`;
+    return searchQuery() ? "0/0" : "—";
+  };
+  const countColor = () => {
+    if (searchQuery() && searchInfo().count === 0) return U().danger;
+    if (searchInfo().count > 0) return U().textSecondary;
+    return U().textMuted;
+  };
+
   return (
     <>
       {searchOpen() && !commandOpen() ? (
@@ -231,16 +323,18 @@ export function SearchBar() {
             position: "absolute",
             top: 10,
             right: 18,
-            width: 430,
-            maxWidth: "92%",
+            width: 460,
+            maxWidth: "94%",
             backgroundColor: U().elevated,
             borderWidth: 1,
             borderColor: U().border,
-            borderRadius: 8,
-            padding: 8,
+            borderRadius: 10,
+            padding: 6,
+            paddingLeft: 8,
             flexDirection: "row",
             alignItems: "center",
             zIndex: 500,
+            boxShadow: "0 14px 36px -12px rgba(0,0,0,0.5)",
           }}
         >
           <View
@@ -248,8 +342,11 @@ export function SearchBar() {
               flex: 1,
               minWidth: 80,
               backgroundColor: U().surfaceAlt,
-              borderRadius: 5,
-              paddingHorizontal: 8,
+              borderRadius: 6,
+              paddingHorizontal: 9,
+              borderWidth: 1,
+              borderColor: U().border,
+              justifyContent: "center",
             }}
           >
             <Input
@@ -267,49 +364,69 @@ export function SearchBar() {
           </View>
           <Text
             testID="search-count"
-            style={{ fontSize: 11, color: U().textSecondary, marginHorizontal: 8, flexShrink: 0 }}
+            style={{
+              fontSize: 11,
+              fontWeight: "600",
+              color: countColor(),
+              width: 46,
+              textAlign: "right",
+              marginLeft: 6,
+              marginRight: 4,
+              flexShrink: 0,
+            }}
           >
-            {searchInfo().count > 0
-              ? `${searchInfo().activeIndex + 1}/${searchInfo().count}`
-              : searchQuery()
-                ? "0/0"
-                : "—"}
+            {countLabel()}
           </Text>
           <View
             testID="search-case"
+            accessibilityLabel="区分大小写（Aa）"
             onPress={() => {
               searchCase.update((v) => !v);
               applySearch();
             }}
+            hoverStyle={{ backgroundColor: searchCase() ? U().accentSoft : U().hover }}
+            activeStyle={{ opacity: 0.72 }}
             style={{
-              paddingHorizontal: 6,
-              paddingVertical: 5,
-              borderRadius: 4,
+              width: 26,
+              height: 26,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
               backgroundColor: searchCase() ? U().accentSoft : "transparent",
               cursor: "pointer",
               flexShrink: 0,
             }}
           >
-            <Text style={{ fontSize: 11, color: searchCase() ? U().accent : U().textMuted }}>Aa</Text>
+            <Text style={{ fontSize: 11, fontWeight: "600", color: searchCase() ? U().accent : U().textMuted }}>Aa</Text>
           </View>
           <View
             testID="search-prev"
+            accessibilityLabel="上一个匹配（Shift+Enter）"
             onPress={() => stepSearch(-1)}
-            style={{ paddingHorizontal: 7, paddingVertical: 4, cursor: "pointer", flexShrink: 0 }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.72 }}
+            style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
             <Text style={{ fontSize: 12, color: U().textSecondary }}>↑</Text>
           </View>
           <View
             testID="search-next"
+            accessibilityLabel="下一个匹配（Enter）"
             onPress={() => stepSearch(1)}
-            style={{ paddingHorizontal: 7, paddingVertical: 4, cursor: "pointer", flexShrink: 0 }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.72 }}
+            style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
             <Text style={{ fontSize: 12, color: U().textSecondary }}>↓</Text>
           </View>
+          <View style={{ width: 1, height: 16, backgroundColor: U().border, marginHorizontal: 3, flexShrink: 0 }} />
           <View
             testID="search-close"
+            accessibilityLabel="关闭搜索（Esc）"
             onPress={() => closeSearchBar()}
-            style={{ paddingHorizontal: 7, paddingVertical: 4, cursor: "pointer", flexShrink: 0 }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.72 }}
+            style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
             <Text style={{ fontSize: 13, color: U().textMuted }}>×</Text>
           </View>
@@ -320,79 +437,108 @@ export function SearchBar() {
 }
 
 export function PasteGuardBanner() {
+  // Make Escape cancel a pending paste regardless of where keyboard focus sits.
+  effect(() => {
+    if (!pasteGuard() || commandOpen() || searchOpen() || confirmClose()) return;
+    const c = keymap.bind("escape", () => cancelPendingPaste(), { when: "always" });
+    return () => c();
+  });
+
   const targetName = () => {
     const g = pasteGuard();
     if (!g) return "";
     const m = metas()[g.sessionId];
     return m?.profileName || m?.profileId || "当前终端";
   };
+
   return (
     <>
       {pasteGuard() ? (
         <View
-          testID="paste-guard-banner"
           style={{
             position: "absolute",
+            left: 0,
+            right: 0,
             bottom: 38,
-            alignSelf: "center",
-            left: "10%",
-            width: "80%",
-            backgroundColor: U().elevated,
-            borderWidth: 1,
-            borderColor: U().warning,
-            borderRadius: 10,
-            padding: 14,
+            alignItems: "center",
             zIndex: 600,
           }}
         >
-          <Text style={{ fontSize: 13, fontWeight: "700", color: U().text }}>
-            {`检测到多行粘贴（共 ${pasteGuard()?.lines ?? 0} 行，目标：${targetName()}），确认发送吗？`}
-          </Text>
-          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6 }}>
-            为防止误执行多行命令（粘贴注入保护），内容仅在你点击确认后才会送入终端。
-          </Text>
           <View
+            testID="paste-guard-banner"
             style={{
-              backgroundColor: U().surfaceAlt,
-              borderRadius: 5,
-              padding: 8,
-              marginTop: 8,
+              width: 680,
+              maxWidth: "90%",
+              backgroundColor: U().elevated,
+              borderWidth: 1,
+              borderColor: withAlpha(U().warning, 0.55),
+              borderRadius: 12,
+              padding: 16,
+              boxShadow: "0 22px 56px -16px rgba(0,0,0,0.62)",
             }}
           >
-            <Text style={{ numberOfLines: 3,  fontSize: 11, color: U().text, fontFamily: "Consolas, monospace" }}>
-              {pasteGuard()?.preview ?? ""}
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
+              <View
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 6,
+                  backgroundColor: withAlpha(U().warning, 0.16),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 8,
+                  flexShrink: 0,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: U().warning }}>!</Text>
+              </View>
+              <Text style={{ fontSize: 14, fontWeight: "700", color: U().text, flex: 1, numberOfLines: 1 }}>
+                检测到多行粘贴
+              </Text>
+              <Badge label={`共 ${pasteGuard()?.lines ?? 0} 行`} tone="warning" />
+              <Badge label={`目标：${targetName()}`} style={{ marginLeft: 6 }} />
+            </View>
+            <Text style={{ fontSize: 11, color: U().textSecondary, lineHeight: 18 }}>
+              为防止误执行多行命令（粘贴注入保护），内容仅在你点击确认后才会送入终端。
             </Text>
-          </View>
-          <View style={{ flexDirection: "row", marginTop: 10, justifyContent: "flex-end" }}>
             <View
-              testID="paste-confirm-cancel"
-              onPress={() => cancelPendingPaste()}
               style={{
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                borderRadius: 6,
+                backgroundColor: U().surfaceAlt,
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                marginTop: 10,
                 borderWidth: 1,
                 borderColor: U().border,
-                marginRight: 8,
-                cursor: "pointer",
               }}
             >
-              <Text style={{ fontSize: 12, color: U().textSecondary }}>取消</Text>
+              <Text style={{ fontSize: 10, color: U().textMuted, marginBottom: 4 }}>内容预览（最多 3 行）</Text>
+              <Text
+                style={{
+                  numberOfLines: 3,
+                  fontSize: 11,
+                  lineHeight: 17,
+                  color: U().text,
+                  fontFamily: "Consolas, 'Cascadia Mono', monospace",
+                }}
+              >
+                {pasteGuard()?.preview ?? ""}
+              </Text>
             </View>
-            <View
-              testID="paste-confirm-ok"
-              onPress={() => {
-                confirmPendingPaste();
-              }}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 7,
-                borderRadius: 6,
-                backgroundColor: U().accent,
-                cursor: "pointer",
-              }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: U().accentText }}>确认粘贴</Text>
+            <View style={{ flexDirection: "row", marginTop: 12, alignItems: "center" }}>
+              <Kbd label="Esc" />
+              <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5 }}>取消</Text>
+              <View style={{ flex: 1 }} />
+              <Btn testId="paste-confirm-cancel" label="取消" onPress={() => cancelPendingPaste()} />
+              <View style={{ width: 8 }} />
+              <Btn
+                testId="paste-confirm-ok"
+                label="确认粘贴"
+                variant="primary"
+                onPress={() => {
+                  confirmPendingPaste();
+                }}
+              />
             </View>
           </View>
         </View>
@@ -429,13 +575,14 @@ export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) 
       {confirmClose() ? (
         <View
           testID="close-confirm-backdrop"
+          onPress={() => confirmClose.set(null)}
           style={{
             position: "absolute",
             top: 0,
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.42)",
+            backgroundColor: "rgba(3,7,15,0.52)",
             zIndex: 650,
             alignItems: "center",
             justifyContent: "center",
@@ -443,53 +590,52 @@ export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) 
         >
           <View
             testID="close-confirm-modal"
+            onPress={() => {}}
+            role="alertdialog"
             style={{
-              width: 430,
+              width: 440,
               maxWidth: "92%",
               backgroundColor: U().elevated,
               borderWidth: 1,
               borderColor: U().border,
-              borderRadius: 12,
-              padding: 22,
+              borderRadius: 14,
+              padding: 24,
+              boxShadow: "0 28px 72px -18px rgba(0,0,0,0.7)",
             }}
           >
-            <Text style={{ fontSize: 16, fontWeight: "700", color: U().text }}>
-              {confirmClose()?.kind === "window"
-                ? "退出 Nori 并终止运行中的任务？"
-                : "关闭正在运行前台进程的终端？"}
-            </Text>
-            <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 10, lineHeight: 19 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+              <View
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  backgroundColor: withAlpha(U().danger, 0.15),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 10,
+                  flexShrink: 0,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "700", color: U().danger }}>!</Text>
+              </View>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: U().text, flex: 1 }}>
+                {confirmClose()?.kind === "window"
+                  ? "退出 Nori 并终止运行中的任务？"
+                  : "关闭正在运行前台进程的终端？"}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 20 }}>
               当前仍有前台子进程（如编译、脚本或服务）正在运行，直接关闭会终止这些进程及其子进程。
             </Text>
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 20 }}>
-              <View
-                testID="close-confirm-cancel"
-                onPress={() => confirmClose.set(null)}
-                style={{
-                  paddingHorizontal: 16,
-                  paddingVertical: 8,
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: U().border,
-                  marginRight: 10,
-                  cursor: "pointer",
-                }}
-              >
-                <Text style={{ fontSize: 12, color: U().text }}>取消</Text>
-              </View>
-              <View
-                testID="close-confirm-ok"
-                onPress={() => confirmNow()}
-                style={{
-                  paddingHorizontal: 16,
-                  paddingVertical: 8,
-                  borderRadius: 6,
-                  backgroundColor: U().danger,
-                  cursor: "pointer",
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: "#FFFFFF" }}>仍然关闭</Text>
-              </View>
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 22 }}>
+              <Kbd label="Esc" />
+              <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5, marginRight: 10 }}>取消</Text>
+              <Kbd label="Enter" />
+              <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5 }}>确认</Text>
+              <View style={{ flex: 1 }} />
+              <Btn testId="close-confirm-cancel" label="取消" onPress={() => confirmClose.set(null)} />
+              <View style={{ width: 8 }} />
+              <Btn testId="close-confirm-ok" label="仍然关闭" variant="danger" onPress={() => confirmNow()} />
             </View>
           </View>
         </View>
@@ -498,7 +644,18 @@ export function CloseConfirmDialog(props: { onConfirmWindowClose: () => void }) 
   );
 }
 
+function WelcomeKey(props: { ks: string | undefined; fallback: string; label: string }) {
+  const stroke = () => shortcutDisplay(props.ks || props.fallback);
+  return (
+    <View style={{ width: "50%", flexDirection: "row", alignItems: "center", marginBottom: 8, paddingRight: 4 }}>
+      <Kbd label={stroke()} />
+      <Text style={{ fontSize: 11, color: U().textSecondary, marginLeft: 7, numberOfLines: 1 }}>{props.label}</Text>
+    </View>
+  );
+}
+
 export function WelcomeBanner() {
+  const kb = () => config().keybindings || {};
   return (
     <>
       {viewModeTerminalAndNotDismissed() ? (
@@ -507,41 +664,40 @@ export function WelcomeBanner() {
           style={{
             position: "absolute",
             top: 12,
-            right: 16,
-            width: 310,
-            maxWidth: "46%",
+            right: 14,
+            width: 332,
+            maxWidth: "88%",
             backgroundColor: U().elevated,
             borderWidth: 1,
             borderColor: U().border,
-            borderRadius: 10,
+            borderRadius: 12,
             padding: 14,
             zIndex: 300,
+            boxShadow: "0 18px 44px -16px rgba(0,0,0,0.55)",
           }}
         >
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: U().text }}>欢迎使用 Nori</Text>
-            <View
-              testID="welcome-dismiss-btn"
+            <Text style={{ fontSize: 14, fontWeight: "700", color: U().text }}>欢迎使用 Nori</Text>
+            <Btn
+              testId="welcome-dismiss-btn"
+              label="知道了"
+              variant="ghost"
+              small
+              style={{ height: 24, paddingHorizontal: 7 }}
               onPress={() => savePatch({ welcomeDismissed: true })}
-              style={{ paddingHorizontal: 8, paddingVertical: 3, cursor: "pointer" }}
-            >
-              <Text style={{ fontSize: 12, color: U().accent, fontWeight: "600" }}>知道了</Text>
-            </View>
+            />
           </View>
-          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6, lineHeight: 17 }}>
+          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 4, lineHeight: 17 }}>
             所有核心功能即刻可用。试试这些高效操作：
           </Text>
-          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 6 }}>
-            {welcomeLine([
-              [config().keybindings?.newTab, "新建标签"],
-              [config().keybindings?.splitRight, "左右分屏"],
-            ]) || "Ctrl+Shift+T  新建标签 · Ctrl+Shift+D  左右分屏"}
-          </Text>
-          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 3 }}>
-            {welcomeLine([
-              [config().keybindings?.commandPalette, "命令面板"],
-              [config().keybindings?.search, "搜索回滚"],
-            ]) || "Ctrl+Shift+P  命令面板 · Ctrl+F  搜索回滚"}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
+            <WelcomeKey ks={kb().newTab} fallback="ctrl+shift+t" label="新建标签" />
+            <WelcomeKey ks={kb().splitRight} fallback="ctrl+shift+d" label="向右分屏" />
+            <WelcomeKey ks={kb().commandPalette} fallback="ctrl+shift+p" label="命令面板" />
+            <WelcomeKey ks={kb().search} fallback="ctrl+f" label="搜索回滚" />
+          </View>
+          <Text style={{ fontSize: 10, color: U().textMuted, marginTop: 2 }}>
+            在终端中开始输入，本提示会自动收起。
           </Text>
         </View>
       ) : null}
@@ -555,28 +711,52 @@ function viewModeTerminalAndNotDismissed(): boolean {
 }
 
 export function ToastBanner() {
+  const toneColor = () => {
+    switch (toastTone()) {
+      case "success":
+        return U().success;
+      case "warning":
+        return U().warning;
+      case "error":
+        return U().danger;
+      default:
+        return U().accent;
+    }
+  };
   return (
     <>
       {toastMessage() ? (
         <View
-          testID="toast-banner"
           style={{
             position: "absolute",
-            bottom: 34,
-            alignSelf: "center",
-            backgroundColor: U().elevated,
-            borderWidth: 1,
-            borderColor: U().accent,
-            borderRadius: 8,
-            paddingHorizontal: 16,
-            paddingVertical: 9,
+            left: 0,
+            right: 0,
+            bottom: 36,
+            alignItems: "center",
             zIndex: 800,
           }}
         >
-          <Text style={{ fontSize: 12, color: U().text }}>{toastMessage()}</Text>
+          <View
+            testID="toast-banner"
+            role="status"
+            style={{
+              maxWidth: "84%",
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: U().elevated,
+              borderWidth: 1,
+              borderColor: withAlpha(toneColor(), 0.55),
+              borderRadius: 9,
+              paddingHorizontal: 14,
+              paddingVertical: 9,
+              boxShadow: "0 16px 40px -14px rgba(0,0,0,0.6)",
+            }}
+          >
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: toneColor(), marginRight: 9, flexShrink: 0 }} />
+            <Text style={{ fontSize: 12, color: U().text, numberOfLines: 2 }}>{toastMessage()}</Text>
+          </View>
         </View>
       ) : null}
     </>
   );
 }
-

@@ -613,12 +613,25 @@ test("command palette opens via Ctrl+Shift+P, fuzzy filters and executes action,
   const sAfter = await state(app);
   expect(leavesOf(activeTabOf(sAfter).tree).length).toBe(2);
 
-  // Escape closes palette.
+  // Escape closes palette and clears the query so the next open starts fresh.
   await app.keyboard.press("ctrl+shift+p");
   await app.waitFor("id:command-input", { timeout: 5000 });
+  expect((await state(app)).commandQuery).toBe("");
+  await app.type("id:command-input", "theme");
+  await app.wait(200);
+  expect((await state(app)).commandQuery).toBe("theme");
   await app.keyboard.press("escape");
   await app.wait(250);
+  const sPalClosed = await state(app);
+  expect(sPalClosed.commandOpen).toBe(false);
+  expect(sPalClosed.commandQuery).toBe("");
   expect(app.shows("id:command-input")).toBe(false);
+  // Reopening after a filtered session shows the full unfiltered list again.
+  await app.keyboard.press("ctrl+shift+p");
+  await app.waitFor("id:command-input", { timeout: 5000 });
+  expect((await state(app)).commandQuery).toBe("");
+  await app.keyboard.press("escape");
+  await app.wait(200);
 }, 90000);
 
 test("settings GUI changes font/theme immediately, persists to disk JSON, custom keybindings work and reset works", async () => {
@@ -651,6 +664,18 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   await app.press("id:cursor-bar");
   await app.wait(120);
   expect((await state(app)).config.cursorStyle).toBe("bar");
+
+  // Profile encoding is a direct three-way segmented control (utf8 / gbk / auto).
+  await app.press("id:settings-tab-profiles");
+  await app.wait(200);
+  const pid = ((await state(app)).config.profiles[0] as any).id as string;
+  expect(app.shows(`id:profile-encoding-${pid}-utf8`)).toBe(true);
+  await app.press(`id:profile-encoding-${pid}-gbk`);
+  await app.wait(200);
+  expect(((await state(app)).config.profiles[0] as any).encoding).toBe("gbk");
+  await app.press(`id:profile-encoding-${pid}-utf8`);
+  await app.wait(200);
+  expect(((await state(app)).config.profiles[0] as any).encoding).toBe("utf8");
 
   // Custom keybinding JSON applied and real shortcut executes newTab.
   await app.press("id:settings-tab-keybindings");

@@ -1,64 +1,80 @@
-# Nori — Architecture
+# Nori 架构说明
 
-## Overview
-Nori is a native Windows terminal emulator built on **NSH 0.12.0 (Native backend)**:
-- **Shell UI (TypeScript / TSX)**: `App.tsx` and `src/*.tsx` run in NSH's QuickJS runtime on the Win32 native host. No React, no DOM — NSH `signal` / `computed` / `effect` reactive graph and native Win32 controls (custom-drawn `<View>`, `<Text>`, `<Scroll>`, native `<Input>` from `nsh/base`, native `Menu.popup` from `nsh/desktop`).
-- **Core engine (Rust `nshm` extension)**: `ext/nori-native` compiles into the Windows runner and links directly with the Win32 app host. Responsible for ConPTY, VT parsing, screen grid, scrollback, encoding, key/mouse encoding, Direct2D terminal canvas rendering, configuration & path resolution, process-tree monitoring, Explorer context-menu registration and signed self-update.
+> 中文为主文档；英文版见 [ARCHITECTURE.en.md](ARCHITECTURE.en.md)。
 
-## Module map
-```
-App.tsx                        Thin entry: <Window id="main"> -> <NoriApp/>
+## 总览
+
+Nori 是基于 **NSH 0.12.0（Native 后端）** 的原生 Windows 终端模拟器，由两层组成：
+
+- **工作台外壳（TypeScript / TSX）**：`App.tsx` 与 `src/*.tsx` 运行在 NSH 的 QuickJS 运行时中，直接跑在 Win32 原生宿主上。没有 React、没有 DOM，使用 NSH 的 `signal` / `computed` / `effect` 响应式图与原生控件（`<View>`、`<Text>`、`<Scroll>`、来自 `nsh/base` 的 `<Button>`/`<Input>`、来自 `nsh/desktop` 的原生 `Menu.popup`）。
+- **终端核心（Rust `nshm` 扩展）**：`ext/nori-native` 编译进 Windows runner 并与 Win32 宿主直接链接，负责 ConPTY/回退管道会话、VT 解析、屏幕网格与回滚、编码、键盘/鼠标输入编码、Direct2D 终端画布绘制、配置与路径解析、进程树监控、资源管理器右键菜单注册以及签名自更新。
+
+## 模块地图
+
+```text
+App.tsx                        入口挂载与顶层布局：标题栏、标签栏、工具栏、状态栏、空态与错误兜底
 src/
-  store.ts                     Global signals: tabs, activeTab, panes, config, theme, overlays, sessions
-  theme.ts                     UI design tokens + theme resolution (system/light/dark + 8 palettes)
-  actions.ts                   Commands invoked by palette, shortcuts, menus and buttons
-  components.tsx               Reusable primitives (Btn, IconBtn, Toggle, Slider, Pill, ModalCard)
-  TabBar.tsx                   Custom title-bar tabs, new/split buttons, window controls, update badge
-  SplitPanes.tsx               Recursive binary split renderer, draggable dividers, terminal panes + IME proxy
-  TerminalPane.tsx             TerminalSurface + invisible IME/key proxy + exit overlay + paste bar + search bar
-  Overlays.tsx                 Command palette, Settings center, About & Updates modal, Welcome card, Confirm dialog
-  bridge.ts                    Test/automation bridge (enabled only when bridge env/path is present)
+  ui.tsx                       设计系统原语：Btn / IconBtn / ToolButton / Badge / Kbd / ToggleSwitch
+                               以及 withAlpha、luminance、contrastRatio、contrastText、monoFont
+  store.ts                     全局 signal：标签、活动标签/面板、配置、主题、浮层、会话元数据、
+                               命令列表、toast（含语义色调）、设置页签与更新状态
+  types.ts                     类型定义、快捷键显示、编码/参数解析、shortCwd 等纯函数辅助
+  PaneView.tsx                 TerminalSurface 宿主：键盘/鼠标/IME 代理、面板标题栏、退出占位卡片
+  SplitTreeView.tsx            二叉分屏递归渲染、可拖拽分隔条
+  Overlays.tsx                 命令面板、回滚搜索栏、多行粘贴确认条、关闭确认框、欢迎卡片、toast
+  SettingsView.tsx             设置中心：外观与字体（主题卡片/排版/光标）、Shell 配置（分段编码控件）、
+                               终端行为、快捷键 JSON、系统与更新
+  AboutView.tsx                关于页：Hero 版本信息、软件更新状态机、传输通道诊断与复制、开源许可
+  testBridge.ts                测试桥（无头 host 通道 + 受限目录回环文件桥，仅测试时启用）
 ext/nori-native/src/
-  lib.rs                       native_module registration, .CRT$XCU early logger/path setup
-  paths.rs                     AppPaths (portable vs standard), pure resolution logic
-  config.rs                    AppConfig, Profile, defaults, corrupt-config recovery, atomic JSON save
-  grid.rs                      Cell, Row, Grid (primary/alt, scrollback ring, cursor, SGR, wide chars, resize reflow, selection, search)
-  vt.rs                        Streaming VT/ANSI state machine (Ground/ESC/CSI/OSC/DCS...), OSC 7 / OSC 9;9 / OSC 52
-  encoding.rs                  UTF-8 streaming, GBK (CP936), Auto detection, input encoding
-  keys.rs                      Keyboard & mouse escape sequence encoding (xterm modifiers, SGR mouse)
-  pty.rs                       Windows ConPTY spawn/read/write/resize, process tree snapshot & termination, profile detection
-  session.rs                   Session registry, frame metadata, scroll offset, paste queue, search/selection ops
-  split_tree.rs                Pure binary split tree operations + neighbor focus navigation
-  surface.rs                   #[component] TerminalSurface: Direct2D canvas renderer + 16ms generation timer
-  updater.rs                   Ed25519/SHA256 manifest verification, download, staging, per-channel apply
-  sys.rs                       HKCU Explorer context menu toggle, diagnostics, app version from app.json
+  lib.rs                       native_module 注册、.CRT$XCU 早期日志与路径初始化
+  paths.rs                     AppPaths（便携 vs 标准模式）与纯路径解析逻辑
+  config.rs                    AppConfig / Profile、默认值、损坏配置恢复、原子 JSON 落盘与 sanitize
+  palette.rs                   内置调色板与 WCAG AA 对比度单测
+  grid.rs                      Cell / Row / Grid（主/副屏、回滚环、光标、SGR、宽字符、reflow、选区、搜索）
+  vt.rs                        流式 VT/ANSI 状态机（Ground/ESC/CSI/OSC/DCS…），OSC 0/2/7/9;9/52/8
+  encoding.rs                  UTF-8 流式解码、GBK (CP936)、自动检测、输入编码
+  keys.rs                      键盘与鼠标转义序列编码（xterm 修饰键、SGR 鼠标）
+  pty.rs                       Windows ConPTY 启动/读写/调整大小、回退管道、进程树快照与终止、Shell 探测
+  engine.rs                    会话注册表、读线程与帧预算脏行快照、搜索/选区/粘贴队列与预览格式化
+  term.rs                      Term 原生模块 API（会话创建、写入、元数据、缓冲区导出等）
+  split_tree.rs                纯二叉分屏树操作与相邻焦点导航
+  surface.rs                   #[component] TerminalSurface：Direct2D 画布渲染 + 16ms 代际定时器
+  updater.rs                   Ed25519/SHA256 清单与逐资产校验、下载、分渠道更新（portable/Inno/MSIX）
+  sys.rs                       HKCU 资源管理器右键菜单开关、诊断信息、app.json 版本读取
 ```
 
-## Concurrency & backpressure model
-1. Each PTY session owns a reader thread blocked on `ReadFile` of the ConPTY output pipe.
-2. Each `ReadFile` batch (up to 64 KiB) is decoded via the profile's streaming decoder and passed through the VT parser into the `Grid` under a short `Mutex` lock. High-volume output is coalesced naturally: the UI never queues per-byte messages.
-3. The grid stores a bounded scrollback (`VecDeque<Row>` capped at `scrollbackLines`, default 10,000), keeping memory bounded under 100,000+ line floods.
-4. A monotonic `generation: AtomicU64` increments on any visual change. `TerminalSurface` runs a 16 ms `set_interval` (owner-scoped to the component lifetime) that repaints only when `generation` or cursor blink phase changes.
-5. User keystrokes travel through a tiny proxy `<View>` → `Term.writeKey(...)` or `Term.writeText(...)` → immediate `WriteFile` on the PTY input pipe (serialized under a write mutex). Escape-sequence encoding for special keys happens in Rust (`keys.rs`).
-6. TSX polls session metadata (`Term.getMetaJson(sessionId)`: title, cwd, foreground process, running state, exit code) on a 250 ms interval for **visible tabs only** to update tab labels and status bar.
+## 并发与背压模型
 
-## Rendering pipeline
-- `TerminalSurface` mounts `canvas(painter)` filling its parent. `.on_layout` computes integer `cols` and `rows` from measured cell size and calls `ResizePseudoConsole` (debounced by dimension change check).
-- Each frame draws:
-  1. Solid terminal background.
-  2. Per-row background spans (grouping adjacent cells with identical resolved background colors).
-  3. Search match highlights and active selection highlight.
-  4. Text runs grouped by (foreground, bold, italic) — drawn at exact `col * cellWidth` x-positions using CSS font shorthand with weight/style modifiers, allowing DirectWrite font fallback for CJK and emoji. Wide characters occupy 2 cells (`width = 2` lead cell + `width = 0` continuation cell).
-  5. Underline / strikethrough strokes, cursor (block / bar / underline, hollow when unfocused), inline IME composition string with underline, visual bell flash.
+1. 每个 PTY 会话拥有独立的读线程，阻塞在 ConPTY 输出管道的 `ReadFile` 上。
+2. 每次 `ReadFile` 批次（最多 64 KiB）经配置对应的流式解码器解码后，送入 VT 解析器并在短暂 `Mutex` 内写入 `Grid`。高吞吐输出被自然合并：UI 从不排队逐字节消息。
+3. 网格维护有界回滚（`VecDeque<Row>`，上限为 `scrollbackLines`，默认 10,000 行），即使在 100,000+ 行洪泛下内存也有界；配置重载会即时应用到运行中会话。
+4. 单调递增的 `generation: AtomicU64` 在任意可见变化时自增；`TerminalSurface` 以 16 ms 间隔（生命周期归属组件）仅在代际或光标闪烁相位变化时重绘。
+5. 用户按键通过极小的代理 `<View>` → `Term.writeKey(...)` 或 `Term.writeText(...)` → 在写互斥锁保护下立即 `WriteFile` 到 PTY 输入管道；特殊键的转义编码在 Rust（`keys.rs`）完成。
+6. TSX 仅对**可见标签页**以 250 ms 间隔轮询会话元数据（`Term.getMetaJson(sessionId)`：标题、cwd、前台进程、运行状态、退出码），用于更新标签与状态栏。
 
-## Verification & test strategy
-- **Pure Rust unit tests** (`cargo test` in `ext/nori-native`): VT sequences, 24-bit/256-color SGR, CJK width and combining marks, scroll regions, alternate screen, reflow, GBK/UTF-8 split-chunk decoding, keys/mouse encoding, split tree invariants, config corrupt recovery, portable path resolution, Ed25519 + SHA256 positive and negative verification, per-channel update plan builders.
-- **NSH headless tests** (`nsh test`): Rust crate tests + TSX unit tests (pure logic helpers, split tree integration via `Term` module in non-`--target` runner).
-- **Windows offscreen Native E2E** (`nsh test --target windows --headless`):
-  - App runs on real Win32 host with real `nori-native` and real Direct2D composition (window kept offscreen and unfocused — never disturbs the user).
-  - Test script communicates with the running app through an explicit file-bridge directory passed via `NORI_TEST_BRIDGE` env: test writes command JSON, app's Rust-side bridge handler executes real `Term` operations and writes result JSON.
-  - `app.screenshot("docs/screenshots/...")` captures real Direct2D-rendered frames (dark, light, narrow 700×500, splits, palette, search, settings, about, paste confirmation, TUI).
-- **Packaging & self-update E2E scripts** (`scripts/`):
-  - Portable `.zip` extracted into `C:\dev\...` run with `portable.flag` to assert `%APPDATA%` untouched and `data\` used.
-  - Inno installer installed into temp dir with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=...`, run, HKCU registry verified, then uninstalled `/VERYSILENT` and registry/shortcuts checked clean.
-  - Local `127.0.0.1` HTTP server hosts signed `0.1.1` manifest and packages; `0.1.0` portable updates and restarts into `0.1.1` with `data/` preserved; byte-flipped package and bad signature rejected without modifying original.
+## 渲染管线
+
+- `TerminalSurface` 挂载填满父容器的 `canvas(painter)`。`.on_layout` 根据实测单元格尺寸计算整数 `cols`/`rows`，仅在维度变化时调用 `ResizePseudoConsole`。
+- 每一帧依次绘制：
+  1. 终端纯色背景。
+  2. 逐行背景区间（合并背景色相同的相邻单元格）。
+  3. 搜索命中高亮与活动选区高亮。
+  4. 按（前景色、粗体、斜体）分组的文本 run，按 `col * cellWidth` 精确绘制，字体栈允许 DirectWrite 为 CJK 与 emoji 回退；宽字符占 2 格（`width = 2` 主格 + `width = 0` 续格）。
+  5. 下划线/删除线、光标（块/竖线/下划线，失焦空心）、带下划线的 IME 组合串与视觉响铃闪烁。
+
+## 视觉与交互设计系统（v0.1.4）
+
+- **设计原语**：`src/ui.tsx` 统一封装按钮（primary / secondary / ghost / danger / dangerGhost）、图标按钮、标题栏文字按钮、Badge、Kbd、开关；所有可交互元素带悬停/按下/键盘聚焦（focusVisible）状态，并通过 `accessibilityLabel` 提供语义名称。
+- **对比度守卫**：`themes/palettes.json` 中八套主题的 UI 配色（正文、次级、弱化文字、强调色、语义色、按钮文字）由 Rust `palette.rs` 的 `every_palette_ui_meets_wcag_aa_text_contrast` 单测按 WCAG AA（弱化文字 ≥ 4.5:1，正文 ≥ 7:1）强制校验；`contrastText()` 为强调/危险按钮自动选择可读前景色。
+- **键盘可达性**：标签页选中区与关闭按钮为兄弟节点避免嵌套；标签、主题卡、编码分段控件、设置页签使用原生 `<Button role="tab|radio|option|switch">`；命令面板每次打开重置选中项并随键盘滚动，粘贴确认条支持 `Esc` 取消，关闭确认框支持点击遮罩取消。
+- **信息层级**：标题栏「分屏 / 命令 / 搜索 / 设置 / 关于」中文动作名；状态栏 26px、11px 字号并显示 `~` 家目录缩写；关于页将 `transportInfoJson` 解析为中文章节与 Badge；粘贴预览保留真实换行并展示总行数与目标 Shell。
+
+## 验证与测试策略
+
+- **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、便携路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、粘贴预览格式化。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、VT、IME 桥、粘贴保护、分屏、设置持久化、命令面板、吞吐与窄窗口/关于页布局，共 10 个端到端用例。
+- **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 11 张真实截图，其中 6 张同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
+- **打包与自更新 E2E 脚本**（`scripts/`）：
+  - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
+  - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。

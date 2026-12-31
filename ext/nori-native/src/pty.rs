@@ -336,10 +336,9 @@ impl ConPty {
                     close_raw_handle(h_in_write);
                     close_raw_handle(h_out_read);
                     close_raw_handle(h_out_write);
-                    return Err(format!(
-                        "创建伪控制台失败：{e}（0x{:08X}）",
-                        e.code().0 as u32
-                    ));
+                    // `windows::core::Error` already renders the Win32 code (e.g. `(0x80070006)`),
+                    // so do not append it a second time.
+                    return Err(format!("创建伪控制台失败：{e}"));
                 }
             };
 

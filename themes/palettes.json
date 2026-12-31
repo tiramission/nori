@@ -10,7 +10,7 @@
     },
     "ui": {
       "bg": "#0B1020", "surface": "#111827", "surfaceAlt": "#172033", "elevated": "#1C283D", "hover": "#233148",
-      "border": "#26344B", "text": "#E8EFF8", "textSecondary": "#A3B3C7", "textMuted": "#6B7E96",
+      "border": "#26344B", "text": "#E8EFF8", "textSecondary": "#A3B3C7", "textMuted": "#8FA3BA",
       "accent": "#38BDF8", "accentText": "#082536", "accentSoft": "#122E45",
       "danger": "#F87171", "warning": "#FBBF24", "success": "#34D399"
     }
@@ -26,9 +26,9 @@
     },
     "ui": {
       "bg": "#F3F6FA", "surface": "#FFFFFF", "surfaceAlt": "#F8FAFC", "elevated": "#FFFFFF", "hover": "#EDF2F7",
-      "border": "#DCE4EE", "text": "#0F172A", "textSecondary": "#475569", "textMuted": "#64748B",
-      "accent": "#0284C7", "accentText": "#FFFFFF", "accentSoft": "#E0F2FE",
-      "danger": "#DC2626", "warning": "#B45309", "success": "#059669"
+      "border": "#DCE4EE", "text": "#0F172A", "textSecondary": "#475569", "textMuted": "#56667C",
+      "accent": "#0369A1", "accentText": "#FFFFFF", "accentSoft": "#E0F2FE",
+      "danger": "#DC2626", "warning": "#B45309", "success": "#047857"
     }
   },
   {
@@ -42,7 +42,7 @@
     },
     "ui": {
       "bg": "#16161E", "surface": "#1A1B26", "surfaceAlt": "#1F2233", "elevated": "#24283B", "hover": "#292E42",
-      "border": "#292E42", "text": "#C0CAF5", "textSecondary": "#9AA5CE", "textMuted": "#565F89",
+      "border": "#292E42", "text": "#C0CAF5", "textSecondary": "#B4BEE0", "textMuted": "#9AA3C7",
       "accent": "#7AA2F7", "accentText": "#16161E", "accentSoft": "#1E2C4A",
       "danger": "#F7768E", "warning": "#E0AF68", "success": "#9ECE6A"
     }
@@ -58,7 +58,7 @@
     },
     "ui": {
       "bg": "#21222C", "surface": "#282A36", "surfaceAlt": "#2E3040", "elevated": "#343746", "hover": "#44475A",
-      "border": "#44475A", "text": "#F8F8F2", "textSecondary": "#C5C8D9", "textMuted": "#6272A4",
+      "border": "#44475A", "text": "#F8F8F2", "textSecondary": "#C5C8D9", "textMuted": "#A9B3D1",
       "accent": "#BD93F9", "accentText": "#1E1F29", "accentSoft": "#3A3158",
       "danger": "#FF5555", "warning": "#F1FA8C", "success": "#50FA7B"
     }
@@ -74,7 +74,7 @@
     },
     "ui": {
       "bg": "#181825", "surface": "#1E1E2E", "surfaceAlt": "#242436", "elevated": "#2A2B3D", "hover": "#313244",
-      "border": "#313244", "text": "#CDD6F4", "textSecondary": "#BAC2DE", "textMuted": "#7F849C",
+      "border": "#313244", "text": "#CDD6F4", "textSecondary": "#BAC2DE", "textMuted": "#989DB8",
       "accent": "#89B4FA", "accentText": "#11111B", "accentSoft": "#28344F",
       "danger": "#F38BA8", "warning": "#F9E2AF", "success": "#A6E3A1"
     }
@@ -90,9 +90,9 @@
     },
     "ui": {
       "bg": "#00252E", "surface": "#002B36", "surfaceAlt": "#063540", "elevated": "#073642", "hover": "#0B4150",
-      "border": "#0D4554", "text": "#EEE8D5", "textSecondary": "#93A1A1", "textMuted": "#586E75",
-      "accent": "#2AA198", "accentText": "#002B36", "accentSoft": "#0A3F42",
-      "danger": "#DC322F", "warning": "#B58900", "success": "#859900"
+      "border": "#0D4554", "text": "#EEE8D5", "textSecondary": "#A6B4B4", "textMuted": "#93A1A1",
+      "accent": "#35C2B8", "accentText": "#002B36", "accentSoft": "#0A3F42",
+      "danger": "#F07167", "warning": "#D9B23F", "success": "#A6C23A"
     }
   },
   {
@@ -106,9 +106,9 @@
     },
     "ui": {
       "bg": "#F5EEDC", "surface": "#FDF6E3", "surfaceAlt": "#FAF1DC", "elevated": "#FFFDF7", "hover": "#EFE7D3",
-      "border": "#E3DAC2", "text": "#073642", "textSecondary": "#586E75", "textMuted": "#839496",
-      "accent": "#268BD2", "accentText": "#FDF6E3", "accentSoft": "#E1EDF5",
-      "danger": "#DC322F", "warning": "#B58900", "success": "#859900"
+      "border": "#E3DAC2", "text": "#073642", "textSecondary": "#3E545A", "textMuted": "#4F6167",
+      "accent": "#155E85", "accentText": "#FFFFFF", "accentSoft": "#E1EDF5",
+      "danger": "#B52B22", "warning": "#7A5A00", "success": "#4F6E00"
     }
   },
   {
@@ -122,7 +122,7 @@
     },
     "ui": {
       "bg": "#F6F8FA", "surface": "#FFFFFF", "surfaceAlt": "#F6F8FA", "elevated": "#FFFFFF", "hover": "#F3F4F6",
-      "border": "#D0D7DE", "text": "#1F2328", "textSecondary": "#57606A", "textMuted": "#6E7781",
+      "border": "#D0D7DE", "text": "#1F2328", "textSecondary": "#424A53", "textMuted": "#58616B",
       "accent": "#0969DA", "accentText": "#FFFFFF", "accentSoft": "#DDF4FF",
       "danger": "#CF222E", "warning": "#9A6700", "success": "#1A7F37"
     }
