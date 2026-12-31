@@ -16,6 +16,8 @@ import {
   checkUpdatesManual,
 } from "./store";
 import { Badge, Btn, monoFont, withAlpha } from "./ui";
+import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
 
 const U = () => uiSig();
 
@@ -70,6 +72,16 @@ function updateStatusTone(): "neutral" | "accent" | "success" | "warning" | "dan
   return "neutral";
 }
 
+function updateStatusIcon(): IconName {
+  const st = updateState().status;
+  if (st === "error") return "triangle-alert";
+  if (st === "checking") return "refresh-cw";
+  if (st === "available") return "arrow-down-to-line";
+  if (st === "downloading" || st === "verifying" || st === "staging" || st === "applying") return "download";
+  if (st === "ready" || st === "downloaded" || st === "ready-to-apply" || st === "readyToApply" || st === "up-to-date" || st === "upToDate" || st === "up_to_date") return "circle-check";
+  return "info";
+}
+
 function transportSummary(): { label: string; detail: string; kind: string } {
   try {
     const info = JSON.parse(Term.transportInfoJson()) as { channel?: string; fallbackReason?: string };
@@ -91,6 +103,7 @@ const LICENSES: [string, string][] = [
   ["base64 / sha2 / ed25519-dalek", "MIT OR Apache-2.0（SHA-256 哈希与 Ed25519 签名验签）"],
   ["zip 2.x / ureq 2.x", "MIT（便携包解压与 HTTPS 更新下载）"],
   ["log 0.4", "MIT OR Apache-2.0（结构化本地日志）"],
+  ["Lucide Icons (lucide-static 1.98.0)", "ISC（界面矢量图标库，内置官方 SVG 图标资源）"],
 ];
 
 export function AboutView() {
@@ -170,7 +183,7 @@ export function AboutView() {
               </View>
               <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 6, numberOfLines: 1 }}>{engineInfo}</Text>
             </View>
-            <Btn label="← 返回终端" testId="about-back-btn" onPress={() => closeAbout()} />
+            <Btn icon="arrow-left" label="返回终端" testId="about-back-btn" onPress={() => closeAbout()} />
           </View>
 
           {/* Update section */}
@@ -179,16 +192,7 @@ export function AboutView() {
             right={<Badge label={updateStatusTone() === "danger" ? "需要处理" : updateStatusTone() === "success" ? "已就绪" : "稳定版通道"} tone={updateStatusTone() === "neutral" ? "neutral" : updateStatusTone()} />}
           >
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}>
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: toneColor(updateStatusTone()),
-                  marginRight: 9,
-                  flexShrink: 0,
-                }}
-              />
+              <Icon name={updateStatusIcon()} size={15} color={toneColor(updateStatusTone())} style={{ marginRight: 9 }} />
               <Text testID="update-status-text" style={{ fontSize: 13, fontWeight: "600", color: U().text, flex: 1 }}>
                 {updateStatusText()}
               </Text>
@@ -231,6 +235,7 @@ export function AboutView() {
                 />
                 <Btn
                   label="保存镜像"
+                  icon="check"
                   testId="update-mirror-save"
                   small
                   onPress={() => {
@@ -318,6 +323,7 @@ export function AboutView() {
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
               <Btn
                 label="检查更新"
+                icon="refresh-cw"
                 testId="about-check-updates"
                 variant={!canApplyUpdate() && updateState().status !== "downloading" ? "primary" : "secondary"}
                 onPress={() => {
@@ -336,6 +342,7 @@ export function AboutView() {
                         : "重启并更新到最新版"
                   }
                   testId="about-apply-update"
+                  icon="download"
                   variant="primary"
                   onPress={() => applyUpdateNow()}
                   style={{ marginRight: 8, marginBottom: 6 }}
@@ -343,6 +350,7 @@ export function AboutView() {
               ) : null}
               <Btn
                 label="刷新更新状态"
+                icon="rotate-cw"
                 testId="about-refresh-update"
                 onPress={() => refreshUpdateState()}
                 style={{ marginBottom: 6 }}
@@ -386,6 +394,7 @@ export function AboutView() {
             <View style={{ flexDirection: "row", marginTop: 14 }}>
               <Btn
                 label="一键复制诊断信息"
+                icon="copy"
                 testId="about-copy-diag"
                 onPress={() => {
                   Clipboard.writeText(Term.diagnosticsJson());

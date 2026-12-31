@@ -7,6 +7,26 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-31
+
+### Added
+- **Dedicated vector icon set (Lucide, ISC license)**: 78 official Lucide SVGs vendored in `assets/icons/lucide/` (with `LICENSE`) and rendered by a single `src/Icon.tsx` `<Image>` component with theme `tintColor` (no text nodes; accessible names stay on host buttons). Replaces every character/text stand-in across the title bar, toolbar, tabs, pane headers, command palette, search bar, paste/close dialogs, toast status glyphs, About back/update states, settings tabs/themes/presets/actions and menu items. Menu items use real icons in a 26px icon column instead of first-letter blocks from label text.
+- **Installed-font picker (`src/FontPicker.tsx`)**: Settings → Appearance adds a visual font selector backed by DirectWrite system font collection enumeration in Rust (`Term.installedFontsJson()` returning `{ family, monospace }`). Symbol/icon fonts and vertical `@` aliases are filtered out; monospace detection combines `IDWriteFont1::IsMonospacedFont` with known CJK fixed-width families. Supports live search (non-empty queries search all installed fonts regardless of the mono filter), mono/all toggle, live specimen preview, refresh, clear-search, empty state, and a 64-row render cap. Picking a family appends the Latin/CJK fallback chain (`Consolas, Cascadia Mono, Microsoft YaHei, monospace`), applies immediately to all panes and persists to `config.json`. Presets stay one click away and manual font-stack editing moves into a collapsible "Advanced" section. Three Rust unit tests added (62 passing total).
+- **Element tooltips**: `tip(text, placement)` in `src/ui.tsx` wraps hints in `nsh/base` `<Tooltip>` elements for window buttons, toolbar, pane headers, search bar and font controls — eliminating string-`tooltip` runtime warnings.
+
+### Changed
+- **Draggable split dividers**: `src/SplitTreeView.tsx` drops the custom `renderHandle` percentage-sized child `View` (mounted inside a holder with no cross-axis size constraint, collapsing to 0×0 and becoming unfindable/unreliable to grab) and uses `ResizablePanelGroup`'s native handle band via `handleAccessibilityLabel`, `handleClass` and `handleThumbClass` (a 3px accent indicator appearing on hover/drag). The native band provides a wide hit area, `role="splitter"`, touch capture, resize cursors, arrow-key stepping and double-click reset. `onResize` writes clamped ratios (0.15–0.85) through `Term.splitTreeRatio` into the split tree, resizes grids/PTYs live and persists the workspace without respawning shells. E2E covers real mouse drags in both `row` and `column` directions with strict ratio and `cols`/`rows` growth assertions.
+- **Menus and popovers**: shell profiles map to semantic Lucide icons via `profileVisual` (PowerShell/WSL/cmd/Python/etc.) instead of first-character tiles; menu item labels stay pure text.
+- **Non-blocking toasts**: `ToastBanner` sets `pointerEvents: "none"` on both its positioning wrapper and card while keeping `role="status"`, so bottom toasts never intercept clicks on settings controls underneath.
+- **Website layout alignment**: download card footers pin to the bottom (`margin-top: auto`) so all three primary download buttons and secondary link rows line up horizontally regardless of description line counts; English secondary links use concise labels with full filenames in `title` to prevent nowrap overflow; at ≤1024px download cards collapse straight from 3 columns to one clean column (no orphaned 2+1 wrap and no cramped secondary links), while 6-item feature pillars and shortcut grids use 2 columns at ≤1024px; hero buttons share an exact 46px height and stack full-width on phones. A 7th screenshot tab shows `12-font-picker.png`, and feature/pillar copy reflects Lucide icons, split dragging and the font picker.
+- **Tests and screenshots**: `App.test.tsx` grows to **13 Native E2E tests** (stricter bidirectional split-drag assertions plus an icon/menu/FontPicker test); `NativeShot.test.tsx` grows to **6 tests and 12 real Direct2D screenshots** (including `12-font-picker.png`), with 7 screenshots plus `og-image.png` synced to the website. Docs and ADR-027 updated.
+
+### Fixed
+- Fixed split dividers failing to resize panes because the custom handle collapsed to 0×0.
+- Fixed `` `tooltip` takes an element `` warnings and missing hover hints caused by string tooltips.
+- Fixed bottom toast banners intercepting clicks on settings controls.
+- Fixed the orphaned third download card at 901–1024px and stair-stepped download buttons on desktop.
+
 ## [0.1.5] - 2026-12-31
 
 ### Added

@@ -1,11 +1,10 @@
-import { signal, View } from "nsh";
+import { View } from "nsh";
+import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
 import { Term } from "nori-native";
 import type { TreeNode } from "./types";
 import { clamp } from "./types";
-import { tabs, ui as uiSig, persistWorkspace, updateTabTreeSilent } from "./store";
+import { tabs, persistWorkspace, updateTabTreeSilent } from "./store";
 import { PaneView } from "./PaneView";
-
-const U = () => uiSig();
 
 function treeOfTab(tabKey: string): TreeNode | null {
   const t = tabs().find((x) => x.key === tabKey);
@@ -52,9 +51,13 @@ function NodeSlot(props: { tabKey: string; getNode: () => TreeNode; isActiveTab:
   );
 }
 
-function LeafNodeSlot(props: { tabKey: string; getNode: () => Extract<TreeNode, { type: "leaf" }>; isActiveTab: boolean }) {
+function LeafNodeSlot(props: {
+  tabKey: string;
+  getNode: () => Extract<TreeNode, { type: "leaf" }>;
+  isActiveTab: boolean;
+}) {
   return (
-    <View style={{ flex: 1, minWidth: 0, minHeight: 0, padding: 3 }}>
+    <View style={{ flex: 1, width: "100%", height: "100%", minWidth: 0, minHeight: 0, padding: 4 }}>
       <PaneView
         tabKey={props.tabKey}
         pane={props.getNode()}
@@ -65,129 +68,68 @@ function LeafNodeSlot(props: { tabKey: string; getNode: () => Extract<TreeNode, 
   );
 }
 
+/**
+ * Split branch backed by NSH's native ResizablePanelGroup: its handle band claims
+ * pointer touches on start (unlike plain View touch handlers, which never win mouse
+ * capture) and drags panels frame-by-frame in core. Both panels receive proportional
+ * `size` weights summing to 1000 so any container size yields the exact saved ratio.
+ */
 function SplitBranchNode(props: {
   tabKey: string;
   getNode: () => Extract<TreeNode, { type: "split" }>;
   isActiveTab: boolean;
 }) {
-  const dims = { w: 1000, h: 700 };
-  const dragState = { active: false, startX: 0, startY: 0, startRatio: 0.5 };
-  const dragging = signal<boolean>(false);
-
   const isRow = () => props.getNode().dir === "row";
+  const ratio = () => clamp(props.getNode().ratio, 0.15, 0.85);
 
-  const applyDrag = (pageX: number, pageY: number) => {
-    const r = isRow();
-    const totalPx = Math.max(80, (r ? dims.w : dims.h) - 7);
-    const delta = r ? pageX - dragState.startX : pageY - dragState.startY;
-    const nextRatio = clamp(dragState.startRatio + delta / totalPx, 0.15, 0.85);
+  const applyRatio = (nextRatioRaw: number) => {
+    const nextRatio = clamp(nextRatioRaw, 0.15, 0.85);
     const tab = tabs().find((t) => t.key === props.tabKey);
-    if (!tab) return;
+    if (!tab || !tab.tree || typeof tab.tree !== "object") return;
     try {
-      const nextJson = Term.splitTreeRatio(JSON.stringify(tab.tree), props.getNode().id, nextRatio);
-      const parsed = JSON.parse(nextJson) as TreeNode;
-      if (parsed && parsed.type) updateTabTreeSilent(props.tabKey, parsed);
-    } catch {
-      // Ignore transient drag parse failures.
-    }
-  };
-
-  const endDrag = () => {
-    if (dragState.active) {
-      dragState.active = false;
-      dragging.set(false);
+      const currentNode = JSON.parse(JSON.stringify(props.getNode())) as Extract<TreeNode, { type: "split" }>;
+      if (!currentNode || currentNode.type !== "split") return;
+      const changed = Math.abs((currentNode.ratio || 0.5) - nextRatio) > 0.0005;
+      if (changed) {
+        const nextJson = Term.splitTreeRatio(JSON.stringify(tab.tree), currentNode.id, nextRatio);
+        const parsed = JSON.parse(nextJson) as TreeNode;
+        if (parsed && parsed.type) updateTabTreeSilent(props.tabKey, parsed);
+      }
       persistWorkspace(true);
+    } catch {
+      // Ignore transient parse/write errors during rapid drag reporting.
     }
   };
 
   return (
-    <View
-      onLayout={(e) => {
-        dims.w = Math.max(80, e.bounds.size.width);
-        dims.h = Math.max(80, e.bounds.size.height);
+    <ResizablePanelGroup
+      axis={isRow() ? "horizontal" : "vertical"}
+      handleAccessibilityLabel={`拖动调整分屏 ${props.getNode().id}`}
+      handleClass="bg-border group-hover:bg-accent group-active:bg-accent group-focus-visible:bg-accent"
+      handleThumbClass="h-5 w-[3px] rounded-full bg-accent opacity-0 group-hover:opacity-80 group-active:opacity-100 transition"
+      onResize={(e) => {
+        const s = e.sizes;
+        if (!s || s.length < 2) return;
+        const sum = s[0] + s[1];
+        if (!(sum > 0)) return;
+        applyRatio(s[0] / sum);
       }}
-      style={{
-        flex: 1,
-        minWidth: 0,
-        minHeight: 0,
-        flexDirection: isRow() ? "row" : "column",
-      }}
+      style={{ flex: 1, width: "100%", height: "100%", minWidth: 0, minHeight: 0 }}
     >
-      <View
-        style={{
-          flex: props.getNode().ratio,
-          flexBasis: 0,
-          minWidth: 0,
-          minHeight: 0,
-        }}
-      >
+      <ResizablePanel size={ratio() * 1000} minSize={56}>
         <NodeSlot
           tabKey={props.tabKey}
           getNode={() => props.getNode().first}
           isActiveTab={props.isActiveTab}
         />
-      </View>
-
-      <View
-        testID={`split-divider-${props.getNode().id}`}
-        onTouchStart={(e) => {
-          dragState.startX = e.pageX;
-          dragState.startY = e.pageY;
-        }}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={(e) => {
-          dragState.active = true;
-          dragState.startX = e.pageX;
-          dragState.startY = e.pageY;
-          dragState.startRatio = props.getNode().ratio;
-          dragging.set(true);
-        }}
-        onResponderMove={(e) => {
-          if (dragState.active) applyDrag(e.pageX, e.pageY);
-        }}
-        onResponderRelease={endDrag}
-        onResponderEnd={endDrag}
-        onResponderTerminate={() => {
-          dragState.active = false;
-          dragging.set(false);
-        }}
-        onPressUp={endDrag}
-        hoverStyle={{ backgroundColor: U().accentSoft }}
-        style={{
-          width: isRow() ? 7 : "100%",
-          height: isRow() ? "100%" : 7,
-          flexShrink: 0,
-          backgroundColor: dragging() ? U().accentSoft : U().bg,
-          cursor: isRow() ? "ew-resize" : "ns-resize",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <View
-          style={{
-            width: isRow() ? 2 : 30,
-            height: isRow() ? 30 : 2,
-            borderRadius: 1,
-            backgroundColor: dragging() ? U().accent : U().border,
-          }}
-        />
-      </View>
-
-      <View
-        style={{
-          flex: 1 - props.getNode().ratio,
-          flexBasis: 0,
-          minWidth: 0,
-          minHeight: 0,
-        }}
-      >
+      </ResizablePanel>
+      <ResizablePanel size={(1 - ratio()) * 1000} minSize={56}>
         <NodeSlot
           tabKey={props.tabKey}
           getNode={() => props.getNode().second}
           isActiveTab={props.isActiveTab}
         />
-      </View>
-    </View>
+      </ResizablePanel>
+    </ResizablePanelGroup>
   );
 }

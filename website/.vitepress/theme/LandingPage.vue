@@ -17,7 +17,7 @@ const shots = computed(() => [
     file: '01-hero-dark.png',
     label: isZh.value ? '主界面 · 深色' : 'Dark workspace',
     caption: isZh.value
-      ? '默认拉取 PowerShell 7，真彩色 ANSI 与中文混排由 Rust 网格解析并经原生 Canvas 绘制。'
+      ? '默认拉取 PowerShell 7，真彩色 ANSI 与中文混排由 Rust 网格解析并经 Direct2D/DirectWrite 原生绘制。'
       : 'PowerShell 7 out of the box: truecolor ANSI and Chinese output parsed into a Rust screen grid and painted natively.',
   },
   {
@@ -41,8 +41,16 @@ const shots = computed(() => [
     file: '08-settings-light.png',
     label: isZh.value ? '浅色与设置' : 'Light & settings',
     caption: isZh.value
-      ? '八款通过 WCAG AA 文字对比度校验的主题与设置中心，修改即时生效并原子写入本地 JSON 配置。'
-      : 'Eight WCAG AA-checked color themes and a settings center that applies and persists instantly.',
+      ? '八款通过 WCAG AA 文字对比度校验的主题与设置中心；全界面统一使用 Lucide 矢量图标，不使用字符代替图标。'
+      : 'Eight WCAG AA-checked themes and a settings center using Lucide vector icons throughout instead of text glyphs.',
+  },
+  {
+    key: 'font',
+    file: '12-font-picker.png',
+    label: isZh.value ? '字体选择器' : 'Font picker',
+    caption: isZh.value
+      ? 'DirectWrite 实时枚举本机全部已安装字体，支持等宽筛选、关键字搜索与真实样张预览，选中即补全 CJK 回退并即时生效。'
+      : 'Enumerates installed fonts via DirectWrite with monospace filtering, search, live samples, and automatic CJK fallback.',
   },
   {
     key: 'paste',
@@ -126,10 +134,12 @@ const keys = computed(() =>
               ? '默认安装到 %LOCALAPPDATA%\\Programs\\Nori（无需 UAC），创建开始菜单项，写入资源管理器右键菜单与原生原地升级。'
               : 'Installs per-user to %LOCALAPPDATA%\\Programs\\Nori (no UAC), adds Start Menu and Explorer context menu entries, and supports silent in-place upgrades.' }}
           </p>
-          <a class="nori-dl-btn" :href="`${downloadBase}/Nori-setup.exe`">{{ isZh ? '下载 Nori-setup.exe' : 'Download Nori-setup.exe' }}</a>
-          <div class="nori-dl-links">
-            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-setup.exe`">Nori-{{ version }}-setup.exe</a>
-            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          <div class="nori-dl-footer">
+            <a class="nori-dl-btn" :href="`${downloadBase}/Nori-setup.exe`">{{ isZh ? '下载 Nori-setup.exe' : 'Download Nori-setup.exe' }}</a>
+            <div class="nori-dl-links">
+              <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-setup.exe`" :title="`Nori-${version}-setup.exe`">{{ isZh ? '版本化安装包' : 'Versioned EXE' }}</a>
+              <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256</a>
+            </div>
           </div>
         </div>
 
@@ -142,10 +152,12 @@ const keys = computed(() =>
               ? '解压后双击 Nori.exe 即可运行。同级 portable.flag 让配置、日志、会话全部保存在同级 data\\ 目录，不写 %APPDATA%。'
               : 'Unzip and run Nori.exe. The sibling portable.flag stores all config, logs and sessions in the sibling data\\ folder — never in %APPDATA%.' }}
           </p>
-          <a class="nori-dl-btn" :href="`${downloadBase}/Nori-portable.zip`">{{ isZh ? '下载 Nori-portable.zip' : 'Download Nori-portable.zip' }}</a>
-          <div class="nori-dl-links">
-            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.zip`">Nori-{{ version }}-windows-x86_64.zip</a>
-            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          <div class="nori-dl-footer">
+            <a class="nori-dl-btn" :href="`${downloadBase}/Nori-portable.zip`">{{ isZh ? '下载 Nori-portable.zip' : 'Download Nori-portable.zip' }}</a>
+            <div class="nori-dl-links">
+              <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.zip`" :title="`Nori-${version}-windows-x86_64.zip`">{{ isZh ? '版本化压缩包' : `Versioned ZIP` }}</a>
+              <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256</a>
+            </div>
           </div>
         </div>
 
@@ -158,11 +170,13 @@ const keys = computed(() =>
               ? '标准 Windows MSIX 包，由开源项目自签名证书签名（未购买商业 EV/OV 证书）。需先手动信任附带的 Nori.cer 后安装。'
               : 'Standard MSIX package signed with the project self-signed certificate (no commercial EV/OV cert). Trust Nori.cer manually first.' }}
           </p>
-          <a class="nori-dl-btn" :href="`${downloadBase}/Nori.msix`">{{ isZh ? '下载 Nori.msix' : 'Download Nori.msix' }}</a>
-          <div class="nori-dl-links">
-            <a class="nori-dl-link" :href="`${downloadBase}/Nori.cer`">{{ isZh ? '公开证书 Nori.cer' : 'Certificate Nori.cer' }}</a>
-            <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.msix`">Nori-{{ version }}-windows-x86_64.msix</a>
-            <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256SUMS.txt</a>
+          <div class="nori-dl-footer">
+            <a class="nori-dl-btn" :href="`${downloadBase}/Nori.msix`">{{ isZh ? '下载 Nori.msix' : 'Download Nori.msix' }}</a>
+            <div class="nori-dl-links">
+              <a class="nori-dl-link" :href="`${downloadBase}/Nori.cer`">{{ isZh ? '证书 Nori.cer' : 'Cert .cer' }}</a>
+              <a class="nori-dl-link" :href="`${downloadBase}/Nori-${version}-windows-x86_64.msix`" :title="`Nori-${version}-windows-x86_64.msix`">{{ isZh ? '版本化包' : 'Versioned' }}</a>
+              <a class="nori-dl-link" :href="`${downloadBase}/SHA256SUMS.txt`">SHA256</a>
+            </div>
           </div>
         </div>
       </div>
@@ -227,8 +241,8 @@ const keys = computed(() =>
         <div class="nori-pillar">
           <h3>{{ isZh ? '懂中文 Windows 的终端' : 'Built for Chinese Windows' }}</h3>
           <p>{{ isZh
-            ? 'ConPTY 按原生 UTF-8 契约处理，传统 cmd / GBK 场景自动或按 Profile 回退；CJK 宽字符（宽度 2）、emoji 与字体回退处理清晰，中英文混排不重叠。'
-            : 'ConPTY streams follow the native UTF-8 contract while legacy GBK/CP936 pipe scenarios get auto or per-profile fallback. CJK width-2 cells and font fallback stay aligned.' }}</p>
+            ? 'ConPTY 按原生 UTF-8 契约处理，传统 cmd / GBK 场景自动或按 Profile 回退；CJK 宽字符（宽度 2）、emoji 与字体回退清晰，内置 DirectWrite 本机字体选择器与等宽筛选。'
+            : 'ConPTY streams follow the native UTF-8 contract while legacy GBK/CP936 pipe scenarios get auto or per-profile fallback. CJK width-2 cells stay aligned, with a DirectWrite font picker and monospace filter.' }}</p>
         </div>
         <div class="nori-pillar">
           <h3>{{ isZh ? '断连容错与管道后备' : 'Resilient PTY & pipe fallback' }}</h3>
@@ -245,8 +259,8 @@ const keys = computed(() =>
         <div class="nori-pillar">
           <h3>{{ isZh ? '签名自更新，可验证可回滚' : 'Signed updates with rollback' }}</h3>
           <p>{{ isZh
-            ? '分离式 Ed25519 签名 latest.json 与逐资产 SHA256/签名双重校验，主源失败自动回退 GitHub Pages 镜像。便携版替换保留 data\\ 目录，失败自动恢复旧版本。'
-            : 'Detached Ed25519-signed latest.json plus per-asset SHA256 and signatures, with GitHub Pages mirror fallback. Portable updates preserve data\\ and roll back on failure.' }}</p>
+            ? '分离式 Ed25519 签名 latest.json 与逐资产 SHA256/签名双重校验，支持配置 GitHub 镜像站前缀并在主源失败时自动回退镜像。便携版替换保留 data\\ 目录，失败自动恢复旧版本。'
+            : 'Detached Ed25519-signed latest.json plus per-asset SHA256 checks, configurable GitHub mirror prefixes with automatic fallback. Portable updates preserve data\\ and roll back on failure.' }}</p>
         </div>
         <div class="nori-pillar">
           <h3>{{ isZh ? '零遥测，完全开源' : 'Zero telemetry, fully open source' }}</h3>
@@ -277,7 +291,7 @@ const keys = computed(() =>
       </p>
       <div class="nori-cta-row">
         <a class="nori-cta nori-cta-primary" :href="withBase(isZh ? '/guide/getting-started.html' : '/en/guide/getting-started.html')">
-          {{ isZh ? '阅读快速开始文档 →' : 'Read the Quick Start →' }}
+          {{ isZh ? '阅读快速开始文档' : 'Read the Quick Start' }}
         </a>
         <a class="nori-cta nori-cta-secondary" :href="releaseUrl">
           GitHub Releases (v{{ version }})

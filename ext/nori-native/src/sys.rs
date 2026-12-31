@@ -499,66 +499,263 @@ pub fn set_explorer_menu(enabled: bool) -> Result<(), String> {
     }
 }
 
-/// Ordered monospace font families detected on the system (plus fallback list).
-pub fn available_monospace_fonts() -> Vec<String> {
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FontFamilyInfo {
+    pub family: String,
+    pub monospace: bool,
+}
+
+/// Pure font family filter for symbol / icon / music-notation families that make
+/// poor terminal text faces (and confuse a font picker). Pure for cross-platform tests.
+fn is_symbol_or_icon_family(name: &str) -> bool {
+    let l = name.trim().to_ascii_lowercase();
+    if l.is_empty() || name.trim_start().starts_with('@') {
+        return true;
+    }
+    l.starts_with("wingdings")
+        || l.starts_with("webdings")
+        || l.starts_with("marlett")
+        || l == "symbol"
+        || l == "segoe ui symbol"
+        || l == "bookshelf symbol 7"
+        || l == "mt extra"
+        || l.contains("icons")
+        || l.contains("mdl2")
+        || l.contains("font awesome")
+        || l.contains("fontawesome")
+        || l.contains("material symbols")
+        || l.contains("material icons")
+        || l.contains("octicons")
+        || l.contains("codicons")
+        || l.contains("glyphicons")
+        || l.contains("devicons")
+        || l.contains("dingbat")
+        || l.contains("symbols nerd font")
+        || l == "segoe ui emoji"
+        || l.starts_with("noto music")
+        || l.starts_with("noto sans symbols")
+        || l.starts_with("noto serif symbols")
+        || l.contains("bravura")
+        || l.contains("brontide")
+}
+
+/// Name-based monospace hint complementing `IDWriteFont1::IsMonospacedFont`.
+/// Token-based so `Monotype Corsiva` is NOT mistaken for a monospace font by `"mono"`.
+fn has_monospace_family_name(name: &str) -> bool {
+    let l = name.trim().to_ascii_lowercase();
+    if matches!(
+        l.as_str(),
+        "simsun"
+            | "nsimsun"
+            | "simhei"
+            | "ms gothic"
+            | "ms mincho"
+            | "mingliu"
+            | "fixedsys"
+            | "宋体"
+            | "新宋体"
+            | "黑体"
+    ) {
+        return true;
+    }
+    l.split(|c: char| !c.is_alphanumeric())
+        .any(|tok| tok == "mono" || tok == "monospace" || tok == "fixed" || tok == "fixedsys")
+}
+
+fn preferred_mono_rank(name: &str) -> usize {
+    const PREFERRED: [&str; 10] = [
+        "cascadia mono",
+        "consolas",
+        "cascadia code",
+        "jetbrains mono",
+        "fira code",
+        "source code pro",
+        "sarasa mono sc",
+        "maple mono",
+        "courier new",
+        "lucida console",
+    ];
+    let lower = name.to_ascii_lowercase();
+    PREFERRED
+        .iter()
+        .position(|p| *p == lower)
+        .unwrap_or(PREFERRED.len())
+}
+
+#[cfg(windows)]
+fn localized_string(
+    names: &windows::Win32::Graphics::DirectWrite::IDWriteLocalizedStrings,
+    index: u32,
+) -> Option<String> {
+    unsafe {
+        let len = names.GetStringLength(index).ok()? as usize;
+        if len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; len + 1];
+        names.GetString(index, &mut buf).ok()?;
+        Some(String::from_utf16_lossy(&buf[..len]))
+    }
+}
+
+/// Enumerates real installed font families (system + per-user) through DirectWrite,
+/// preferring locale-independent `en-us` family names that `CreateTextFormat` resolves
+/// across Windows display languages.
+#[cfg(windows)]
+fn directwrite_installed_fonts() -> Result<Vec<FontFamilyInfo>, String> {
+    use windows::Win32::Graphics::DirectWrite::*;
+    use windows::core::{Interface, PCWSTR};
+
+    unsafe {
+        let factory: IDWriteFactory =
+            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(|e| e.to_string())?;
+        let mut collection: Option<IDWriteFontCollection> = None;
+        factory
+            .GetSystemFontCollection(&mut collection, true)
+            .map_err(|e| e.to_string())?;
+        let collection = collection.ok_or_else(|| "empty system font collection".to_string())?;
+        let count = collection.GetFontFamilyCount();
+        let en_us: Vec<u16> = "en-us\0".encode_utf16().collect();
+        let mut out: Vec<FontFamilyInfo> = Vec::with_capacity(count as usize);
+
+        for i in 0..count {
+            let Ok(family) = collection.GetFontFamily(i) else {
+                continue;
+            };
+            let Ok(names) = family.GetFamilyNames() else {
+                continue;
+            };
+            if names.GetCount() == 0 {
+                continue;
+            }
+            let mut index = 0u32;
+            let mut exists = windows::core::BOOL(0);
+            let has_en = names
+                .FindLocaleName(PCWSTR(en_us.as_ptr()), &mut index, &mut exists)
+                .is_ok()
+                && exists.as_bool();
+            if !has_en {
+                index = 0;
+            }
+            let Some(raw_name) = localized_string(&names, index) else {
+                continue;
+            };
+            let name = raw_name.trim().to_string();
+            if is_symbol_or_icon_family(&name) {
+                continue;
+            }
+
+            let mut mono = false;
+            let mut symbol_font = false;
+            if family.GetFontCount() > 0
+                && let Ok(font) = family.GetFont(0)
+            {
+                symbol_font = font.IsSymbolFont().as_bool();
+                mono = font
+                    .cast::<IDWriteFont1>()
+                    .map(|f1| f1.IsMonospacedFont().as_bool())
+                    .unwrap_or(false);
+            }
+            if symbol_font {
+                continue;
+            }
+            let monospace = mono || has_monospace_family_name(&name);
+            out.push(FontFamilyInfo {
+                family: name,
+                monospace,
+            });
+        }
+        Ok(dedup_and_sort_fonts(out))
+    }
+}
+
+#[cfg(windows)]
+fn dedup_and_sort_fonts(list: Vec<FontFamilyInfo>) -> Vec<FontFamilyInfo> {
+    let mut merged: BTreeMap<String, FontFamilyInfo> = BTreeMap::new();
+    for item in list {
+        let key = item.family.to_ascii_lowercase();
+        merged
+            .entry(key)
+            .and_modify(|e| {
+                e.monospace = e.monospace || item.monospace;
+            })
+            .or_insert(item);
+    }
+    let mut out: Vec<FontFamilyInfo> = merged.into_values().collect();
+    out.sort_by(|a, b| {
+        let la = a.family.to_lowercase();
+        let lb = b.family.to_lowercase();
+        la.cmp(&lb).then_with(|| a.family.cmp(&b.family))
+    });
+    out
+}
+
+/// Lists all selectable installed font families with their monospace flag, sorted
+/// alphabetically (case-insensitive) and deduplicated. Falls back to the legacy
+/// candidate registry probe only if DirectWrite is completely unavailable.
+pub fn installed_fonts() -> Vec<FontFamilyInfo> {
     #[cfg(windows)]
     {
-        let mut candidates: Vec<(String, Vec<&str>, Vec<&str>)> = vec![
-            (
-                "Cascadia Mono".into(),
-                vec!["CaskaydiaMono", "CascadiaMono"],
-                vec!["Cascadia Mono"],
-            ),
-            (
-                "Cascadia Code".into(),
-                vec!["CascadiaCode"],
-                vec!["Cascadia Code"],
-            ),
-            (
-                "JetBrains Mono".into(),
-                vec!["JetBrainsMono"],
-                vec!["JetBrains Mono"],
-            ),
-            ("Consolas".into(), vec!["consola"], vec!["Consolas"]),
-            ("Fira Code".into(), vec!["FiraCode"], vec!["Fira Code"]),
-            (
-                "Source Code Pro".into(),
-                vec!["SourceCodePro"],
-                vec!["Source Code Pro"],
-            ),
-            ("Courier New".into(), vec!["cour.ttf"], vec!["Courier New"]),
-        ];
+        if let Ok(list) = directwrite_installed_fonts()
+            && !list.is_empty()
+        {
+            return list;
+        }
+        // Registry fallback (only candidate known families; registry value names include
+        // face/style suffixes so they are matched against known candidates, not used raw).
+        let reg = enum_font_registry_names();
         let fonts_dir = std::env::var("WINDIR")
             .map(|w| PathBuf::from(w).join("Fonts"))
             .unwrap_or_else(|_| PathBuf::from("C:\\Windows\\Fonts"));
-        let reg_names: Vec<String> = enum_font_registry_names();
-        let mut found: Vec<String> = Vec::new();
-        for (name, file_keys, reg_keys) in candidates.drain(..) {
-            let file_hit = file_keys.iter().any(|fk| {
-                fonts_dir.join(fk).is_file()
-                    || Path::new("C:\\Windows\\Fonts").join(fk).is_file()
-                    || Path::new("C:\\Windows\\Fonts")
-                        .join(format!("{fk}.ttf"))
-                        .is_file()
-            });
-            let reg_hit = reg_names.iter().any(|rn| {
-                reg_keys
-                    .iter()
-                    .any(|rk| rn.to_ascii_lowercase().contains(&rk.to_ascii_lowercase()))
-            });
-            if file_hit || reg_hit {
-                found.push(name);
+        let candidates = [
+            ("Consolas", "consola"),
+            ("Cascadia Mono", "cascadiamono"),
+            ("Courier New", "cour"),
+            ("Arial", "arial"),
+            ("Microsoft YaHei", "msyh"),
+            ("SimSun", "simsun"),
+        ];
+        let mut out = Vec::new();
+        for (name, key) in candidates {
+            let reg_hit = reg.iter().any(|r| r.to_ascii_lowercase().contains(key));
+            let file_hit = fonts_dir.join(format!("{key}.ttf")).is_file();
+            if reg_hit || file_hit {
+                out.push(FontFamilyInfo {
+                    family: name.into(),
+                    monospace: has_monospace_family_name(name),
+                });
             }
         }
-        if !found.iter().any(|f| f == "Consolas") {
-            found.push("Consolas".into());
+        if out.is_empty() {
+            out.push(FontFamilyInfo {
+                family: "Consolas".into(),
+                monospace: true,
+            });
         }
-        found
+        dedup_and_sort_fonts(out)
     }
     #[cfg(not(windows))]
     {
-        vec!["monospace".into()]
+        vec![FontFamilyInfo {
+            family: "monospace".into(),
+            monospace: true,
+        }]
     }
+}
+
+/// Ordered monospace font families actually installed on the system (preferred
+/// terminal faces first, then alphabetical; never invents uninstalled fonts).
+pub fn available_monospace_fonts() -> Vec<String> {
+    let mut all = installed_fonts();
+    all.retain(|f| f.monospace);
+    all.sort_by(|a, b| {
+        let ra = preferred_mono_rank(&a.family);
+        let rb = preferred_mono_rank(&b.family);
+        ra.cmp(&rb)
+            .then_with(|| a.family.to_lowercase().cmp(&b.family.to_lowercase()))
+    });
+    all.into_iter().map(|f| f.family).collect()
 }
 
 #[cfg(windows)]
@@ -849,6 +1046,128 @@ mod tests {
             vec!["--cwd".into(), "C:\\nonexistent-dir-xyz-123".into()].into_iter(),
         );
         assert!(got3.is_none());
+    }
+
+    #[test]
+    fn symbol_and_icon_families_are_filtered_from_font_picker() {
+        for bad in [
+            "Wingdings",
+            "Webdings",
+            "Marlett",
+            "Symbol",
+            "Segoe UI Symbol",
+            "Segoe Fluent Icons",
+            "Segoe MDL2 Assets",
+            "Font Awesome 6 Free",
+            "Material Symbols Outlined",
+            "Symbols Nerd Font",
+            "@Microsoft YaHei",
+            "Segoe UI Emoji",
+            "Noto Music",
+        ] {
+            assert!(
+                is_symbol_or_icon_family(bad),
+                "{bad} should be filtered out"
+            );
+        }
+        for good in [
+            "Cascadia Mono",
+            "Consolas",
+            "Microsoft YaHei",
+            "SimSun",
+            "JetBrains Mono",
+            "CaskaydiaCove Nerd Font",
+            "Arial",
+        ] {
+            assert!(
+                !is_symbol_or_icon_family(good),
+                "{good} must remain selectable"
+            );
+        }
+    }
+
+    #[test]
+    fn monospace_name_heuristics_do_not_misclassify_monotype_or_proportional_cjk() {
+        for mono in [
+            "Cascadia Mono",
+            "JetBrains Mono",
+            "NSimSun",
+            "SimHei",
+            "MS Gothic",
+            "Fixedsys",
+            "LXGW WenKai Mono TC",
+        ] {
+            assert!(
+                has_monospace_family_name(mono),
+                "{mono} should match name heuristic"
+            );
+        }
+        for prop in [
+            "Monotype Corsiva",
+            "PMingLiU",
+            "Arial",
+            "Calibri",
+            "Segoe UI",
+        ] {
+            assert!(
+                !has_monospace_family_name(prop),
+                "{prop} must not match name heuristic"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn directwrite_enumerates_real_installed_fonts_with_monospace_flags() {
+        let fonts = installed_fonts();
+        assert!(
+            fonts.len() >= 15,
+            "expected real installed font collection, got {}",
+            fonts.len()
+        );
+        let consolas = fonts
+            .iter()
+            .find(|f| f.family.eq_ignore_ascii_case("Consolas"));
+        assert!(
+            consolas.is_some(),
+            "Consolas must be present on Windows: {} families",
+            fonts.len()
+        );
+        assert!(
+            consolas.unwrap().monospace,
+            "Consolas must be flagged monospace"
+        );
+
+        // Sorted case-insensitively, deduplicated, free of vertical `@` names and symbol fonts.
+        for pair in fonts.windows(2) {
+            assert!(
+                pair[0].family.to_lowercase() <= pair[1].family.to_lowercase(),
+                "font list must be sorted case-insensitively"
+            );
+            assert_ne!(
+                pair[0].family.to_ascii_lowercase(),
+                pair[1].family.to_ascii_lowercase(),
+                "duplicate font family"
+            );
+        }
+        for f in &fonts {
+            assert!(!f.family.starts_with('@'));
+            assert!(!is_symbol_or_icon_family(&f.family));
+        }
+
+        // available_monospace_fonts must only report installed families flagged monospace.
+        let mono = available_monospace_fonts();
+        assert!(!mono.is_empty());
+        for m in &mono {
+            assert!(
+                fonts.iter().any(|f| f.monospace && f.family == *m),
+                "{m} listed as monospace but not installed"
+            );
+        }
+        let json = crate::engine::installed_fonts_json();
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.len(), fonts.len());
+        assert!(parsed[0].get("family").is_some() && parsed[0].get("monospace").is_some());
     }
 
     #[test]

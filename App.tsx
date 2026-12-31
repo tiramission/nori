@@ -61,7 +61,9 @@ import {
 } from "./src/Overlays";
 import { installTestBridge } from "./src/testBridge";
 import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/types";
-import { Badge, Btn, contrastText, ToolButton, withAlpha } from "./src/ui";
+import { Badge, Btn, contrastText, tip, ToolButton, withAlpha } from "./src/ui";
+import { Icon } from "./src/Icon";
+import type { IconName } from "./src/Icon";
 
 let savedWindowRef: WindowRef | null = null;
 
@@ -120,6 +122,16 @@ function TabPill(props: { tabKey: string }) {
     return `${prof?.name || t.title || "Shell"}${t.cwd ? ` · ${t.cwd}` : ""}`;
   };
 
+  const tabIcon = (): IconName => {
+    const t = tab();
+    const p = t ? (config().profiles || []).find((pr) => pr.id === t.profileId) : undefined;
+    if (!p) return "terminal";
+    const hay = `${p.icon || ""} ${p.command || ""}`.toLowerCase();
+    if (hay.includes("powershell") || hay.includes("pwsh")) return "square-terminal";
+    if (hay.includes("cmd")) return "terminal";
+    return "terminal";
+  };
+
   return (
     <View
       onContextMenu={(e) => {
@@ -163,16 +175,7 @@ function TabPill(props: { tabKey: string }) {
           cursor: "pointer",
         }}
       >
-        <View
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 3,
-            backgroundColor: isActive() ? ui().accent : ui().textMuted,
-            marginRight: 6,
-            flexShrink: 0,
-          }}
-        />
+        <Icon name={tabIcon()} size={13} color={isActive() ? ui().accent : ui().textMuted} style={{ marginRight: 6 }} />
         <Text
           style={{
             numberOfLines: 1,
@@ -202,7 +205,7 @@ function TabPill(props: { tabKey: string }) {
           cursor: "pointer",
         }}
       >
-        <Text style={{ fontSize: 12, color: ui().textMuted }}>×</Text>
+        <Icon name="x" size={12} color={isActive() ? ui().textSecondary : ui().textMuted} />
       </Button>
     </View>
   );
@@ -246,6 +249,7 @@ function WindowButton(props: {
   return (
     <Button
       testID={props.testId}
+      tooltip={tip(props.tooltip)}
       accessibilityLabel={props.tooltip}
       onPress={props.onPress}
       onMouseEnter={() => hovered.set(true)}
@@ -264,77 +268,11 @@ function WindowButton(props: {
         flexShrink: 0,
       }}
     >
-      {props.kind === "min" ? (
-        <View style={{ width: 10, height: 1.3, borderRadius: 1, backgroundColor: fg() }} />
-      ) : null}
-      {props.kind === "max" ? (
-        <View
-          style={{
-            width: 9.5,
-            height: 8.5,
-            borderWidth: 1.3,
-            borderColor: fg(),
-            borderRadius: 1.5,
-          }}
-        />
-      ) : null}
-      {props.kind === "restore" ? (
-        <View style={{ width: 12, height: 12, position: "relative" }}>
-          <View
-            style={{
-              position: "absolute",
-              left: 3.5,
-              top: 1,
-              width: 7,
-              height: 6,
-              borderWidth: 1.3,
-              borderColor: fg(),
-              borderRadius: 1.5,
-            }}
-          />
-          <View
-            style={{
-              position: "absolute",
-              left: 1,
-              top: 3.5,
-              width: 7,
-              height: 6,
-              borderWidth: 1.3,
-              borderColor: fg(),
-              borderRadius: 1.5,
-              backgroundColor: bg(),
-            }}
-          />
-        </View>
-      ) : null}
-      {props.kind === "close" ? (
-        <View style={{ width: 12, height: 12, position: "relative" }}>
-          <View
-            style={{
-              position: "absolute",
-              left: 0.5,
-              top: 5.3,
-              width: 11,
-              height: 1.4,
-              borderRadius: 1,
-              backgroundColor: fg(),
-              transform: "rotate(45deg)",
-            }}
-          />
-          <View
-            style={{
-              position: "absolute",
-              left: 0.5,
-              top: 5.3,
-              width: 11,
-              height: 1.4,
-              borderRadius: 1,
-              backgroundColor: fg(),
-              transform: "rotate(-45deg)",
-            }}
-          />
-        </View>
-      ) : null}
+      <Icon
+        name={props.kind === "min" ? "minus" : props.kind === "max" ? "square" : props.kind === "restore" ? "copy" : "x"}
+        size={props.kind === "close" ? 13 : props.kind === "min" ? 14 : 11}
+        color={fg()}
+      />
     </Button>
   );
 }
@@ -429,19 +367,9 @@ function TitleBar() {
               cursor: "pointer",
             }}
           >
-            <Text
-              style={{
-                fontSize: 15,
-                lineHeight: 17,
-                fontWeight: "500",
-                color: ui().textSecondary,
-                marginRight: winWidth() >= 620 ? 5 : 0,
-              }}
-            >
-              ＋
-            </Text>
+            <Icon name="plus" size={14} color={ui().textSecondary} />
             {winWidth() >= 620 ? (
-              <Text style={{ fontSize: 12, fontWeight: "600", color: ui().text }}>新建</Text>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: ui().text, marginLeft: 4 }}>新建</Text>
             ) : null}
           </Button>
           {winWidth() >= 700 ? (
@@ -456,43 +384,56 @@ function TitleBar() {
               activeStyle={{ opacity: 0.78 }}
               focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
               style={{
-                width: 25,
+                width: 26,
                 height: 28,
                 alignItems: "center",
                 justifyContent: "center",
+                backgroundColor: activePopupMenu()?.kind === "profile" ? ui().accentSoft : "transparent",
                 cursor: "pointer",
               }}
             >
-              <Text style={{ fontSize: 9, lineHeight: 11, color: ui().textSecondary }}>▾</Text>
+              <Icon
+                name={activePopupMenu()?.kind === "profile" ? "chevron-up" : "chevron-down"}
+                size={13}
+                color={activePopupMenu()?.kind === "profile" ? ui().accent : ui().textSecondary}
+              />
             </Button>
           ) : null}
         </View>
 
-        {winWidth() >= 860 ? (
+        {winWidth() >= 780 ? (
           <ToolButton
             testId="toolbar-split"
+            icon="columns-2"
             label="分屏"
+            hideLabel={winWidth() < 1080}
             tooltip="向右分屏"
             onPress={() => splitPane("row")}
           />
         ) : null}
         <ToolButton
           testId="toolbar-palette"
+          icon="command"
           label="命令"
+          hideLabel={winWidth() < 1080}
           tooltip="打开命令面板"
           onPress={() => openCommandPalette()}
           active={commandOpen()}
         />
         <ToolButton
           testId="toolbar-search"
+          icon="search"
           label="搜索"
+          hideLabel={winWidth() < 1080}
           tooltip="在当前终端中搜索"
           onPress={() => dispatchAction("search")}
           active={searchOpen()}
         />
         <ToolButton
           testId="toolbar-settings"
+          icon="settings"
           label="设置"
+          hideLabel={winWidth() < 1080}
           tooltip="打开设置"
           onPress={() => openSettings()}
           active={viewMode() === "settings"}
@@ -500,7 +441,9 @@ function TitleBar() {
         {winWidth() >= 660 ? (
           <ToolButton
             testId="toolbar-about"
+            icon="info"
             label="关于"
+            hideLabel={winWidth() < 1080}
             tooltip="关于 Nori 与软件更新"
             onPress={() => openAbout()}
             active={viewMode() === "about"}
@@ -606,14 +549,16 @@ function StatusBar() {
               height: 20,
               backgroundColor: ui().accentSoft,
               borderRadius: 5,
-              paddingHorizontal: 7,
+              paddingHorizontal: 8,
               marginRight: 12,
+              flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
             }}
           >
-            <Text style={{ fontSize: 10, color: ui().accent, fontWeight: "600", numberOfLines: 1 }}>
+            <Icon name="download" size={11} color={ui().accent} />
+            <Text style={{ fontSize: 10, color: ui().accent, fontWeight: "600", numberOfLines: 1, marginLeft: 5 }}>
               {`更新 v${updateState().latestVersion}`}
             </Text>
           </Button>
@@ -666,9 +611,9 @@ function NoSessionState() {
           默认 Shell 可能未安装，或「设置 → Shell 配置」中的命令路径无效。请检查配置后重试，或在设置中切换默认 Shell。
         </Text>
         <View style={{ flexDirection: "row", marginTop: 18 }}>
-          <Btn testId="no-session-newtab" label="新建标签页" variant="primary" onPress={() => newTab()} />
+          <Btn testId="no-session-newtab" icon="plus" label="新建标签页" variant="primary" onPress={() => newTab()} />
           <View style={{ width: 8 }} />
-          <Btn testId="no-session-settings" label="打开 Shell 设置" onPress={() => openSettings("profiles")} />
+          <Btn testId="no-session-settings" icon="settings-2" label="打开 Shell 设置" onPress={() => openSettings("profiles")} />
         </View>
       </View>
     </View>

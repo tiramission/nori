@@ -28,7 +28,7 @@ features:
   - title: ConPTY 与中文编码
     details: 正常内核走原生 ConPTY UTF-8 流，异常 condrv 内核自动回退管道会话；支持 auto / UTF-8 / GBK 编码模式应对传统 cmd 中文输出。
   - title: 标签、分屏与工作区
-    details: 多标签工作流、可拖拽比例的水平与垂直分屏树、会话恢复、命令面板与回滚缓冲区搜索一应俱全。
+    details: 多标签工作流、原生触摸捕获可实时拖拽的分屏比例分隔条、Lucide 矢量图标体系、本机字体选择器、会话恢复与命令面板一应俱全。
   - title: 便携与零遥测
     details: 在 Nori.exe 同级放置 portable.flag，全部配置、日志、会话数据只写同级 data 目录。零遥测、零崩溃上传，MIT 开源。
   - title: 剪贴板安全与智能键位

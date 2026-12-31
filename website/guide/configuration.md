@@ -24,7 +24,7 @@
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | 逗号分隔字体栈；中文自动回退微软雅黑，emoji 回退 Segoe UI Emoji |
+| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | 逗号分隔字体栈；中文自动回退微软雅黑，emoji 回退 Segoe UI Emoji。可在「设置 → 外观与字体 → 字体」的本机字体选择器中搜索点选（自动补齐 Consolas / Cascadia Mono / 微软雅黑回退链），也可手动编辑 |
 | `fontSize` | number | `14` | 等宽字体字号（范围 8–48 px，超出自动收敛到边界） |
 | `lineHeight` | number | `1.25` | 行高倍数（范围 1.0–2.2，超出自动收敛到边界） |
 | `theme` | string | `"system"` | `"system"` 或 `nori-aurora`、`nori-paper`、`tokyo-night`、`dracula`、`catppuccin-mocha`、`solarized-dark`、`solarized-light`、`github-light` |

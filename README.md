@@ -38,6 +38,10 @@ TSX 工作台外壳 · Rust 终端核心 · ConPTY 自动回退管道 · 内建�
 | --- | --- |
 | ![窄窗口](docs/screenshots/10-narrow-700x500.png) | ![全屏 TUI](docs/screenshots/03-tui-alt-screen.png) |
 
+| 本机字体选择器（DirectWrite 枚举） | Shell 退出占位与一键重启 |
+| --- | --- |
+| ![本机字体选择器](docs/screenshots/12-font-picker.png) | ![Shell 退出重启](docs/screenshots/11-exited-restart.png) |
+
 ## 产品定位
 
 Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Longbridge Native Shell（NSH）0.12.0**，**仅使用 Windows 原生后端**（Win32 窗口 + Direct2D/DirectWrite 渲染）。它不是 GPUI 封装、不是 TUI、也不是套壳 WebView：
@@ -50,10 +54,11 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 - **Shell 配置与启动**：自动探测 PowerShell 7 (`pwsh.exe`)，回退 Windows PowerShell 5.1 / `cmd.exe`，检测到 WSL 自动列出发行版，支持自定义命令行、启动目录与环境变量；`cmd` 默认 GBK/CP936 下 `ipconfig`、`ping` 中文输出不乱码（UTF-8 优先 + GBK 回退）。
 - **完整 VT/ANSI**：24-bit 真彩色、256 色、粗体/斜体/下划线/反色/闪烁、光标形状与可见性、application cursor/keypad、bracketed paste、alternate screen (`1049`)、滚动区域、OSC 0/2 标题、OSC 7 工作目录、BEL。
-- **统一自绘菜单与窗口按钮**：标题栏 Shell 下拉、标签页右键、终端面板右键全部改为同一套自绘 `PopupMenu`（圆角浮层、图标块、说明/快捷键/「默认」徽标、危险动作着色、键盘 ↑↓ / Enter / Esc、点击遮罩关闭），不再弹出系统白底菜单；最小化 / 最大化（还原）/ 关闭按钮为几何矢量绘制，悬停反馈清晰，关闭按钮在空闲时直接关窗、有前台子进程时先进入确认框，确认后终止会话并关窗。
+- **统一自绘菜单与专用矢量图标**：标题栏 Shell 下拉、标签页右键、终端面板右键全部使用同一套自绘 `PopupMenu`（圆角浮层、Lucide 矢量图标、说明/快捷键/「默认」徽标、危险动作着色、键盘 ↑↓ / Enter / Esc、点击遮罩关闭），不再弹出系统白底菜单，也不再拿菜单文字首字当图标；全局引入 78 个官方 Lucide SVG 图标（`assets/icons/lucide/`，ISC 许可，`src/Icon.tsx` 按主题 `tintColor` 着色），最小化 / 最大化（还原）/ 关闭按钮与工具栏、标签页、面板头部、命令面板、设置页全部使用矢量图标，零字符图标。关闭按钮在空闲时直接关窗、有前台子进程时先进入确认框，确认后终止会话并关窗。
+- **本机字体选择器**：设置 → 外观与字体内置 `FontPicker`（Rust 通过 DirectWrite 枚举本机已安装字体并过滤符号字体），支持搜索（搜索时跨全部本机字体）、等宽/全部筛选、实时样张预览、常用预设一键选择与刷新；选中自动补齐 CJK/拉丁回退链并即时应用与写盘，无需手动敲字体名，手填字体栈仍可在「高级」折叠区编辑。
 - **终端留白与对齐**：Direct2D 文本画布四周保留内边距（左 12 / 右 4 / 上 10 / 下 8 px），终端内容不再紧贴面板边框；网格行列、鼠标选区、分屏与 IME 候选锚点同步按内边距换算。
-- **中文与宽字符**：中日韩宽字符宽度 2 与组合字符处理，字体回退链（Cascadia Mono → JetBrains Mono / Consolas → 微软雅黑 / Segoe UI Emoji）。
-- **标签与分屏**：多标签切换（`Ctrl+Tab` / `Ctrl+Shift+Tab`）、左右分屏（`Ctrl+Shift+D`）、上下分屏（`Alt+Shift+D`）、分隔条拖拽比例、`Alt`+方向键切焦点、活跃前台进程关闭二次确认。
+- **中文与宽字符**：中日韩宽字符宽度 2 与组合字符处理，字体回退链（首选字体 → Cascadia Mono / Consolas → 微软雅黑，emoji 由 DirectWrite 回退）。
+- **标签与分屏**：多标签切换（`Ctrl+Tab` / `Ctrl+Shift+Tab`）、左右分屏（`Ctrl+Shift+D`）、上下分屏（`Alt+Shift+D`）、原生宽抓取带分隔条拖拽（横向与纵向比例实时调整并同步 PTY 网格行列、悬停显示强调色指示条、双击恢复初始比例，不重建会话）、`Alt`+方向键切焦点、活跃前台进程关闭二次确认。
 - **效率工具**：模糊搜索命令面板（`Ctrl+Shift+P`，打开即重置选中项、键盘选择自动滚动跟随）、回滚搜索高亮与上下跳转（`Ctrl+F`）、自绘终端右键菜单、智能 `Ctrl+C`（有选中复制、无选中发 `^C`）与 `Ctrl+V`、鼠标滚轮与鼠标事件上报。
 - **多行粘贴保护**：含换行的剪贴板内容默认先在内联横幅预览，预览保留真实换行、展示总行数与目标 Shell，确认后才送入 Shell，也可按 `Esc` 取消。
 - **产品级视觉与可访问性**：工具栏使用清晰的中文动作名（分屏 / 命令 / 搜索 / 设置 / 关于）；统一按钮、标签页、主题卡片、编码分段控件与开关的悬停、按下和键盘聚焦态；八款内置主题全部通过 WCAG AA 文字对比度校验（含 `Nori Aurora` 深色、`Nori Paper` 浅色与跟随系统）。
@@ -63,13 +68,13 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.1.5）：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.1.6）：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.1.5-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.1.5-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.1.5-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.1.6-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.1.6-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.1.6-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -80,16 +85,16 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.1.5-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.1.6-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.1.5-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.1.6-windows-x86_64.msix
   ```
 
-> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.5`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
+> **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.1.6`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
 
   Nori 自身**绝不**擅自导入证书或修改系统信任库。如需撤销信任：`Get-ChildItem Cert:\CurrentUser\TrustedPeople | Where-Object Subject -eq 'CN=Nori' | Remove-Item`。
 
@@ -155,7 +160,7 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.1.5 -Build 1 `
+  -Version 0.1.6 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -165,9 +170,9 @@ nsh build
 ### 本地端到端自更新测试
 
 ```powershell
-# 使用 0.1.3 与本地 0.1.5 便携包（-Version010 0.1.3 -Version011 0.1.5），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 使用 0.1.5 与本地 0.1.6 便携包（-Version010 0.1.5 -Version011 0.1.6），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
 # 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.3 -Version011 0.1.5
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.5 -Version011 0.1.6
 ```
 
 ## 仓库结构
@@ -215,7 +220,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`，`windows-latest`）：从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256（不执行 `install.ps1` 或 `nsh upgrade`），复制到短路径 `C:\mt`，运行 `cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试（`NORI_REQUIRE_REAL_CONPTY=1`）、`nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag）：校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.1.5 已知限制（如实披露）
+## v0.1.6 已知限制（如实披露）
 
 - **无商业代码签名证书**：安装版有 SmartScreen 提示；MSIX 为自签名，需要用户显式导入 `TrustedPeople`。
 - **窗口不透明度**：NSH 0.12.0 Win32 宿主未开放公开分层窗口 alpha 接口，设置页将窗口不透明度固定显示为 100%，不提供无效滑块。

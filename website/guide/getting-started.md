@@ -40,7 +40,7 @@ WSL 发行版通过 `wsl.exe --list --quiet`（或 `wsl.exe -l -q`）的有界�
 
 ## 中文输入与显示体验
 
-- 等宽字体栈默认优先尝试 `Cascadia Mono` → `JetBrains Mono` → `Consolas`，中文回退到 `Microsoft YaHei`（微软雅黑），emoji 回退到 `Segoe UI Emoji`。
+- 等宽字体栈默认优先尝试 `Cascadia Mono` → `JetBrains Mono` → `Consolas`，中文回退到 `Microsoft YaHei`（微软雅黑），emoji 回退到 `Segoe UI Emoji`。也可以在 **设置 → 外观与字体 → 字体** 打开本机字体选择器，直接搜索并点选本机已安装的字体（自动补齐回退链、立即生效并保存）。
 - 中日韩宽字符按 **2 列宽** 排布，组合字符（例如 `e` + 组合重音符号）附着在前一个基字符上，不会把网格列推错位。
 - 输入法候选窗锚点跟随光标在屏幕网格中的行列位置更新。部分 Windows 系统输入法在独立桌面或受保护候选弹窗场景下的外观由系统决定，Nori 同时在终端内绘制**非干扰 IME 组合预览条**，组合未上屏时也能看见正在输入的拼音或候选文本。
 

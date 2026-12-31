@@ -77,11 +77,19 @@ ext/nori-native/src/
 - **终端内边距与坐标换算（`src/PaneView.tsx`）**：`term-input` 容器增加左 12 / 右 4 / 上 10 / 下 8 px 内边距，`fitGrid` 用扣除内边距和滚动条宽度后的可用区域计算 `cols`/`rows`，`posToCell`、`updateImePosition` 与 IME 预览位置同步偏移，保证选区、鼠标上报和候选框锚点与 Direct2D 文本一致。
 - **更新 HTTPS 与镜像（`ext/nori-native/src/updater.rs`、`config.rs`、`engine.rs`、`src/AboutView.tsx`）**：`http_agent()` 显式构建 `ureq::native_tls::TlsConnector`（Windows 使用系统 SChannel），修复 `ureq 2.x` 的 `native-tls` feature 不自动挂载连接器导致的 “no TLS backend is configured”。新增 `AppConfig.update_mirror_url`（`updateMirrorUrl`），`parse_update_mirror` 支持 `https://` 前缀（自动补尾 `/`）、含 `{url}` 的模板（原 URL 百分号编码）与完整 `latest.json` 清单地址；保存时由 `validate_update_mirror_setting` 拒绝非法值并返回中文错误提示；清单候选顺序为 `[主源, 自定义镜像, 官网镜像]` 去重，资产候选为 `[清单内官方 URL, 镜像改写 URL]`，逐源校验 SHA-256/大小并清理失败临时文件；Ed25519 清单签名与资产哈希验证语义不变。关于页新增镜像输入、保存、清空/恢复官方源按钮与说明，保存后立即写入配置并在下次检查更新时生效。
 
+## v0.1.6 图标体系、分屏拖拽、本机字体与交互反馈完善
+
+- **专用矢量图标层（`src/Icon.tsx` + `assets/icons/lucide/`）**：78 个官方 Lucide SVG 以静态 import 进入打包资源，`<Icon>` 通过 `<Image>` 绘制并以 `style.tintColor` 随主题着色（`pointerEvents: "none"` 写在 `style` 内，不产生文本节点，无障碍名称由宿主 `<Button accessibilityLabel>` 承担）。`profileVisual` / `commandIcon` 集中映射 Shell 与命令图标；Shell 下拉、标签右键、终端右键菜单统一使用 26px 图标列，不再用首字块；标题栏窗口三键（`minus` / `square` / `copy` / `x`）、标签页、面板头、搜索栏、确认条与 Toast 图标全部统一。
+- **分屏原生手柄拖拽（`src/SplitTreeView.tsx`）**：不再在 `renderHandle` 中放百分比尺寸子 `View`（交叉轴无尺寸约束会塌缩为 0×0），改由 `ResizablePanelGroup` 原生手柄 `band` 承接交互（`handleAccessibilityLabel="拖动调整分屏 <id>"`、`handleClass` 轨道高亮、`handleThumbClass` 3px 指示条）。拖拽比例经 `0.15–0.85` 夹紧写入二叉分屏树并 `fitGrid` 更新 ConPTY/网格尺寸，`minSize={56}` 防止面板过小；双击分隔条恢复初始比例，全程不重建会话。
+- **DirectWrite 字体枚举与 `FontPicker`**：`sys.rs` 用 DirectWrite 系统字体集合导出 `{ family, monospace }[]`（过滤 `@` 竖排与符号/图标字体，结合 `IDWriteFont1::IsMonospacedFont` 与等宽字体名判等宽，去重排序），导出 `Term.installedFontsJson()`。`FontPicker` 默认「等宽」视图便于终端字体挑选，输入搜索词时跨全部已安装字体匹配，点选后 `buildFontStack` 自动拼接 `Consolas, Cascadia Mono, Microsoft YaHei, monospace` 回退链并即时持久化。
+- **Tooltip 与 Toast 命中规则**：`ui.tsx` `tip()` 返回 `nsh/base` `<Tooltip>` 元素给 `tooltip` 属性；`ToastBanner` 在 `style` 上设置 `pointerEvents: "none"`，保留 `role="status"` 朗读但永不拦截鼠标点击。
+- **官网布局一致性**：下载卡底栏 `margin-top: auto` 压底对齐，链接行短标签单行不换行（完整文件名放 `title`）；下载卡在 >1024px 保持 3 列、≤1024px 直接 1 列（既避免 901–1024px 出现 2+1 落单，也避免窄卡链接挤压溢出）；新增 `12-font-picker.png` 截图页签，官网同步 7 张 Direct2D 截图与 `og-image.png`。
+
 ## 验证与测试策略
 
 - **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、便携路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、粘贴预览格式化。
-- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、VT、IME 桥、粘贴保护、分屏、设置持久化、命令面板、吞吐与窄窗口/关于页布局，共 10 个端到端用例。
-- **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 11 张真实截图，其中 6 张同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化，共 **13 个**端到端用例。
+- **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。

@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "nori-native",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "path": "ext/nori-native",
       "module": "nori-native"
     }

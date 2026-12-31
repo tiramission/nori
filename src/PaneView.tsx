@@ -5,7 +5,8 @@ import { homedir } from "os";
 import { Term, TerminalSurface } from "nori-native";
 import type { LeafNode, MetaInfo } from "./types";
 import { clamp } from "./types";
-import { Btn, withAlpha } from "./ui";
+import { Btn, tip, withAlpha } from "./ui";
+import { Icon } from "./Icon";
 import { openPopupMenu } from "./menu";
 import {
   activeTab,
@@ -334,6 +335,8 @@ export function PaneView(props: PaneProps) {
     });
   };
 
+  let paneMenuRef: ViewRef | null = null;
+
   return (
     <View
       ref={(r: ViewRef | null) => { rootRef = r; }}
@@ -372,16 +375,7 @@ export function PaneView(props: PaneProps) {
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 }}>
-          <View
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: 4,
-              backgroundColor: metas()[sid]?.running !== false ? U().success : U().textMuted,
-              marginRight: 7,
-              flexShrink: 0,
-            }}
-          />
+          <Icon name="square-terminal" size={13} color={props.isFocused ? U().accent : U().textMuted} style={{ marginRight: 6 }} />
           <Text
             style={{
               numberOfLines: 1,
@@ -410,28 +404,113 @@ export function PaneView(props: PaneProps) {
             </View>
           ) : null}
         </View>
-        <Button
-          testID={`pane-close-${paneId}`}
-          accessibilityLabel="关闭面板"
-          onPress={() => {
-            focusPane(props.tabKey, paneId);
-            requestClosePane(props.tabKey, paneId);
-          }}
-          hoverStyle={{ backgroundColor: U().hover }}
-          activeStyle={{ opacity: 0.7 }}
-          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: 5,
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            flexShrink: 0,
-          }}
-        >
-          <Text style={{ fontSize: 13, color: U().textMuted }}>×</Text>
-        </Button>
+        <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, marginLeft: 6 }}>
+          <Button
+            testID={`pane-split-right-${paneId}`}
+            accessibilityLabel="向右分屏"
+            tooltip={tip("向右分屏")}
+            onPress={() => { focusPane(props.tabKey, paneId); splitPane("row"); }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.7 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
+            style={{
+              width: 24,
+              height: 24,
+              marginRight: 1,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <Icon name="columns-2" size={12} color={U().textSecondary} />
+          </Button>
+          <Button
+            testID={`pane-split-down-${paneId}`}
+            accessibilityLabel="向下分屏"
+            tooltip={tip("向下分屏")}
+            onPress={() => { focusPane(props.tabKey, paneId); splitPane("column"); }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.7 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
+            style={{
+              width: 24,
+              height: 24,
+              marginRight: 1,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <Icon name="rows-2" size={12} color={U().textSecondary} />
+          </Button>
+          <Button
+            ref={(r: ViewRef | null) => { paneMenuRef = r; }}
+            testID={`pane-menu-${paneId}`}
+            accessibilityLabel="打开面板菜单"
+            tooltip={tip("面板菜单（也可右键终端）")}
+            onPress={() => {
+              if (paneMenuRef) {
+                paneMenuRef
+                  .measure()
+                  .then((m) => {
+                    if (m) {
+                      openPopupMenu({
+                        kind: "terminal",
+                        x: m.pagePosition.x - 190,
+                        y: m.pagePosition.y + m.bounds.size.height + 4,
+                        tabKey: props.tabKey,
+                        paneId,
+                        sessionId: sid,
+                      });
+                    }
+                  })
+                  .catch(() => {});
+              }
+            }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.7 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
+            style={{
+              width: 24,
+              height: 24,
+              marginRight: 2,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <Icon name="ellipsis" size={14} color={U().textSecondary} />
+          </Button>
+          <Button
+            testID={`pane-close-${paneId}`}
+            accessibilityLabel="关闭面板"
+            tooltip={tip("关闭面板")}
+            onPress={() => {
+              focusPane(props.tabKey, paneId);
+              requestClosePane(props.tabKey, paneId);
+            }}
+            hoverStyle={{ backgroundColor: U().hover }}
+            activeStyle={{ opacity: 0.7 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.65), outlineOffset: -1 }}
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <Icon name="x" size={13} color={U().textSecondary} />
+          </Button>
+        </View>
       </View>
 
       {/* Interactive terminal canvas + input host */}
@@ -561,7 +640,7 @@ export function PaneView(props: PaneProps) {
                     flexShrink: 0,
                   }}
                 >
-                  <Text style={{ fontSize: 10, color: U().warning }}>■</Text>
+                  <Icon name="power" size={13} color={U().warning} />
                 </View>
                 <Text style={{ fontSize: 15, fontWeight: "700", color: U().text, flex: 1 }}>进程已退出</Text>
                 <View
@@ -586,6 +665,7 @@ export function PaneView(props: PaneProps) {
                 <Btn
                   testId={`pane-restart-${paneId}`}
                   label="重启 Shell"
+                  icon="rotate-cw"
                   variant="primary"
                   small
                   onPress={() => restartPane(sid)}
@@ -593,6 +673,7 @@ export function PaneView(props: PaneProps) {
                 <View style={{ width: 8 }} />
                 <Btn
                   label="关闭面板"
+                  icon="x"
                   small
                   onPress={() => closePaneNow(props.tabKey, paneId)}
                 />

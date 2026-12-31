@@ -6,7 +6,7 @@ Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` +
 
 - **Tabs:** create with `Ctrl+Shift+T` or **`+`**, close with `Ctrl+Shift+F4` or the tab's **×** button, cycle with `Ctrl+Tab` / `Ctrl+Shift+Tab`.
 - **Splits:** `Ctrl+Shift+D` splits horizontally (right), `Alt+Shift+D` splits vertically (down). Each new pane starts its own independent shell process — output and environment changes never cross-contaminate panes.
-- **Resize:** drag the divider between panes. Both the UI ratio and the underlying PTY grid size (`ResizePseudoConsole` on ConPTY, plus grid resize) update live. Resizing clamps `ratio` so neither pane collapses to zero.
+- **Resize:** drag the divider between panes. Dividers have a wide hit band with an accent indicator on hover/drag, plus arrow-key stepping and double-click reset. Both horizontal (`row`) and vertical (`column`) dividers resize the UI ratio and the underlying PTY grid (`ResizePseudoConsole` plus grid resize) live. Ratios clamp to `0.15–0.85` (minimum 56px panel size) and shell sessions are never respawned during resizing.
 - **Focus movement:** `Alt+Left` / `Alt+Right` / `Alt+Up` / `Alt+Down` focus the geometrically adjacent pane.
 - **Close confirmation:** when a pane has an active foreground child process (tracked natively via process tree inspection), closing the tab or pane shows a confirmation dialog. Disable this with `confirmCloseActive: false`.
 - **Exited process placeholder:** when a shell exits (for example `exit 7`), Nori keeps the pane open and overlays a centered full-pane card showing **进程已退出**, an exit-code badge, explanation text, and **重启 Shell** / **关闭面板** buttons. Pressing `Enter` in the pane or clicking **重启 Shell** restarts the shell cleanly in place.
@@ -20,7 +20,7 @@ Nori models tabs and panes as a binary **split tree** (`leaf` with `sessionId` +
   - `Ctrl+Shift+V` always pastes (subject to multi-line paste protection).
   - **Smart `Ctrl+C`** (default on): if text is selected, `Ctrl+C` copies and clears the selection; if nothing is selected, `Ctrl+C` sends `^C` to interrupt the foreground process.
   - **Smart `Ctrl+V`** (default on): `Ctrl+V` pastes into the terminal just like a Linux terminal. Turn it off to pass control-V to readline-style tools.
-- **Custom-drawn context menu:** right-clicking inside the terminal opens a theme-consistent rounded overlay menu with Copy (disabled without a selection), Paste, Select All, Scroll to Bottom, Split Right / Down, Search Scrollback, Restart Shell, Close Pane and Open Settings, plus monospace shortcut hints; navigate with ↑/↓, activate with Enter, dismiss with Esc or by clicking the backdrop. The title-bar Shell dropdown and tab context menu use the same custom-drawn menu.
+- **Custom-drawn context menu:** right-clicking inside the terminal opens a theme-consistent rounded overlay menu with Copy (disabled without a selection), Paste, Select All, Scroll to Bottom, Split Right / Down, Search Scrollback, Restart Shell, Close Pane and Open Settings. Every row uses a 26px dedicated vector icon (never the first character of its label) plus monospace shortcut hints; navigate with ↑/↓, activate with Enter, dismiss with Esc or by clicking the backdrop. The title-bar Shell dropdown and tab context menu share the same menu, with icons matched to shell type (PowerShell, WSL, cmd, Python, etc.).
 - **Terminal padding and drawn window buttons:** terminal text keeps padding from pane borders; minimize / maximize (restore) / close are vector-drawn buttons with danger hover on Close, which exits immediately when idle or asks first when a foreground child is running.
 - **Mouse reporting:** when a TUI program enables mouse tracking (DECSET 1000/1002/1003 and SGR 1006 encoding), clicks and wheel events are sent to the program as escape sequences — `vim` click-to-position, `less` wheel scrolling and `btop` mouse clicks work. Hold `Shift` while clicking or scrolling to override mouse reporting and use Nori's native selection/scrollback instead.
 
@@ -59,6 +59,14 @@ Press `Ctrl+Shift+P` to open the command palette. It fuzzy-matches command names
 - Check for updates
 
 Type part of an action name (English or Chinese), navigate with `↑`/`↓` (the list scrolls to keep the selected row visible), and press `Enter` to run or `Esc` to dismiss. Every open resets to the first result; the header shows the result count, the footer keeps shortcut hints, and an empty state guides you when nothing matches.
+
+## Installed fonts and vector icons
+
+- **Installed font picker:** open **设置 → 外观与字体 → 字体 (Settings → Appearance → Font)** and click the font selector to expand fonts enumerated live via DirectWrite (symbol/icon fonts such as Wingdings, Symbol, MDL2 and vertical `@` aliases are filtered out).
+  - Defaults to the **monospace** list; switch to **全部 (All)** to browse every family. Typing any query searches **all** installed fonts (for example `Microsoft YaHei` is found even in mono mode).
+  - A live specimen (`Aa 0123 {} => 中文终端 ABC`) previews glyphs. Picking a family appends `Consolas, Cascadia Mono, Microsoft YaHei, monospace` fallbacks, applies to every pane immediately and writes `config.json` — no restart needed.
+  - Includes a font-list refresh button (handy after installing fonts), one-click clear search and an empty state. Presets apply in one click, and a collapsible "手动输入字体栈（高级）" section still allows typing a raw comma-separated stack.
+- **Dedicated vector icons:** window controls, toolbar, tabs, pane actions, menus, command palette, search bar, settings and status icons all come from the bundled **Lucide SVG icon set** (78 icons shipped locally under ISC license), tinted to the active theme. Nori never uses `+`, `×` or other text characters as icons; buttons show themed hover tooltips, and bottom toast banners never intercept mouse clicks.
 
 ## Themes and appearance
 

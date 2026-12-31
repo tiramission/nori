@@ -24,7 +24,7 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | Comma-separated font stack; CJK characters fall back to Microsoft YaHei and emoji to Segoe UI Emoji |
+| `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | Comma-separated font stack; CJK characters fall back to Microsoft YaHei and emoji to Segoe UI Emoji. Pick an installed font in **设置 → 外观与字体 → 字体** (auto-appends Consolas/Cascadia Mono/Microsoft YaHei fallbacks) or edit manually |
 | `fontSize` | number | `14` | Monospace point size (clamped to 8–48 px) |
 | `lineHeight` | number | `1.25` | Line-height multiplier (clamped to 1.0–2.2) |
 | `theme` | string | `"system"` | `"system"` or one of `nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light` |

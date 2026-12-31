@@ -28,7 +28,9 @@ import {
   viewMode,
   ui as uiSig,
 } from "./store";
-import { Badge, Btn, Kbd, withAlpha } from "./ui";
+import { Badge, Btn, Kbd, tip, withAlpha } from "./ui";
+import { Icon, commandIcon } from "./Icon";
+import type { IconName } from "./Icon";
 
 const U = () => uiSig();
 const PALETTE_LIMIT = 40;
@@ -137,7 +139,7 @@ export function CommandPalette() {
                   flexShrink: 0,
                 }}
               >
-                <Text style={{ fontSize: 15, color: U().accent, fontWeight: "700" }}>›</Text>
+                <Icon name="command" size={15} color={U().accent} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Input
@@ -181,7 +183,7 @@ export function CommandPalette() {
                         marginBottom: 10,
                       }}
                     >
-                      <Text style={{ fontSize: 18, color: U().textMuted }}>⌕</Text>
+                      <Icon name="search" size={19} color={U().textMuted} />
                     </View>
                     <Text testID="command-empty" style={{ fontSize: 13, fontWeight: "600", color: U().text }}>
                       没有匹配的命令
@@ -221,6 +223,22 @@ export function CommandPalette() {
                             cursor: "pointer",
                           }}
                         >
+                          <View
+                            style={{
+                              width: 28,
+                              height: 28,
+                              marginRight: 10,
+                              borderRadius: 6,
+                              alignItems: "center",
+                              justifyContent: "center",
+                              backgroundColor: sel ? withAlpha(U().accent, 0.16) : U().surfaceAlt,
+                              borderWidth: 1,
+                              borderColor: sel ? withAlpha(U().accent, 0.3) : U().border,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Icon name={commandIcon(it.id)} size={14} color={sel ? U().accent : U().textSecondary} />
+                          </View>
                           <View style={{ flex: 1, minWidth: 0, paddingRight: 10, flexDirection: "column" }}>
                             <Text
                               style={{
@@ -267,9 +285,9 @@ export function CommandPalette() {
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Kbd label="↑" />
+                <Kbd icon="arrow-up" />
                 <View style={{ width: 3 }} />
-                <Kbd label="↓" />
+                <Kbd icon="arrow-down" />
                 <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5, marginRight: 12 }}>选择</Text>
                 <Kbd label="Enter" />
                 <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 5, marginRight: 12 }}>执行</Text>
@@ -346,21 +364,25 @@ export function SearchBar() {
               paddingHorizontal: 9,
               borderWidth: 1,
               borderColor: U().border,
-              justifyContent: "center",
+              flexDirection: "row",
+              alignItems: "center",
             }}
           >
-            <Input
-              testID="search-input"
-              autoFocus={true}
-              placeholder="在回滚缓冲中搜索…"
-              value={searchQuery()}
-              onChange={(e) => {
-                searchQuery.set(e.value);
-                applySearch();
-              }}
-              onSubmit={() => stepSearch(1)}
-              style={{ fontSize: 12, color: U().text, paddingVertical: 6 }}
-            />
+            <Icon name="search" size={13} color={U().textMuted} style={{ marginRight: 6 }} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Input
+                testID="search-input"
+                autoFocus={true}
+                placeholder="在回滚缓冲中搜索…"
+                value={searchQuery()}
+                onChange={(e) => {
+                  searchQuery.set(e.value);
+                  applySearch();
+                }}
+                onSubmit={() => stepSearch(1)}
+                style={{ fontSize: 12, color: U().text, paddingVertical: 6 }}
+              />
+            </View>
           </View>
           <Text
             testID="search-count"
@@ -377,17 +399,19 @@ export function SearchBar() {
           >
             {countLabel()}
           </Text>
-          <View
+          <Button
             testID="search-case"
-            accessibilityLabel="区分大小写（Aa）"
+            accessibilityLabel="区分大小写"
+            tooltip={tip("区分大小写（Aa）", "bottom")}
             onPress={() => {
               searchCase.update((v) => !v);
               applySearch();
             }}
             hoverStyle={{ backgroundColor: searchCase() ? U().accentSoft : U().hover }}
             activeStyle={{ opacity: 0.72 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
             style={{
-              width: 26,
+              width: 28,
               height: 26,
               borderRadius: 5,
               alignItems: "center",
@@ -397,39 +421,45 @@ export function SearchBar() {
               flexShrink: 0,
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: searchCase() ? U().accent : U().textMuted }}>Aa</Text>
-          </View>
-          <View
+            <Icon name="case-sensitive" size={15} color={searchCase() ? U().accent : U().textSecondary} />
+          </Button>
+          <Button
             testID="search-prev"
             accessibilityLabel="上一个匹配（Shift+Enter）"
+            tooltip={tip("上一个匹配（Shift+Enter）", "bottom")}
             onPress={() => stepSearch(-1)}
             hoverStyle={{ backgroundColor: U().hover }}
             activeStyle={{ opacity: 0.72 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
             style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
-            <Text style={{ fontSize: 12, color: U().textSecondary }}>↑</Text>
-          </View>
-          <View
+            <Icon name="arrow-up" size={13} color={U().textSecondary} />
+          </Button>
+          <Button
             testID="search-next"
             accessibilityLabel="下一个匹配（Enter）"
+            tooltip={tip("下一个匹配（Enter）", "bottom")}
             onPress={() => stepSearch(1)}
             hoverStyle={{ backgroundColor: U().hover }}
             activeStyle={{ opacity: 0.72 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
             style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
-            <Text style={{ fontSize: 12, color: U().textSecondary }}>↓</Text>
-          </View>
+            <Icon name="arrow-down" size={13} color={U().textSecondary} />
+          </Button>
           <View style={{ width: 1, height: 16, backgroundColor: U().border, marginHorizontal: 3, flexShrink: 0 }} />
-          <View
+          <Button
             testID="search-close"
             accessibilityLabel="关闭搜索（Esc）"
+            tooltip={tip("关闭搜索（Esc）", "bottom")}
             onPress={() => closeSearchBar()}
             hoverStyle={{ backgroundColor: U().hover }}
             activeStyle={{ opacity: 0.72 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
             style={{ width: 26, height: 26, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
           >
-            <Text style={{ fontSize: 13, color: U().textMuted }}>×</Text>
-          </View>
+            <Icon name="x" size={14} color={U().textSecondary} />
+          </Button>
         </View>
       ) : null}
     </>
@@ -490,7 +520,7 @@ export function PasteGuardBanner() {
                   flexShrink: 0,
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "700", color: U().warning }}>!</Text>
+                <Icon name="shield-check" size={14} color={U().warning} />
               </View>
               <Text style={{ fontSize: 14, fontWeight: "700", color: U().text, flex: 1, numberOfLines: 1 }}>
                 检测到多行粘贴
@@ -611,7 +641,7 @@ export function CloseConfirmDialog() {
                   flexShrink: 0,
                 }}
               >
-                <Text style={{ fontSize: 14, fontWeight: "700", color: U().danger }}>!</Text>
+                <Icon name="triangle-alert" size={15} color={U().danger} />
               </View>
               <Text style={{ fontSize: 16, fontWeight: "700", color: U().text, flex: 1 }}>
                 {confirmClose()?.kind === "window"
@@ -706,6 +736,18 @@ function viewModeTerminalAndNotDismissed(): boolean {
 }
 
 export function ToastBanner() {
+  const toastIcon = (): IconName => {
+    switch (toastTone()) {
+      case "success":
+        return "circle-check";
+      case "warning":
+        return "triangle-alert";
+      case "error":
+        return "circle-x";
+      default:
+        return "info";
+    }
+  };
   const toneColor = () => {
     switch (toastTone()) {
       case "success":
@@ -729,12 +771,14 @@ export function ToastBanner() {
             bottom: 36,
             alignItems: "center",
             zIndex: 800,
+            pointerEvents: "none",
           }}
         >
           <View
             testID="toast-banner"
             role="status"
             style={{
+              pointerEvents: "none",
               maxWidth: "84%",
               flexDirection: "row",
               alignItems: "center",
@@ -747,7 +791,7 @@ export function ToastBanner() {
               boxShadow: "0 16px 40px -14px rgba(0,0,0,0.6)",
             }}
           >
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: toneColor(), marginRight: 9, flexShrink: 0 }} />
+            <Icon name={toastIcon()} size={14} color={toneColor()} style={{ marginRight: 8 }} />
             <Text style={{ fontSize: 12, color: U().text, numberOfLines: 2 }}>{toastMessage()}</Text>
           </View>
         </View>

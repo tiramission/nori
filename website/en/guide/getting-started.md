@@ -42,7 +42,7 @@ WSL distributions are enumerated with a bounded timeout using UTF-16LE parsing o
 
 Open **设置 (Settings)** with `Ctrl+Alt+S` or the **设置** button in the top bar:
 
-1. **Appearance:** choose one of 8 built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or keep `system` to follow Windows light/dark mode automatically. Adjust font size and line height — changes apply to the grid immediately.
+1. **Appearance:** choose one of 8 built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or keep `system` to follow Windows light/dark mode automatically. Pick any installed font from the built-in font picker (searchable, DirectWrite-enumerated, automatic CJK fallback) or adjust font size and line height — changes apply to the grid immediately.
 2. **Profiles:** set the default shell profile and its character encoding (`utf8`, `gbk`, `auto`), and edit custom startup arguments or working directory.
 3. **Terminal & Keys:** toggle multi-line paste confirmation, smart `Ctrl+C`/`Ctrl+V`, session restoration on startup, and automatic update checks.
 

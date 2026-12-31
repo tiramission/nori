@@ -3,6 +3,8 @@ import { Button } from "nsh/base";
 import { Term } from "nori-native";
 import { activePopupMenu, closePopupMenu, openPopupMenu } from "./menu";
 import type { PopupMenuState } from "./menu";
+import { Icon, profileVisual } from "./Icon";
+import type { IconName } from "./Icon";
 import {
   config,
   copySelection,
@@ -32,7 +34,7 @@ type MenuEntry =
       key: string;
       testId: string;
       label: string;
-      icon?: string;
+      icon: IconName;
       tone?: Tone;
       description?: string;
       hint?: string;
@@ -42,17 +44,12 @@ type MenuEntry =
       onSelect: () => void;
     };
 
-function profileGlyph(icon: string | undefined): { glyph: string; tone: Tone } {
-  switch ((icon || "").toLowerCase()) {
-    case "powershell":
-      return { glyph: "PS", tone: "accent" };
-    case "cmd":
-      return { glyph: ">_", tone: "warning" };
-    case "wsl":
-      return { glyph: "W", tone: "success" };
-    default:
-      return { glyph: ">_", tone: "muted" };
-  }
+function profileTone(p: { icon?: string; command?: string }): Tone {
+  const hay = `${p.icon || ""} ${p.command || ""}`.toLowerCase();
+  if (hay.includes("powershell") || hay.includes("pwsh")) return "accent";
+  if (hay.includes("cmd")) return "warning";
+  if (hay.includes("wsl") || hay.includes("bash") || hay.includes("ubuntu")) return "success";
+  return "muted";
 }
 
 function toneColor(tone: Tone | undefined): string {
@@ -78,15 +75,15 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
     const profiles = config().profiles || [];
     const entries: MenuEntry[] = [{ kind: "heading", key: "heading", label: "新建标签页 · 选择 Shell" }];
     for (const p of profiles) {
-      const meta = profileGlyph(p.icon);
+      const vis = profileVisual(p);
       const cmd = [p.command, ...(p.args || [])].join(" ").trim();
       entries.push({
         kind: "item",
         key: `profile-${p.id}`,
         testId: `menu-profile-${p.id}`,
         label: p.name,
-        icon: meta.glyph,
-        tone: meta.tone,
+        icon: vis.icon,
+        tone: profileTone(p),
         description: cmd || p.command,
         badge: config().defaultProfileId === p.id ? "默认" : undefined,
         onSelect: () => newTab(p.id),
@@ -98,7 +95,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "manage-profiles",
       testId: "menu-manage-profiles",
       label: "管理 Shell 配置…",
-      icon: "设",
+      icon: "settings-2",
       onSelect: () => openSettings("profiles"),
     });
     return entries;
@@ -111,7 +108,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         key: "tab-new",
         testId: "menu-tab-new",
         label: "新建标签页",
-        icon: "＋",
+        icon: "plus",
         hint: ks(kb.newTab, "ctrl+shift+t"),
         onSelect: () => newTab(),
       },
@@ -120,7 +117,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         key: "tab-split-right",
         testId: "menu-tab-split-right",
         label: "向右分屏",
-        icon: "右",
+        icon: "columns-2",
         hint: ks(kb.splitRight, "ctrl+shift+d"),
         onSelect: () => splitPane("row"),
       },
@@ -129,7 +126,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         key: "tab-split-down",
         testId: "menu-tab-split-down",
         label: "向下分屏",
-        icon: "下",
+        icon: "rows-2",
         hint: ks(kb.splitDown, "alt+shift+d"),
         onSelect: () => splitPane("column"),
       },
@@ -139,7 +136,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         key: "tab-close",
         testId: "menu-tab-close",
         label: "关闭标签页",
-        icon: "×",
+        icon: "x",
         hint: ks(kb.closeTab, "ctrl+shift+f4"),
         danger: true,
         onSelect: () => requestCloseTab(menu.tabKey),
@@ -161,7 +158,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-copy",
       testId: "menu-terminal-copy",
       label: "复制",
-      icon: "复",
+      icon: "copy",
       hint: ks(kb.copy, "ctrl+shift+c"),
       disabled: !hasSelection,
       onSelect: () => copySelection(sid),
@@ -171,7 +168,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-paste",
       testId: "menu-terminal-paste",
       label: "粘贴",
-      icon: "粘",
+      icon: "clipboard-paste",
       hint: ks(kb.paste, "ctrl+shift+v"),
       onSelect: () => void pasteClipboard(sid),
     },
@@ -180,7 +177,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-select-all",
       testId: "menu-terminal-select-all",
       label: "全选",
-      icon: "全",
+      icon: "text-select",
       onSelect: () => Term.selectAll(sid),
     },
     {
@@ -188,7 +185,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-scroll-bottom",
       testId: "menu-terminal-bottom",
       label: "回到底部",
-      icon: "底",
+      icon: "arrow-down-to-line",
       onSelect: () => Term.scrollLines(sid, -1000000),
     },
     { kind: "separator", key: "term-sep-1" },
@@ -197,7 +194,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-split-right",
       testId: "menu-terminal-split-right",
       label: "向右分屏",
-      icon: "右",
+      icon: "columns-2",
       hint: ks(kb.splitRight, "ctrl+shift+d"),
       onSelect: () => {
         focusPane(menu.tabKey, menu.paneId);
@@ -209,7 +206,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-split-down",
       testId: "menu-terminal-split-down",
       label: "向下分屏",
-      icon: "下",
+      icon: "rows-2",
       hint: ks(kb.splitDown, "alt+shift+d"),
       onSelect: () => {
         focusPane(menu.tabKey, menu.paneId);
@@ -222,7 +219,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-search",
       testId: "menu-terminal-search",
       label: "搜索回滚…",
-      icon: "搜",
+      icon: "search",
       hint: ks(kb.search, "ctrl+f"),
       onSelect: () => runCommand("search"),
     },
@@ -231,7 +228,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-restart",
       testId: "menu-terminal-restart",
       label: "重启 Shell",
-      icon: "重",
+      icon: "rotate-cw",
       onSelect: () => restartPane(sid),
     },
     {
@@ -239,7 +236,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-close",
       testId: "menu-terminal-close-pane",
       label: "关闭面板",
-      icon: "关",
+      icon: "x",
       hint: ks(kb.closePane, "ctrl+shift+w"),
       danger: true,
       onSelect: () => requestClosePane(menu.tabKey, menu.paneId),
@@ -250,7 +247,7 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       key: "term-settings",
       testId: "menu-terminal-settings",
       label: "打开设置",
-      icon: "设",
+      icon: "settings",
       hint: ks(kb.settings, "ctrl+alt+s"),
       onSelect: () => openSettings(),
     },
@@ -310,10 +307,10 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
   });
 
   const isProfile = () => menu()?.kind === "profile";
-  const width = () => (isProfile() ? 316 : 258);
+  const width = () => (isProfile() ? 312 : 254);
   const estimateHeight = () =>
     entries().reduce((sum, e) => {
-      if (e.kind === "heading") return sum + 30;
+      if (e.kind === "heading") return sum + 28;
       if (e.kind === "separator") return sum + 9;
       return sum + (e.description ? 42 : 32) + 2;
     }, 14);
@@ -380,6 +377,11 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                 }
                 const rowIndex = () => entries().findIndex((x) => x.key === e.key);
                 const hovered = () => focusIndex() === rowIndex() && rowIndex() >= 0;
+                const iconTint = () => {
+                  if (e.disabled) return U().textMuted;
+                  if (hovered()) return e.danger ? U().danger : e.tone ? toneColor(e.tone) : U().accent;
+                  return toneColor(e.danger ? "danger" : e.tone);
+                };
                 return (
                   <Button
                     testID={e.testId}
@@ -404,44 +406,31 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                     style={{
                       height: e.description ? 42 : 32,
                       marginHorizontal: 5,
-                      paddingHorizontal: 9,
+                      paddingHorizontal: 8,
                       borderRadius: 6,
                       flexDirection: "row",
                       alignItems: "center",
                       backgroundColor: hovered()
                         ? e.danger
                           ? withAlpha(U().danger, 0.13)
-                          : withAlpha(U().accent, 0.12)
+                          : withAlpha(U().accent, 0.11)
                         : "transparent",
                       cursor: e.disabled ? "default" : "pointer",
                     }}
                   >
-                    {e.icon !== undefined ? (
-                      <View
-                        style={{
-                          width: 22,
-                          height: 22,
-                          borderRadius: 5,
-                          marginRight: 9,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor: withAlpha(toneColor(e.danger ? "danger" : e.tone), e.disabled ? 0.07 : 0.14),
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 9.5,
-                            fontWeight: "700",
-                            fontFamily: monoFont,
-                            color: toneColor(e.danger ? "danger" : e.tone),
-                            opacity: e.disabled ? 0.45 : 1,
-                          }}
-                        >
-                          {e.icon}
-                        </Text>
-                      </View>
-                    ) : null}
+                    <View
+                      style={{
+                        width: 26,
+                        height: 24,
+                        marginRight: 6,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                        opacity: e.disabled ? 0.45 : 1,
+                      }}
+                    >
+                      <Icon name={e.icon} size={15} color={iconTint()} />
+                    </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text
                         style={{

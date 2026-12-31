@@ -247,16 +247,22 @@ test("shot 02: three tabs plus 2x2 horizontal/vertical splits with divider drag 
   }
   await a.wait(2200);
 
-  // Verify divider drag changes PTY cols.
+  // Verify divider drag changes PTY cols and persists split ratio.
   const rootBranch = activeTab(await state(a)).tree;
   const branch = rootBranch.type === "split" ? rootBranch : null;
   expect(branch).not.toBeNull();
   const beforeCols = (await state(a)).metas[leaves[0].sessionId].cols as number;
-  await a.drag(`id:split-divider-${branch.id}`, { x: 60, y: 0 });
+  await a.drag(`label:拖动调整分屏 ${branch.id}`, { x: 60, y: 0 });
   await a.wait(700);
   const afterDrag = await state(a);
+  const afterTree = afterDrag.tabs.find((t: any) => t.key === tab1Key).tree;
+  const afterBranch = afterTree.type === "split" ? afterTree : null;
+  expect(afterBranch).not.toBeNull();
+  expect(afterBranch.ratio).toBeGreaterThan(branch.ratio + 0.005);
+  expect(afterBranch.ratio).toBeLessThanOrEqual(0.85);
   const afterCols = afterDrag.metas[leaves[0].sessionId].cols as number;
-  expect(afterCols !== beforeCols || afterDrag.tabs.find((t: any) => t.key === tab1Key).tree.ratio !== branch.ratio).toBe(true);
+  expect(afterCols).toBeGreaterThan(beforeCols);
+  expect(afterDrag.metas[leaves[0].sessionId].running).toBe(true);
 
   // Focus first pane for active border and screenshot.
   await bridge(a, "focusPane", { tabKey: tab1Key, paneId: leaves[0].paneId });
@@ -444,3 +450,49 @@ test("shot 07/08/09/10/11: palette, light settings, about, narrow 700x500, exit 
   await bridge(a, "exec", { sessionId: leaf11.sessionId, text: "Write-Host 'SHELL_RESTART_VERIFIED_OK' -ForegroundColor Green" });
   await waitForBuffer(a, leaf11.sessionId, "SHELL_RESTART_VERIFIED_OK", 12000);
 }, 150000);
+
+test("shot 12: FontPicker expanded over installed system fonts on light settings", async () => {
+  const a = app!;
+  await reduceToSingleTab(a);
+  await bridge(a, "setConfig", {
+    patch: {
+      theme: "nori-paper",
+      fontSize: 14,
+      lineHeight: 1.25,
+      fontFamily: "Consolas, Cascadia Mono, Microsoft YaHei, monospace",
+    },
+  });
+  await bridge(a, "setViewMode", { mode: "settings" });
+  await a.waitFor("id:settings-view", { timeout: 5000 });
+  await a.press("id:settings-tab-appearance");
+  await a.wait(300);
+
+  await a.press("id:font-picker-trigger");
+  await a.waitFor("id:font-picker-panel", { timeout: 5000 });
+  // Center the expanded font picker comfortably inside the settings viewport.
+  for (let i = 0; i < 6; i++) {
+    const panelL = a.layout("id:font-picker-panel");
+    const top = panelL?.y ?? 0;
+    const bottom = (panelL?.y ?? 0) + (panelL?.height ?? 0);
+    if (top >= 135 && bottom <= 725) break;
+    if (bottom > 725) {
+      await a.wheel("id:settings-view", { y: Math.min(220, bottom - 700) });
+    } else if (top < 135) {
+      await a.wheel("id:settings-view", { y: -Math.min(220, 135 - top) });
+    }
+    await a.wait(200);
+  }
+  await a.wait(300);
+  expect(a.shows("id:font-picker-panel")).toBe(true);
+  expect(a.shows("id:font-picker-search")).toBe(true);
+  const pl = a.layout("id:font-picker-panel");
+  expect(pl).not.toBeNull();
+  expect(pl!.y + pl!.height).toBeLessThanOrEqual(735);
+  await shot(a, "12-font-picker.png");
+
+  await a.press("id:font-picker-trigger");
+  await a.wait(150);
+  await bridge(a, "setViewMode", { mode: "terminal" });
+  await bridge(a, "setConfig", { patch: { theme: "nori-aurora" } });
+  await a.wait(200);
+}, 90000);

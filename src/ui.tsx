@@ -1,6 +1,8 @@
 import { signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Tooltip } from "nsh/base";
 import { ui } from "./store";
+import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
 
 export const monoFont = "Consolas, 'Cascadia Mono', 'JetBrains Mono', 'Microsoft YaHei', monospace";
 
@@ -10,6 +12,30 @@ export function withAlpha(hex: string, alpha: number): string {
     .toString(16)
     .padStart(2, "0");
   return hex.length === 7 ? `${hex}${a}` : hex;
+}
+
+/** Themed desktop tooltip bubble for a Button/View `tooltip` prop (NSH expects a JSX element, never a raw string). */
+export function tip(text?: string, placement: "top" | "bottom" | "left" | "right" = "bottom") {
+  if (!text) return undefined;
+  return (
+    <Tooltip
+      placement={placement}
+      style={{
+        backgroundColor: ui().elevated,
+        borderColor: ui().border,
+        borderWidth: 1,
+        borderRadius: 6,
+        paddingHorizontal: 9,
+        paddingTop: 5,
+        paddingBottom: 5,
+        flexDirection: "row",
+        alignItems: "center",
+        maxWidth: 320,
+      }}
+    >
+      <Text style={{ fontSize: 11, color: ui().text, numberOfLines: 2 }}>{text}</Text>
+    </Tooltip>
+  );
 }
 
 function channel(v: number): number {
@@ -48,6 +74,7 @@ export type BtnVariant = "primary" | "secondary" | "ghost" | "danger" | "dangerG
 export function Btn(props: {
   label: string;
   testId?: string;
+  icon?: IconName;
   onPress: () => void;
   variant?: BtnVariant;
   small?: boolean;
@@ -128,6 +155,7 @@ export function Btn(props: {
         if (!props.disabled) props.onPress();
       }}
       disabled={!!props.disabled}
+      tooltip={tip(props.tooltip)}
       role="button"
       accessibilityLabel={props.accessibilityLabel || props.tooltip || props.label}
       hoverStyle={props.disabled ? undefined : { backgroundColor: hoverBg(), borderColor: border() }}
@@ -148,27 +176,32 @@ export function Btn(props: {
         ...(props.style || {}),
       }}
     >
-      <Text
-        style={{
-          fontSize: props.small ? 11 : 12,
-          fontWeight: "600",
-          color: fg(),
-          numberOfLines: 1,
-        }}
-      >
-        {props.label}
-      </Text>
+      {props.icon ? (
+        <Icon name={props.icon} size={props.small ? 12 : 13} color={fg()} style={{ marginRight: props.label ? (props.small ? 5 : 6) : 0 }} />
+      ) : null}
+      {props.label ? (
+        <Text
+          style={{
+            fontSize: props.small ? 11 : 12,
+            fontWeight: "600",
+            color: fg(),
+            numberOfLines: 1,
+          }}
+        >
+          {props.label}
+        </Text>
+      ) : null}
     </Button>
   );
 }
 
-/** Square icon / glyph button used by the title bar, tabs and floating panels. */
+/** Square Lucide vector icon button (never a text character standing in for an icon). */
 export function IconBtn(props: {
-  glyph: string;
+  icon: IconName;
+  size?: number;
   testId?: string;
   onPress: (e?: any) => void;
   box?: number;
-  fontSize?: number;
   active?: boolean;
   dangerHover?: boolean;
   tooltip?: string;
@@ -177,11 +210,21 @@ export function IconBtn(props: {
 }) {
   const hovered = signal(false);
   const size = props.box || 28;
+  const iconColor = () =>
+    hovered() && props.dangerHover
+      ? contrastText(ui().danger)
+      : props.active
+        ? ui().accent
+        : hovered()
+          ? ui().text
+          : ui().textSecondary;
   return (
     <Button
       testID={props.testId}
       onPress={props.onPress}
-      accessibilityLabel={props.accessibilityLabel || props.tooltip}
+      tooltip={tip(props.tooltip)}
+      role="button"
+      accessibilityLabel={props.accessibilityLabel || props.tooltip || "操作"}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       hoverStyle={{ backgroundColor: props.dangerHover ? ui().danger : ui().hover }}
@@ -199,64 +242,62 @@ export function IconBtn(props: {
         ...(props.style || {}),
       }}
     >
-      <Text
-        style={{
-          fontSize: props.fontSize || 12,
-          lineHeight: (props.fontSize || 12) + 2,
-          color: hovered() && props.dangerHover
-            ? contrastText(ui().danger)
-            : props.active
-              ? ui().accent
-              : hovered()
-                ? ui().text
-                : ui().textSecondary,
-        }}
-      >
-        {props.glyph}
-      </Text>
+      <Icon name={props.icon} size={props.size ?? 13} color={iconColor()} />
     </Button>
   );
 }
 
-/** Title-bar text action with an explicit active state. */
+/** Title-bar action pairing a Lucide icon with an optional concise label. */
 export function ToolButton(props: {
   label: string;
   testId: string;
+  icon?: IconName;
+  hideLabel?: boolean;
   onPress: () => void;
   active?: boolean;
   tooltip?: string;
 }) {
+  const showLabel = () => !!props.label && !props.hideLabel;
   return (
     <Button
       testID={props.testId}
       onPress={props.onPress}
-      accessibilityLabel={props.tooltip || props.label}
-      hoverStyle={{ backgroundColor: ui().hover }}
+      tooltip={tip(props.tooltip)}
+      role="button"
+      accessibilityLabel={props.label || props.tooltip}
+      hoverStyle={{ backgroundColor: props.active ? ui().accentSoft : ui().hover }}
       activeStyle={{ opacity: 0.82 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.6), outlineOffset: -1 }}
       style={{
         height: 28,
-        minWidth: 34,
-        paddingHorizontal: 9,
+        minWidth: showLabel() ? 34 : 28,
+        paddingHorizontal: showLabel() ? 9 : 7,
         borderRadius: 6,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: props.active ? ui().accentSoft : "transparent",
-        marginRight: 2,
+        marginRight: 3,
         flexShrink: 0,
         cursor: "pointer",
       }}
     >
-      <Text
-        style={{
-          fontSize: 11,
-          fontWeight: "600",
-          color: props.active ? ui().accent : ui().textSecondary,
-          numberOfLines: 1,
-        }}
-      >
-        {props.label}
-      </Text>
+      {props.icon ? (
+        <Icon name={props.icon} size={13} color={props.active ? ui().accent : ui().textSecondary} />
+      ) : null}
+      {showLabel() ? (
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: "600",
+            color: props.active ? ui().accent : ui().textSecondary,
+            numberOfLines: 1,
+            marginLeft: props.icon ? 5 : 0,
+          }}
+        >
+          {props.label}
+        </Text>
+      ) : null}
     </Button>
   );
 }
@@ -313,13 +354,13 @@ export function Badge(props: { label: string; tone?: "neutral" | "accent" | "suc
   );
 }
 
-export function Kbd(props: { label: string }) {
+export function Kbd(props: { label?: string; icon?: IconName }) {
   return (
     <View
       style={{
         minWidth: 20,
         height: 20,
-        paddingHorizontal: 5,
+        paddingHorizontal: props.icon ? 4 : 5,
         borderRadius: 4,
         alignItems: "center",
         justifyContent: "center",
@@ -329,9 +370,13 @@ export function Kbd(props: { label: string }) {
         flexShrink: 0,
       }}
     >
-      <Text style={{ fontSize: 10, fontWeight: "600", color: ui().textSecondary, fontFamily: "Consolas, 'Cascadia Mono', monospace" }}>
-        {props.label}
-      </Text>
+      {props.icon ? (
+        <Icon name={props.icon} size={11} color={ui().textSecondary} />
+      ) : (
+        <Text style={{ fontSize: 10, fontWeight: "600", color: ui().textSecondary, fontFamily: "Consolas, 'Cascadia Mono', monospace" }}>
+          {props.label || ""}
+        </Text>
+      )}
     </View>
   );
 }

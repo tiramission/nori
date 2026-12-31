@@ -28,7 +28,7 @@ features:
   - title: ConPTY & Chinese Encoding
     details: Real ConPTY UTF-8 streams on Windows, automatic fallback on broken condrv kernels, and auto / UTF-8 / GBK encoding modes for legacy cmd and CJK workflows.
   - title: Tabs, Splits & Workspaces
-    details: Multi-tab workflows, horizontal and vertical split trees with draggable ratios, session restore, command palette and scrollback search.
+    details: Multi-tab workflows, native touch-claiming drag-to-resize split dividers, a Lucide vector icon set, an installed-font picker, session restore and command palette.
   - title: Portable & Private
     details: Drop portable.flag next to Nori.exe and all state stays in the sibling data folder. Zero telemetry, zero crash uploads, MIT open source.
   - title: Clipboard Safety & Smart Keys

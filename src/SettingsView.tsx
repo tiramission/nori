@@ -25,18 +25,21 @@ import {
   shortcutDisplay,
   closeSettings,
 } from "./store";
-import { Btn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
+import { Btn, IconBtn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
+import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
+import { FontPicker, buildFontStack, primaryFontFamily } from "./FontPicker";
 
 const U = () => uiSig();
 
 type TabId = "appearance" | "profiles" | "behavior" | "keybindings" | "system";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "appearance", label: "外观与字体" },
-  { id: "profiles", label: "Shell 配置" },
-  { id: "behavior", label: "终端行为" },
-  { id: "keybindings", label: "快捷键" },
-  { id: "system", label: "系统与更新" },
+const TABS: { id: TabId; label: string; icon: IconName }[] = [
+  { id: "appearance", label: "外观与字体", icon: "palette" },
+  { id: "profiles", label: "Shell 配置", icon: "terminal" },
+  { id: "behavior", label: "终端行为", icon: "sliders-horizontal" },
+  { id: "keybindings", label: "快捷键", icon: "keyboard" },
+  { id: "system", label: "系统与更新", icon: "settings-2" },
 ];
 
 function ToggleRow(props: {
@@ -100,6 +103,7 @@ function SectionCard(props: { title: string; subtitle?: string; children?: JSX.E
 
 function SmallButton(props: {
   label: string;
+  icon?: IconName;
   testId?: string;
   primary?: boolean;
   danger?: boolean;
@@ -111,6 +115,7 @@ function SmallButton(props: {
   return (
     <Btn
       label={props.label}
+      icon={props.icon}
       testId={props.testId}
       variant={props.primary ? "primary" : props.danger ? "dangerGhost" : "secondary"}
       small
@@ -156,6 +161,7 @@ function ChoiceChip(props: { label: string; testId: string; selected: boolean; o
 
 export function SettingsView() {
   const fontFamilyDraft = signal(config().fontFamily);
+  const showCustomFont = signal(false);
   const fontSizeDraft = signal(String(config().fontSize));
   const lineHeightDraft = signal(String(config().lineHeight));
   const scrollbackDraft = signal(String(config().scrollbackLines));
@@ -201,19 +207,22 @@ export function SettingsView() {
               borderColor: active ? U().accent : U().border,
               borderWidth: 1,
               borderRadius: 7,
-              paddingHorizontal: 13,
+              paddingHorizontal: 12,
               marginRight: 8,
               marginBottom: 8,
+              flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
             }}
           >
+            <Icon name={t.icon} size={13} color={active ? U().accent : U().textSecondary} />
             <Text
               style={{
                 fontSize: 12,
                 fontWeight: "600",
                 color: active ? U().accent : U().textSecondary,
+                marginLeft: 6,
               }}
             >
               {t.label}
@@ -271,7 +280,7 @@ export function SettingsView() {
               所有修改即时生效并自动写入本地 JSON 配置
             </Text>
           </View>
-          <Btn label="← 返回终端" testId="settings-back-btn" variant="primary" onPress={() => closeSettings()} />
+          <Btn label="返回终端" icon="arrow-left" testId="settings-back-btn" variant="primary" onPress={() => closeSettings()} />
         </View>
 
         {configNotice() ? (
@@ -292,7 +301,8 @@ export function SettingsView() {
               alignItems: "center",
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "700", color: U().warning, marginRight: 8 }}>!</Text>
+            <Icon name="triangle-alert" size={14} color={U().warning} />
+            <View style={{ width: 8, flexShrink: 0 }} />
             <Text style={{ fontSize: 12, color: U().text, flex: 1, lineHeight: 18 }}>{configNotice()}</Text>
           </View>
         ) : null}
@@ -333,7 +343,7 @@ export function SettingsView() {
                         <Text style={{ fontSize: 12, fontWeight: "600", color: U().text }}>跟随系统</Text>
                         {config().theme === "system" ? (
                           <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: U().accent, alignItems: "center", justifyContent: "center" }}>
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: contrastText(U().accent) }}>✓</Text>
+                            <Icon name="check" size={11} color={contrastText(U().accent)} />
                           </View>
                         ) : null}
                       </View>
@@ -379,7 +389,7 @@ export function SettingsView() {
                             </Text>
                             {active ? (
                               <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: p.terminal.cyan, alignItems: "center", justifyContent: "center" }}>
-                                <Text style={{ fontSize: 10, fontWeight: "700", color: contrastText(p.terminal.cyan) }}>✓</Text>
+                                <Icon name="check" size={11} color={contrastText(p.terminal.cyan)} />
                               </View>
                             ) : null}
                           </View>
@@ -400,30 +410,42 @@ export function SettingsView() {
                   </View>
                 </SectionCard>
 
-                <SectionCard title="字体与排版">
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", marginRight: 26, marginBottom: 6 }}>
-                      <Text style={{ fontSize: 12, color: U().textSecondary, width: 64 }}>字号</Text>
+                <SectionCard
+                  title="字体与排版"
+                  subtitle="从本机已安装字体中挑选（DirectWrite 实时枚举），自动补全 CJK 回退字体；选择后立即应用到所有终端窗格。"
+                >
+                  {/* Row 1: font size (- / input / +) + line height + apply button */}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginRight: 22, marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, color: U().textSecondary, width: 56 }}>字号</Text>
                       <Input
                         testID="setting-font-size"
                         value={fontSizeDraft()}
                         onChange={(e) => fontSizeDraft.set(e.value)}
-                        style={{ ...inputStyle(), width: 68, marginRight: 6, textAlign: "center" }}
+                        onSubmit={applyDisplay}
+                        style={{ ...inputStyle(), width: 64, marginRight: 6, textAlign: "center" }}
                       />
-                      <SmallButton
-                        label="−"
+                      <IconBtn
+                        icon="minus"
                         testId="font-dec-btn"
-                        style={{ marginRight: 4 }}
+                        box={30}
+                        size={14}
+                        tooltip="减小字号"
+                        accessibilityLabel="减小字号"
                         onPress={() => {
                           const v = Math.max(8, (Number(fontSizeDraft()) || 14) - 1);
                           fontSizeDraft.set(String(v));
                           applyDisplay();
                         }}
                       />
-                      <SmallButton
-                        label="+"
+                      <View style={{ width: 4, flexShrink: 0 }} />
+                      <IconBtn
+                        icon="plus"
                         testId="font-inc-btn"
-                        style={{ marginRight: 0 }}
+                        box={30}
+                        size={14}
+                        tooltip="增大字号"
+                        accessibilityLabel="增大字号"
                         onPress={() => {
                           const v = Math.min(48, (Number(fontSizeDraft()) || 14) + 1);
                           fontSizeDraft.set(String(v));
@@ -432,50 +454,127 @@ export function SettingsView() {
                       />
                     </View>
 
-                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
-                      <Text style={{ fontSize: 12, color: U().textSecondary, width: 48 }}>行距</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginRight: 16, marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, color: U().textSecondary, width: 40 }}>行距</Text>
                       <Input
                         testID="setting-line-height"
                         value={lineHeightDraft()}
                         onChange={(e) => lineHeightDraft.set(e.value)}
-                        style={{ ...inputStyle(), width: 68, textAlign: "center" }}
+                        onSubmit={applyDisplay}
+                        style={{ ...inputStyle(), width: 64, textAlign: "center" }}
                       />
                     </View>
+                    <View style={{ marginBottom: 8 }}>
+                      <SmallButton label="应用排版" icon="check" testId="apply-display-btn" primary={true} onPress={applyDisplay} style={{ marginRight: 0 }} />
+                    </View>
                   </View>
-                  <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 12, lineHeight: 17 }}>
+                  <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 14, lineHeight: 17 }}>
                     字号范围 8–48 px（默认 14），行距范围 1.0–2.2（默认 1.25）；超出范围会自动收敛到边界值。
                   </Text>
 
-                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
-                    <Text style={{ fontSize: 12, color: U().textSecondary, width: 64 }}>字体</Text>
-                    <View style={{ width: 400, maxWidth: "70%", marginRight: 8 }}>
-                      <Input
-                        testID="setting-font-family"
+                  {/* Row 2: searchable installed-font picker */}
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 10, flexWrap: "wrap" }}>
+                    <Text style={{ fontSize: 12, color: U().textSecondary, width: 64, marginTop: 16 }}>字体</Text>
+                    <View style={{ flex: 1, minWidth: 240, marginBottom: 4 }}>
+                      <FontPicker
                         value={fontFamilyDraft()}
-                        onChange={(e) => fontFamilyDraft.set(e.value)}
-                        placeholder="Cascadia Mono, Consolas, Microsoft YaHei"
-                        style={inputStyle()}
+                        onChange={(stack) => {
+                          fontFamilyDraft.set(stack);
+                          if (savePatch({ fontFamily: stack })) {
+                            showToast(`终端字体已切换为 ${primaryFontFamily(stack)}`, "success");
+                          }
+                        }}
                       />
                     </View>
-                    <SmallButton label="应用排版" testId="apply-display-btn" primary={true} onPress={applyDisplay} />
                   </View>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginTop: 2 }}>
-                    <Text style={{ fontSize: 11, color: U().textMuted, marginRight: 10, marginBottom: 4 }}>快速选择</Text>
-                    {["Cascadia Mono", "Consolas", "JetBrains Mono", "Microsoft YaHei"].map((f) => (
+
+                  {/* Live sample rendered with the actual draft font family & size */}
+                  <View
+                    testID="font-preview-sample"
+                    style={{
+                      marginLeft: 64,
+                      marginBottom: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      borderRadius: 8,
+                      backgroundColor: U().surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: U().border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: fontFamilyDraft(),
+                        fontSize: clamp(Number(fontSizeDraft()) || 14, 8, 28),
+                        color: U().text,
+                        numberOfLines: 1,
+                      }}
+                    >
+                      Aa 0123 {"{} =>"} 中文终端 ABC
+                    </Text>
+                    <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 5, numberOfLines: 1 }}>
+                      {`字体栈：${fontFamilyDraft()}`}
+                    </Text>
+                  </View>
+
+                  {/* Common monospace presets (labeled buttons, not text icons) */}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginLeft: 64, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 11, color: U().textMuted, marginRight: 8, marginBottom: 4 }}>常用预设</Text>
+                    {[
+                      { name: "Cascadia Mono", icon: "terminal" as const },
+                      { name: "Consolas", icon: "terminal" as const },
+                      { name: "JetBrains Mono", icon: "code" as const },
+                      { name: "Microsoft YaHei", icon: "type" as const },
+                    ].map((p) => (
                       <SmallButton
-                        label={f}
-                        testId={`font-preset-${f.split(" ")[0].toLowerCase()}`}
+                        label={p.name}
+                        icon={p.icon}
+                        testId={`font-preset-${p.name.split(" ")[0].toLowerCase()}`}
                         onPress={() => {
-                          const stack = [f];
-                          if (!/microsoft yahei/i.test(f)) stack.push("Microsoft YaHei");
-                          stack.push("monospace");
-                          const next = stack.join(", ");
+                          const next = buildFontStack(p.name);
                           fontFamilyDraft.set(next);
-                          fontSizeDraft.set(fontSizeDraft() || "14");
                           applyDisplay();
                         }}
                       />
                     ))}
+                  </View>
+
+                  {/* Advanced manual font-stack escape hatch (kept collapsible for clean default layout) */}
+                  <View style={{ marginLeft: 64, marginTop: 4 }}>
+                    <Button
+                      testID="font-custom-toggle"
+                      onPress={() => showCustomFont.set(!showCustomFont())}
+                      hoverStyle={{ backgroundColor: U().hover }}
+                      activeStyle={{ opacity: 0.85 }}
+                      focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
+                      style={{
+                        height: 30,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        paddingHorizontal: 8,
+                        borderRadius: 6,
+                        alignSelf: "flex-start",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Icon name={showCustomFont() ? "chevron-up" : "chevron-down"} size={13} color={U().textSecondary} />
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: U().textSecondary, marginLeft: 6 }}>
+                        {showCustomFont() ? "收起手动字体栈" : "手动输入字体栈（高级）"}
+                      </Text>
+                    </Button>
+                    {showCustomFont() ? (
+                      <View style={{ marginTop: 8, flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
+                        <Input
+                          testID="setting-font-family"
+                          value={fontFamilyDraft()}
+                          onChange={(e) => fontFamilyDraft.set(e.value)}
+                          onSubmit={applyDisplay}
+                          placeholder="Cascadia Mono, Consolas, Microsoft YaHei"
+                          style={{ ...inputStyle(), width: 420, maxWidth: "100%", marginRight: 8, marginBottom: 4 }}
+                        />
+                        <SmallButton label="应用字体栈" icon="check" testId="font-custom-apply" onPress={applyDisplay} />
+                      </View>
+                    ) : null}
                   </View>
                 </SectionCard>
 
@@ -559,6 +658,7 @@ export function SettingsView() {
                           {!isDefault ? (
                             <SmallButton
                               label="设为默认"
+                              icon="check"
                               testId={`profile-default-${p.id}`}
                               onPress={() => {
                                 if (savePatch({ defaultProfileId: p.id })) {
@@ -616,6 +716,7 @@ export function SettingsView() {
                           </View>
                           <SmallButton
                             label="删除"
+                            icon="trash-2"
                             testId={`profile-del-${p.id}`}
                             danger={true}
                             onPress={() => {
@@ -666,6 +767,7 @@ export function SettingsView() {
                     </View>
                     <SmallButton
                       label="添加配置"
+                      icon="plus"
                       testId="profile-add-btn"
                       primary={true}
                       onPress={() => {
@@ -762,6 +864,7 @@ export function SettingsView() {
                   </View>
                   <SmallButton
                     label="保存行数"
+                    icon="save"
                     testId="apply-scrollback-btn"
                     primary={true}
                     onPress={() => {
@@ -845,9 +948,13 @@ export function SettingsView() {
                       paddingHorizontal: 10,
                       paddingVertical: 7,
                       marginTop: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
                     }}
                   >
-                    <Text testID="shortcuts-error" style={{ fontSize: 12, color: U().danger, lineHeight: 18 }}>
+                    <Icon name="circle-x" size={14} color={U().danger} />
+                    <View style={{ width: 7, flexShrink: 0 }} />
+                    <Text testID="shortcuts-error" style={{ fontSize: 12, color: U().danger, lineHeight: 18, flex: 1 }}>
                       {shortcutsError()}
                     </Text>
                   </View>
@@ -855,6 +962,7 @@ export function SettingsView() {
                 <View style={{ flexDirection: "row", marginTop: 10, flexWrap: "wrap" }}>
                   <SmallButton
                     label="保存快捷键"
+                    icon="save"
                     testId="shortcuts-save-btn"
                     primary={true}
                     onPress={() => {
@@ -881,6 +989,7 @@ export function SettingsView() {
                   />
                   <SmallButton
                     label="恢复默认快捷键"
+                    icon="undo-2"
                     testId="shortcuts-reset-btn"
                     onPress={() => {
                       shortcutsDraft.set(JSON.stringify(DEFAULT_KEYBINDINGS, null, 2));
@@ -919,6 +1028,7 @@ export function SettingsView() {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 14 }}>
                     <SmallButton
                       label="立即检查更新"
+                      icon="refresh-cw"
                       testId="setting-check-updates"
                       primary={true}
                       onPress={() => {
@@ -928,6 +1038,7 @@ export function SettingsView() {
                     />
                     <SmallButton
                       label="重置为默认设置"
+                      icon="rotate-cw"
                       testId="reset-config-btn"
                       onPress={() => {
                         resetConfigDefaults();
@@ -964,6 +1075,7 @@ export function SettingsView() {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 12 }}>
                     <SmallButton
                       label="编辑 config.json（外部编辑器）"
+                      icon="pencil"
                       testId="open-config-file-btn"
                       onPress={() => {
                         try {
@@ -975,6 +1087,7 @@ export function SettingsView() {
                     />
                     <SmallButton
                       label="从磁盘重新加载配置"
+                      icon="rotate-cw"
                       testId="reload-config-btn"
                       onPress={() => {
                         reloadConfigDisk();
@@ -983,6 +1096,7 @@ export function SettingsView() {
                     />
                     <SmallButton
                       label="复制诊断信息"
+                      icon="copy"
                       testId="settings-copy-diag-btn"
                       onPress={() => {
                         Clipboard.writeText(Term.diagnosticsJson());

@@ -391,24 +391,69 @@ test("tabs via Ctrl+Shift+T and Ctrl+Tab, horizontal/vertical splits run indepen
   // Tab B did not receive Tab A split output.
   expect((await getBuffer(app, sidB)).includes("MARK_ONLY_ALPHA_1")).toBe(false);
 
-  // Drag a split divider and verify pane PTY dimensions change.
-  const branch = firstBranchOf(tabA.tree);
-  const dividerId = `id:split-divider-${branch.id}`;
+  // Drag native split handles in BOTH directions and verify ratio, PTY dimensions and session continuity.
+  const findSplitOfDir = (node: any, dir: string): any | null => {
+    if (!node) return null;
+    if (node.type === "split" && node.dir === dir) return node;
+    return findSplitOfDir(node.first, dir) ?? findSplitOfDir(node.second, dir);
+  };
+  const branch = tabA.tree.type === "split" ? tabA.tree : firstBranchOf(tabA.tree);
+  expect(branch).not.toBeNull();
+  expect(branch.dir).toBe("row");
+  const colBranchBefore = findSplitOfDir(tabA.tree, "column");
+  expect(colBranchBefore).not.toBeNull();
+
+  const beforeDragState = await state(app);
+  const tabBeforeDrag = beforeDragState.tabs.find((t: any) => t.key === tabAKey);
+  const sidsBeforeDrag = leavesOf(tabBeforeDrag.tree).map((l: any) => l.sessionId as number).sort();
   const firstLeaf = leavesOf(branch.first)[0];
-  const beforeCols = (await state(app)).metas[firstLeaf.sessionId]?.cols as number;
-  const dx = branch.dir === "row" ? 90 : 0;
-  const dy = branch.dir === "column" ? 70 : 0;
-  try {
-    await app.drag(dividerId, { x: dx, y: dy });
-  } catch (err) {
-    // Try selector by text-free layout if drag selector needs different format.
-    throw err;
-  }
-  await app.wait(500);
+  const beforeCols = beforeDragState.metas[firstLeaf.sessionId]?.cols as number;
+
+  // Selector targets the real ResizablePanelGroup handle band via its accessibility label.
+  const dividerSelector = (b: any) => `label:拖动调整分屏 ${b.id}`;
+  expect(app.count(dividerSelector(branch))).toBe(1);
+  expect(app.count(dividerSelector(colBranchBefore))).toBe(1);
+  const bandLayout = app.layout(dividerSelector(branch));
+  expect(bandLayout).not.toBeNull();
+  expect(bandLayout!.width).toBeGreaterThan(0);
+  expect(bandLayout!.height).toBeGreaterThan(50);
+
+  // 1) Horizontal split divider: drag rightwards and expect first pane wider and ratio increased.
+  await app.drag(dividerSelector(branch), { x: 80, y: 0 });
+  await app.wait(600);
+  const sAfterH = await state(app);
+  const treeAfterH = sAfterH.tabs.find((t: any) => t.key === tabAKey).tree;
+  const branchAfterH = treeAfterH.type === "split" ? treeAfterH : firstBranchOf(treeAfterH);
+  expect(branchAfterH.id).toBe(branch.id);
+  expect(branchAfterH.ratio).toBeGreaterThan(branch.ratio + 0.005);
+  expect(branchAfterH.ratio).toBeLessThanOrEqual(0.85);
+  const firstLeafAfterH = leavesOf(branchAfterH.first)[0];
+  expect(firstLeafAfterH.sessionId).toBe(firstLeaf.sessionId);
+  const afterCols = sAfterH.metas[firstLeaf.sessionId]?.cols as number;
+  expect(afterCols).toBeGreaterThan(beforeCols);
+
+  // 2) Nested vertical (column) split divider: drag downwards and expect first pane taller and ratio increased.
+  const colBranchNow = findSplitOfDir(treeAfterH, "column");
+  expect(colBranchNow).not.toBeNull();
+  const colFirstLeaf = leavesOf(colBranchNow.first)[0];
+  const beforeRows = sAfterH.metas[colFirstLeaf.sessionId]?.rows as number;
+  await app.drag(dividerSelector(colBranchNow), { x: 0, y: 60 });
+  await app.wait(600);
   const sAfterDrag = await state(app);
-  const afterRatio = firstBranchOf(sAfterDrag.tabs.find((t: any) => t.key === tabAKey).tree).ratio;
-  const afterCols = sAfterDrag.metas[firstLeaf.sessionId]?.cols as number;
-  expect(afterRatio !== branch.ratio || afterCols !== beforeCols).toBe(true);
+  const treeAfterV = sAfterDrag.tabs.find((t: any) => t.key === tabAKey).tree;
+  const colAfterV = findSplitOfDir(treeAfterV, "column");
+  expect(colAfterV.id).toBe(colBranchBefore.id);
+  expect(colAfterV.ratio).toBeGreaterThan(colBranchNow.ratio + 0.005);
+  expect(colAfterV.ratio).toBeLessThanOrEqual(0.85);
+  const afterRows = sAfterDrag.metas[colFirstLeaf.sessionId]?.rows as number;
+  expect(afterRows).toBeGreaterThan(beforeRows);
+
+  // Resize never respawns shells: all sessionIds remain identical and running.
+  expect(leavesOf(treeAfterV).map((l: any) => l.sessionId as number).sort()).toEqual(sidsBeforeDrag);
+  for (const sid of sidsBeforeDrag) {
+    expect(sAfterDrag.metas[sid]).toBeDefined();
+    expect(sAfterDrag.metas[sid].running).toBe(true);
+  }
 
   // Pane neighbor focus action.
   await bridge(app, "focusPane", { tabKey: tabAKey, paneId: lv[0].paneId });
@@ -1052,6 +1097,137 @@ test("narrow 700x500 window and About page layouts stay inside viewport without 
   await app.wait(200);
   expect((await state(app)).viewMode).toBe("terminal");
 }, 90000);
+
+test("Lucide icons replace character stand-ins and FontPicker selects installed fonts and persists", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const prevFontFamily = String(s0.config.fontFamily || "");
+  await bridge(app, "setViewMode", { mode: "terminal" });
+  await app.wait(200);
+
+  // 1) Window and pane icon buttons contain no character stand-ins as text.
+  for (const id of ["win-min", "win-max", "win-close", "new-tab-menu-btn"]) {
+    expect(app.texts(`id:${id}`).join("").trim()).toBe("");
+  }
+  const newTabTxt = app.texts("id:new-tab-btn").join("");
+  expect(newTabTxt).toContain("新建");
+  expect(newTabTxt).not.toContain("+");
+  expect(newTabTxt).not.toContain("＋");
+  const paneId = activeTabOf(s0).activePaneId as string;
+  for (const prefix of ["pane-split-right", "pane-split-down", "pane-menu", "pane-close"]) {
+    expect(app.shows(`id:${prefix}-${paneId}`)).toBe(true);
+    expect(app.texts(`id:${prefix}-${paneId}`).join("").trim()).toBe("");
+  }
+
+  // 2) Profile dropdown uses Lucide icons, never a first-character icon tile before the label.
+  await app.press("id:new-tab-menu-btn");
+  await app.waitFor("id:popup-menu", { timeout: 5000 });
+  const profiles = (await state(app)).config.profiles as any[];
+  let checkedProfiles = 0;
+  for (const p of profiles) {
+    const sel = `id:menu-profile-${p.id}`;
+    if (app.shows(sel)) {
+      const t = app.texts(sel)[0] || "";
+      expect(t.startsWith(p.name)).toBe(true);
+      expect(t.startsWith("PS")).toBe(p.name.startsWith("PS"));
+      checkedProfiles++;
+    }
+  }
+  expect(checkedProfiles).toBeGreaterThan(0);
+  expect((app.texts("id:menu-manage-profiles")[0] || "").startsWith("管理 Shell 配置")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.wait(200);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  // 3) Custom-drawn terminal context menu starts labels directly (no 复/粘/关 first-character icon).
+  await app.rightClick(`id:term-input-${paneId}`);
+  await app.waitFor("id:popup-menu", { timeout: 5000 });
+  expect(app.shows("id:menu-terminal-copy")).toBe(true);
+  const copyText = app.texts("id:menu-terminal-copy")[0] || "";
+  expect(copyText.startsWith("复制")).toBe(true);
+  const wholeMenuText = app.texts("id:popup-menu").join("\n");
+  for (const forbidden of ["复复制", "粘粘贴", "关关闭", "全全选"]) {
+    expect(wholeMenuText.includes(forbidden)).toBe(false);
+  }
+  await app.keyboard.press("escape");
+  await app.wait(200);
+  expect(app.shows("id:popup-menu")).toBe(false);
+
+  // 4) FontPicker: opens from installed system fonts, searches across all, selects, persists to disk JSON.
+  await bridge(app, "setViewMode", { mode: "settings" });
+  await app.waitFor("id:settings-view", { timeout: 5000 });
+  await app.press("id:settings-tab-appearance");
+  await app.wait(150);
+  expect(app.shows("id:font-picker-trigger")).toBe(true);
+  expect(app.shows("id:font-preview-sample")).toBe(true);
+  expect(app.shows("id:setting-font-family")).toBe(false);
+
+  await app.press("id:font-picker-trigger");
+  await app.waitFor("id:font-picker-panel", { timeout: 5000 });
+  expect(app.shows("id:font-picker-search")).toBe(true);
+  expect(app.shows("id:font-filter-mono")).toBe(true);
+  expect(app.shows("id:font-filter-all")).toBe(true);
+  expect(app.shows("id:font-refresh-btn")).toBe(true);
+
+  // Monospace default mode: filter toggle to all fonts works, then cross-library search finds Consolas.
+  await app.press("id:font-filter-all");
+  await app.wait(120);
+  await app.type("id:font-picker-search", "Consolas");
+  await app.wait(150);
+  expect(app.shows("id:font-option-consolas")).toBe(true);
+  await app.press("id:font-option-consolas");
+  await app.wait(250);
+  const sCons = await state(app);
+  expect(String(sCons.config.fontFamily).toLowerCase()).toContain("consolas");
+  expect((await bridge(app, "rawConfigState")).config.fontFamily).toBe(sCons.config.fontFamily);
+  expect(app.texts("id:toast-banner").join("")).toContain("终端字体已切换为 Consolas");
+  expect(app.shows("id:font-picker-panel")).toBe(false);
+
+  // Cross-library search also finds non-monospace CJK font Microsoft YaHei even in mono mode.
+  await app.press("id:font-picker-trigger");
+  await app.waitFor("id:font-picker-panel", { timeout: 5000 });
+  await app.type("id:font-picker-search", "Microsoft YaHei");
+  await app.wait(150);
+  expect(app.shows("id:font-option-microsoft-yahei")).toBe(true);
+  await app.press("id:font-option-microsoft-yahei");
+  await app.wait(250);
+  const sYaHei = await state(app);
+  expect(String(sYaHei.config.fontFamily)).toContain("Microsoft YaHei");
+  expect((await bridge(app, "rawConfigState")).config.fontFamily).toBe(sYaHei.config.fontFamily);
+
+  // Empty state + clear button resets search cleanly.
+  await app.press("id:font-picker-trigger");
+  await app.waitFor("id:font-picker-panel", { timeout: 5000 });
+  await app.type("id:font-picker-search", "zz-no-such-font-9999");
+  await app.wait(150);
+  expect(app.shows("id:font-empty")).toBe(true);
+  await app.press("id:font-clear-search");
+  await app.wait(150);
+  expect(app.shows("id:font-empty")).toBe(false);
+  await app.press("id:font-picker-trigger");
+  await app.wait(150);
+  expect(app.shows("id:font-picker-panel")).toBe(false);
+
+  // Advanced manual font stack escape hatch expands, applies and collapses.
+  await app.press("id:font-custom-toggle");
+  await app.waitFor("id:setting-font-family", { timeout: 5000 });
+  await app.clear("id:setting-font-family");
+  await app.type("id:setting-font-family", "Consolas, Microsoft YaHei");
+  await app.press("id:font-custom-apply");
+  await app.wait(250);
+  expect(String((await state(app)).config.fontFamily)).toContain("Consolas");
+  await app.press("id:font-custom-toggle");
+  await app.wait(150);
+  expect(app.shows("id:setting-font-family")).toBe(false);
+
+  // Restore previous font stack cleanly.
+  if (prevFontFamily) {
+    await bridge(app, "setConfig", { patch: { fontFamily: prevFontFamily } });
+    await app.wait(150);
+  }
+  await bridge(app, "setViewMode", { mode: "terminal" });
+  await app.wait(150);
+}, 120000);
 
 afterAll(async () => {
   for (const a of openedApps) {

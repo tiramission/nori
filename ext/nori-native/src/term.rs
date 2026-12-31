@@ -248,9 +248,14 @@ impl Term {
         engine::palettes_json()
     }
 
-    /// Returns installed monospace font families plus Nori defaults.
+    /// Returns installed monospace font families actually present on the system.
     pub fn availableFontsJson() -> String {
         engine::available_fonts_json()
+    }
+
+    /// Returns all selectable installed font families as `{ family, monospace }[]` JSON.
+    pub fn installedFontsJson() -> String {
+        engine::installed_fonts_json()
     }
 
     /// Saves workspace/session layout state text to `session.json`.

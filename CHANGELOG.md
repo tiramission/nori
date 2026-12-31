@@ -4,6 +4,26 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.6] - 2026-12-31
+
+### 新增
+- **专用矢量图标库（Lucide，ISC 许可）**：引入 78 个官方 Lucide SVG 到 `assets/icons/lucide/`（附 `LICENSE`），新增 `src/Icon.tsx` 统一组件（`<Image>` 渲染 + `tintColor` 按主题着色、不产生文本节点、按钮宿主保留 `accessibilityLabel`）。全面替换界面中的字符/文字符号：标题栏新建按钮与窗口三键、工具栏（分屏/命令/搜索/设置/关于）、标签页 Shell 类型图标与关闭按钮、面板头部分屏/菜单/关闭、命令面板动作图标、搜索栏与粘贴/关闭确认图标、Toast 状态图标、关于页返回与更新状态图标、设置页签/主题/预设/操作按钮与终端菜单项图标；不再使用文字字符充当图标，也不再把菜单内容的首字/首字母方块当提示图标。
+- **本机已安装字体选择器（`src/FontPicker.tsx`）**：设置 → 外观与字体新增可视化字体选择卡。Rust 通过 DirectWrite `GetSystemFontCollection` 枚举系统全部字体家族（过滤 `@` 竖排别名、Wingdings/Webdings/Symbol/Marlett/Segoe UI Symbol/MDL2/Font Awesome/Material 等符号图标字体名与 `IsSymbolFont` 字库，用 `IDWriteFont1::IsMonospacedFont` 结合中英文等宽字体名判定等宽），导出 `Term.installedFontsJson()`。选择器支持搜索（非空关键字跨全部本机字体匹配，不受等宽筛选限制）、「等宽 / 全部」切换、实时样张预览（`Aa 0123 {} => 中文终端 ABC`）、刷新与一键清空搜索、无匹配空态（单次最多渲染 64 行），点选后自动补齐拉丁/CJK 回退链（`Consolas, Cascadia Mono, Microsoft YaHei, monospace`）并立即应用到所有窗格、原子写入 `config.json`；常用等宽预设一键选用，手动输入字体栈折叠在「手动输入字体栈（高级）」中。Rust 新增 3 个字体枚举/过滤/回退单测（共 **62 项**通过）。
+- **元素级悬停提示**：新增 `src/ui.tsx` 的 `tip(text, placement)`，统一用 `nsh/base` `<Tooltip>` 元素承载悬停气泡（标题栏窗口按钮、工具栏、面板头按钮、搜索栏按钮、字体选择器按钮等），不再出现字符串传给 `tooltip` 的运行时警告。
+
+### 变更
+- **分屏窗格拖拽调整大小**：`src/SplitTreeView.tsx` 移除放在 `renderHandle` 里的百分比子 `View`（该自定义节点挂载于无确定交叉轴尺寸的 holder 中，`width/height: 100%` 与 `flex:1` 会解析为 0×0，导致手柄在渲染树与测试命中树中都不可见/找不到），改用 `ResizablePanelGroup` 原生手柄宿主：设置 `handleAccessibilityLabel`（`拖动调整分屏 <分支id>`）、`handleClass`（悬停/拖动/键盘聚焦时强调色轨道高亮）与 `handleThumbClass`（20×3px 圆角指示条，悬停/拖动时显现）。原生手柄宿主自带宽抓取带、`role="splitter"`、拖拽触摸捕获、行列缩放光标、方向键步进与双击恢复初始比例；`onResize` 比例经 `0.15–0.85` 夹紧后由 `Term.splitTreeRatio` 写回二叉分屏树、实时同步 ConPTY/屏幕网格行列并持久化工作区，拖动全程不重建 Shell 会话。端到端测试覆盖同一标签内横向（row）与纵向（column）两个方向分隔条的真实鼠标拖拽与 `cols`/`rows` 同步增大断言。
+- **浮层菜单视觉统一**：`src/PopupMenu.tsx` 改为 26px Lucide 矢量图标列 + 文案 + 命令描述/「默认」徽标/等宽快捷键提示；Shell 配置不再用名称首字母/首字方块作为图标，PowerShell/WSL/cmd/Python 等由 `profileVisual` 映射矢量图标与主题色；菜单项文本干净，不再混入图标字符。
+- **Toast 不再拦截点击**：`src/Overlays.tsx` 的 `ToastBanner` 外层定位容器与卡片均设 `pointerEvents: "none"`（纯视觉状态反馈，`role="status"` 保留读屏播报），底部弹出的「终端字体已切换」等提示不再遮挡或吞掉设置页控件的鼠标点击。
+- **官网排版与对齐**：下载三卡底部操作区用 `margin-top: auto` 压到底部并对齐，三个主下载按钮与次级链接行在不同说明文字行数下严格水平对齐；英文次级链接改用短文案（完整文件名放 `title`），避免单行不换行溢出；`901–1024px` 区间 VitePress 内容区变窄，3 张下载卡直接纵向单列展示（下载卡 >1024px 保持整齐 3 列、≤1024px 单列；特性支柱与快捷键网格在 ≤1024px 为整齐 2 列）；Hero 三个动作按钮固定 46px 同高并在手机窄屏纵向满宽对齐；官网截图预览新增第 7 个页签展示 `12-font-picker.png`（本机字体选择器展开态），首页 feature 与特性支柱文案同步图标体系、分屏拖拽与字体选择器。
+- **测试与截图**：`App.test.tsx` 扩至 **13 个 Native 端到端测试**（分屏用例强化为横+纵双方向拖拽断言；新增图标/菜单/FontPicker 综合断言用例）；`NativeShot.test.tsx` 扩至 **6 个测试、12 张真实 Direct2D 截图**（更新 shot 02 拖拽选择器与断言，新增 `12-font-picker.png`），官网同步 7 张截图与 `og-image.png`；新增 ADR-027 并同步 README、架构文档与官网中英文指南。
+
+### 修复
+- 修复分屏分隔条自定义手柄在 NSH 渲染树中尺寸塌缩为 0×0、无法正常拖动调整分屏大小的问题。
+- 修复字符串 `tooltip` 打印 `` `tooltip` takes an element `` 警告且悬停不显示提示的问题。
+- 修复底部 Toast 提示条覆盖设置面板控件导致鼠标点击被拦截的问题。
+- 修复官网 `901–1024px` 宽度下第三张 MSIX 下载卡孤立换行，以及桌面端三卡主下载按钮因文案行数不同呈阶梯错位的问题。
+
 ## [0.1.5] - 2026-12-31
 
 ### 新增

@@ -1548,21 +1548,12 @@ pub fn palettes_json() -> String {
 }
 
 pub fn available_fonts_json() -> String {
-    let mut fonts = sys::available_monospace_fonts();
-    for extra in [
-        "Cascadia Mono",
-        "Cascadia Code",
-        "Consolas",
-        "Microsoft YaHei",
-        "JetBrains Mono",
-        "Maple Mono",
-    ] {
-        if !fonts.iter().any(|f| f.eq_ignore_ascii_case(extra)) {
-            fonts.push(extra.to_string());
-        }
-    }
-    fonts.sort();
-    fonts.dedup();
+    let fonts = sys::available_monospace_fonts();
+    serde_json::to_string(&fonts).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn installed_fonts_json() -> String {
+    let fonts = sys::installed_fonts();
     serde_json::to_string(&fonts).unwrap_or_else(|_| "[]".to_string())
 }
 

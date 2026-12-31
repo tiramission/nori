@@ -80,3 +80,11 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Terminal content gains padding (12/4/10/8 px left/right/top/bottom); grid rows/columns, mouse coordinates, IME anchor and preview position apply matching offsets.
 - Fixed "Check for updates" failing with `no TLS backend is configured`: `http_agent()` explicitly attaches native OS TLS (Windows SChannel); About adds a "GitHub mirror" setting (prefix / `{url}` template / `latest.json` URL), with manifests and assets falling back official → custom mirror → official Pages mirror while keeping Ed25519 signature and SHA-256 verification.
 - Regenerated 11 real Direct2D screenshots and synced 6 website screenshots plus `og-image.png`; App tests add window-close flow, custom menus and mirror validation/persistence, and Rust adds mirror unit tests plus a live HTTPS test.
+
+## v0.1.6 — Lucide icons, native split dragging, installed-font picker and website alignment (2026-12-31)
+
+- Bundled 78 official Lucide SVG icons locally (ISC license, `src/Icon.tsx` `<Image>` with `tintColor`), removing every character stand-in icon and menu first-letter tile across chrome, toolbars, menus and overlays.
+- Fixed split resizing: replaced the collapsing `renderHandle` child with `ResizablePanelGroup`'s native wide hit-band handle (hover/drag accent indicator, arrow-key and double-click support); horizontal and vertical splits resize PTY grids live without respawning sessions.
+- Added a DirectWrite-backed installed font picker in Settings (`FontPicker`): global search, mono/all filter, live specimen, refresh and clear search, automatic fallback chain and immediate persistence, with manual stack editing kept in a collapsible section; Rust adds three unit tests (62 total).
+- Tooltips now use `nsh/base` `<Tooltip>` elements (no string tooltip warnings); toast banners set `pointerEvents: "none"` so they never intercept clicks.
+- Website alignment fixes: three download buttons and link rows line up horizontally, concise link labels avoid overflow, ≤1024px no longer squeezes or orphans the third card, hero buttons share exact height. Screenshot tabs grow to 7 (`12-font-picker.png` added) from 12 real Direct2D captures, and App E2E tests grow to 13.
