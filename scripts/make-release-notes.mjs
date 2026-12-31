@@ -50,7 +50,7 @@ const migrationNote =
   version === "0.1.1"
     ? `## 升级提示（MSIX 包标识）
 
-从 \`0.1.1\` 起，Nori 的 App ID / MSIX 标识为 \`io.github.tiramission.nori\`（此前为 \`io.github.tiramission.mytermnsh\`）。若安装过 \`0.1.0\` MSIX，请先执行 \`Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage\`，再安装 \`0.1.1\` MSIX；\`%APPDATA%\\Nori\` 配置会保留。便携 \`.zip\` 与 Inno \`setup.exe\` 的原地自更新可跨仓库自动重定向。
+从 \`0.1.1\` 起，Nori 的 App ID / MSIX 标识为 \`io.github.tiramission.nori\`（此前为 \`io.github.tiramission.mytermnsh\`）。若安装过 \`0.1.0\` MSIX，请先执行 \`Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage\`，再安装新版 MSIX；\`%APPDATA%\\Nori\` 配置会保留。便携 \`.zip\` 与 Inno \`setup.exe\` 的原地自更新可跨仓库自动重定向。
 
 `
     : "";
@@ -113,7 +113,7 @@ Add-AppxPackage -Path .\\Nori-${version}-windows-x86_64.msix
 ## 自更新说明
 
 - **便携版（zip）与安装版（setup.exe）**：启动时检查 \`latest.json\`（可在设置 → 系统关闭自动检查），并在改动任何文件前校验 **Ed25519 清单签名 + 逐资产 SHA-256 + 逐资产分离签名**。便携版更新完整保留 \`portable.flag\` 与整个 \`data\\\` 目录，先备份旧文件，失败自动回滚。
-- **MSIX**：比较包版本后交由 Windows 包管理器（\`Add-AppxPackage\`）升级，绝不直接覆盖沙盒内文件。
+- **MSIX**：比较包版本后在进程内调用 Windows 部署 API（\`PackageManager.AddPackageByUriAsync\`，带 \`ForceTargetAppShutdown\` / \`ForceAppShutdown\`）安装已验签的本地 \`.msix\` 并自动重启，绝不直接覆盖沙盒内文件；失败会在关于页显示原因。
 
 ## 校验下载
 
