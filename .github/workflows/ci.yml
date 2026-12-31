@@ -13,37 +13,36 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Disabled to keep cached target directories small and deterministic on runners.
+  NSH_RUSTC_CACHE: "0"
+  CARGO_INCREMENTAL: "0"
+
 jobs:
-  build-test:
-    name: windows-native (NSH 0.12.0, clippy, cargo test, nsh check/build/test)
+  windows-rust:
+    name: windows-rust (fmt, clippy -D warnings, cargo test, strict ConPTY)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Restore Cargo and NSH compiler caches
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
-            C:\mt\ext\nori-native\target
-          key: ci-nsh-cargo-v2-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            ci-nsh-cargo-v2-${{ runner.os }}-
-
-      - name: Install pinned NSH 0.12.0 + windows-linker
+      - name: Compute dependency cache hash
+        id: deps
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
-          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
+          # Strip the workspace crate's own version so release version bumps keep the same cache key.
+          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
+          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "Cargo dependency hash: $hash"
           exit 0
 
-      - name: Locate short working path C:\mt
+      - name: Prepare short working path C:\mt
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -55,12 +54,23 @@ jobs:
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
           exit 0
 
-      - name: Rust format, clippy (-D warnings) and unit tests
+      - name: Restore Cargo cache (registry + nori-native target)
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\ext\nori-native\target
+          key: nori-rust-v1-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-rust-v1-${{ runner.os }}-
+
+      - name: Rust format, clippy (-D warnings), unit tests and strict ConPTY smoke tests
         shell: pwsh
         working-directory: C:\mt
         run: |
           $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
           $env:APPDATA = "C:\mt-test-appdata"
           $env:NORI_REQUIRE_REAL_CONPTY = "1"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
@@ -74,18 +84,74 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed" }
           cargo test --manifest-path ext/nori-native/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
-          exit 0
-
-      - name: Strict real ConPTY smoke tests (NORI_REQUIRE_REAL_CONPTY=1)
-        shell: pwsh
-        working-directory: C:\mt
-        run: |
-          $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
-          $env:APPDATA = "C:\mt-test-appdata"
-          $env:NORI_REQUIRE_REAL_CONPTY = "1"
           cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { throw "strict ConPTY smoke tests failed" }
+          exit 0
+
+      - name: Save Cargo cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\ext\nori-native\target
+          key: nori-rust-v1-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+
+  windows-nsh:
+    name: windows-nsh (nsh check, nsh build, nsh test on real ConPTY)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compute dependency cache hash
+        id: deps
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
+          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
+          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "Cargo dependency hash: $hash"
+          exit 0
+
+      - name: Prepare short working path C:\mt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "C:\mt"
+          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
+          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
+
+      - name: Restore NSH cache (Cargo registry, TypeScript 7, debug/describe targets)
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\target\debug
+            C:\mt\target\describe
+          key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-nsh-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
           exit 0
 
       - name: nsh check (TypeScript 7 + native types)
@@ -93,7 +159,6 @@ jobs:
         working-directory: C:\mt
         run: |
           $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
           nsh check --format json | Out-File -FilePath nsh-check.json -Encoding utf8
           $nshExit = $LASTEXITCODE
           $raw = Get-Content nsh-check.json -Raw
@@ -109,7 +174,6 @@ jobs:
         working-directory: C:\mt
         run: |
           $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
           nsh build
           if ($LASTEXITCODE -ne 0) { throw "nsh build failed with exit code $LASTEXITCODE" }
           exit 0
@@ -119,20 +183,95 @@ jobs:
         working-directory: C:\mt
         run: |
           $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
           $env:APPDATA = "C:\mt-test-appdata"
           $env:NORI_REQUIRE_REAL_CONPTY = "1"
           nsh test App.test.tsx --reporter default
           if ($LASTEXITCODE -ne 0) { throw "nsh test failed with exit code $LASTEXITCODE" }
           exit 0
 
-      - name: Save Cargo and NSH compiler caches
-        if: always()
-        uses: actions/cache/save@v4
+      - name: Save NSH cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
-            C:\mt\ext\nori-native\target
-          key: ci-nsh-cargo-v2-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+            C:\mt\target\debug
+            C:\mt\target\describe
+          key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+
+  windows-release-runner:
+    name: windows-release-runner (release runner cache warm)
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compute dependency cache hash
+        id: deps
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
+          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
+          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "Cargo dependency hash: $hash"
+          exit 0
+
+      - name: Prepare short working path C:\mt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "C:\mt"
+          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
+          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
+
+      - name: Restore release runner cache (Cargo registry + runner target)
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\target\runner
+          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-runner-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          exit 0
+
+      - name: Build Windows release runner (nsh package --target windows)
+        shell: pwsh
+        working-directory: C:\mt
+        run: |
+          $ErrorActionPreference = "Stop"
+          $meta = Get-Content -LiteralPath "nsh.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          & nsh package --target windows --app-version ([string]$meta.version) --build ([int]$meta.build) --id ([string]$meta.id) --icon (Join-Path (Get-Location) "assets\icon.svg") -o "C:\mt\dist\release-runner-warm"
+          if ($LASTEXITCODE -ne 0) { throw "nsh package --target windows failed with exit code $LASTEXITCODE" }
+          exit 0
+
+      - name: Save release runner cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\target\runner
+          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}

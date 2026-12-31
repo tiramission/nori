@@ -9,10 +9,24 @@ on:
       tag:
         description: "Existing tag to build and release (e.g. v0.1.0)"
         required: true
+      dry_run:
+        description: "Build, sign and stage everything, but skip publishing the GitHub Release (validation only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
   actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  NSH_RUSTC_CACHE: "0"
+  CARGO_INCREMENTAL: "0"
+  DRY_RUN: ${{ inputs.dry_run == true }}
 
 jobs:
   release-windows:
@@ -22,7 +36,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -46,29 +60,24 @@ jobs:
           }
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
-          Write-Output "Validated release tag $tag -> version $ver"
+          Write-Output "Validated release tag $tag -> version $ver (dry_run=$env:DRY_RUN)"
           exit 0
 
-      - name: Cache Cargo and NSH compiler caches
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
-          key: release-nsh-cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: |
-            release-nsh-cargo-${{ runner.os }}-
-
-      - name: Install pinned NSH 0.12.0 + windows-linker
+      - name: Compute dependency cache hash
+        id: deps
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
-          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
+          # Must match the normalization in .github/workflows/ci.yml so this run restores the default-branch caches.
+          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
+          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "Cargo dependency hash: $hash"
           exit 0
 
-      - name: Copy to short path C:\mt and build NSH
+      - name: Copy repository to short path C:\mt
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -76,13 +85,40 @@ jobs:
           if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
           robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
-          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed" }
-          Set-Location $dest
-          $env:NSH_RUSTC_CACHE = "0"
-          nsh check
-          if ($LASTEXITCODE -ne 0) { throw "nsh check failed" }
-          nsh build
-          if ($LASTEXITCODE -ne 0) { throw "nsh build failed" }
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
+          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
+
+      - name: Restore NSH cache from default branch (Cargo registry, TypeScript 7, debug/describe targets)
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\target\debug
+            C:\mt\target\describe
+          key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-nsh-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Restore release runner cache from default branch (Cargo registry + runner target)
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\target\runner
+          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-runner-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
           exit 0
 
       - name: Materialize MSIX signing certificate and release signing key (secrets)
@@ -111,13 +147,23 @@ jobs:
           Write-Output "Signing secrets materialized outside repo (lengths only: pfx=$((Get-Item $pfxPath).Length) bytes)"
           exit 0
 
+      - name: Build NSH (nsh check + nsh build)
+        shell: pwsh
+        working-directory: C:\mt
+        run: |
+          $ErrorActionPreference = "Stop"
+          nsh check
+          if ($LASTEXITCODE -ne 0) { throw "nsh check failed" }
+          nsh build
+          if ($LASTEXITCODE -ne 0) { throw "nsh build failed" }
+          exit 0
+
       - name: Build Inno setup, portable zip, and signed MSIX
         shell: pwsh
         env:
           MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
-          $env:NSH_RUSTC_CACHE = "0"
           $env:NORI_ALLOW_CHOCO_INNO = "1"
           Set-Location "C:\mt"
           pwsh -NoProfile -File C:\mt\scripts\build-windows.ps1 `
@@ -185,6 +231,7 @@ jobs:
           exit 0
 
       - name: Publish GitHub Release and upload assets
+        if: env.DRY_RUN != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -219,6 +266,14 @@ jobs:
             gh api -X POST "repos/$($env:GH_REPO)/actions/workflows/pages.yml/dispatches" -f ref="main"
             if ($LASTEXITCODE -ne 0) { Write-Warning "Failed to dispatch pages.yml; release event fallback may still apply." }
           }
+          exit 0
+
+      - name: Dry run complete (publishing skipped)
+        if: env.DRY_RUN == 'true'
+        shell: pwsh
+        run: |
+          Write-Output "DRY_RUN=true: packages were built and signed, latest.json(.sig) and RELEASE_BODY.md were staged, but nothing was published."
+          Get-ChildItem -LiteralPath $env:PUBLISH_DIR -File | Sort-Object Name | ForEach-Object { "  $($_.Name) ($($_.Length) bytes)" }
           exit 0
 
       - name: Clean up temporary signing material
