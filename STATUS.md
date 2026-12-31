@@ -40,7 +40,17 @@ This file tracks milestone progress and verified acceptance evidence for Nori 0.
 
 ## Post-push / Release Verification
 
-- Pending push: GitHub Actions `CI` on the latest `main` commit and the formal non-draft, non-prerelease `v0.1.3` GitHub Release (10 assets) are verified via `gh run` / `gh release view` after pushing this file; signed `latest.json` is mirrored to `https://tiramission.github.io/nori/latest.json` by the Pages deployment triggered after release, matching the GitHub release asset byte-for-byte with a valid Ed25519 signature. `/nori/` serves Simplified Chinese (`lang="zh-CN"`, `下载 Nori 0.1.3`), `/nori/en/` serves English (`lang="en-US"`, `Download Nori 0.1.3`), `/nori/zh/` is the redirect page, and `/nori/guide/*.html` + `/nori/en/guide/*.html` return 200.
+- GitHub Actions `CI` on the `main` commit `9536532747cb90c9e19d3c7083d00d9bbdba2c08` (run `52890154760`): **success**, including strict real ConPTY `NORI_REQUIRE_REAL_CONPTY=1` Rust tests and the 10-test headless `nsh test` suite on real ConPTY.
+- Formal non-draft, non-prerelease **`v0.1.3`** GitHub Release (annotated tag `v0.1.3` on the same commit; Release workflow run `52891790241` **success**): **10 assets** — `Nori-0.1.3-setup.exe`, `Nori-setup.exe`, `Nori-0.1.3-windows-x86_64.zip`, `Nori-portable.zip`, `Nori-0.1.3-windows-x86_64.msix`, `Nori.msix`, `Nori.cer`, `latest.json`, `latest.json.sig`, `SHA256SUMS.txt`.
+- Pages deployments: main run `52890154809` **success** and release-triggered run `52893594904` **success**; signed `latest.json` is mirrored to `https://tiramission.github.io/nori/latest.json`, matching the GitHub release asset byte-for-byte with a valid Ed25519 signature (online signature report **35/35 PASS**, site report **44/44 PASS**).
+- Online downloaded artifact hashes:
+  - `Nori-0.1.3-setup.exe`: `523f2a7972d94942bf6e031c993aed478205625409ee4f827b365096af5dbbc0` (12,254,942 B)
+  - `Nori-0.1.3-windows-x86_64.zip`: `a01e0fb4c0bc452f55ded2269d0005f473054ab5e4264eb04b11b9643a253526` (14,280,132 B)
+  - `Nori-0.1.3-windows-x86_64.msix`: `a60c3297c76f583e3e61d325f744a2d30fe9f264ef06b3b01a672d4dae54ee1c` (32,893,741 B)
+  - `Nori.cer`: `7f2c25a14e2def57e5af435c461bfacecd84005c6f94c2e67e2bbcb6c1a508f1` (969 B)
+  - `latest.json`: `79a42ee00f243f078c34e52b405ba99b35d1cfb8efe9477f6c36bc064de18584` (4,744 B); `latest.json.sig`: `fd5e7b5f6afcf829acf00741be573e2e69f9ff222a5df460d21a19f0f146a63a`
+  - Portable zip `nsh/app.json` → `id=io.github.tiramission.nori`, `version=0.1.3`; `Nori.exe` and `portable.flag` present. MSIX `AppxManifest.xml` → `Identity Name="io.github.tiramission.nori" Publisher="CN=Nori" Version="0.1.3.0" ProcessorArchitecture="x64"`.
+- Website: `/nori/` serves Simplified Chinese (`lang="zh-CN"`, `下载 Nori 0.1.3`), `/nori/en/` serves English (`lang="en-US"`, `Download Nori 0.1.3`), `/nori/zh/` is the redirect page, all 10 Chinese and 10 English guide pages return 200 with matching canonical/hreflang, and the 6 screenshots + `og-image.png` match local real Direct2D captures byte-for-byte.
 
 ## Known Limitations (documented openly)
 
