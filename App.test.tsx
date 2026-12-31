@@ -1286,7 +1286,7 @@ test("terminal delivers arrow keys and other navigation keys with modifier combi
     command: "node",
     args: [
       "-e",
-      'const s=process.stdin;if(s.isTTY){try{s.setRawMode(true)}catch{}}s.resume();s.on("data",d=>console.log("HEX:"+Buffer.from(d).toString("hex")));',
+      'const s=process.stdin;if(s.isTTY){try{s.setRawMode(true)}catch{}}s.resume();s.on("data",d=>console.log("HEX:"+Buffer.from(d).toString("hex")));console.log("READY");',
     ],
     cwd: null,
     env: {},
@@ -1304,7 +1304,20 @@ test("terminal delivers arrow keys and other navigation keys with modifier combi
     const st = await state(app);
     const leaf = leavesOf(activeTabOf(st).tree)[0];
     await bridge(app, "focusPane", { tabKey: probeTabKey, paneId: leaf.paneId });
-    await app.wait(300);
+    // Wait for the node probe to finish starting and attach its stdin listener;
+    // on slower real-ConPTY CI runners a fixed sleep can fire keys before it is ready.
+    const readyDeadline = Date.now() + 15000;
+    let probeReady = false;
+    while (Date.now() < readyDeadline) {
+      const buf = await getBuffer(app, sid);
+      if (/\bREADY\b/.test(buf)) {
+        probeReady = true;
+        break;
+      }
+      await app.wait(100);
+    }
+    expect(probeReady).toBe(true);
+    await app.wait(150);
 
     const hexLines = async (): Promise<string[]> => {
       const txt = await getBuffer(app, sid);
