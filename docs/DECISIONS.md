@@ -317,3 +317,16 @@
   - **连字与网格对齐（#17，结论：0.2.x 不启用，后移 0.3.x）**：用 `scripts/spike/ligature-probe.tsx` 在 NSH 0.12.0 真实 Canvas 上实测 Consolas / Cascadia Code / Cascadia Mono（及回退字体）14px 的 `measureText`：单格 7.7px，`==` 15.4、`===` 23.1、`->` 15.4、`==>` 23.1、`!=` 15.4、`&&` 15.4、`:::` 23.1，所有样本 `width / (单格 × 字符数)` 均为 **1.0000**；同时 NSH Canvas 字体 API 没有 `font-feature-settings` / `liga` / `calt` 开关，`surface.rs` 以固定 `start * cell_w` 定位 run，光标/选区/搜索/IME 也全部基于格坐标。强行按连字簇重排会破坏这些映射，且拆 run 会使同一文本随颜色/高亮漂移。详细数据表、备选方案与 0.3.x 前置条件见 `docs/spike/17-ligatures-grid-alignment.md`。
   - **不交付半成品**：本版本仅交付调研文档、测量脚本与 ADR，不修改 VT 解析器/终端绘制路径，也不新增看似可用实则受限的实验开关。
 - **后果与约束**：两个方向都后移到 0.3.x，待上游 NSH 暴露所需能力后再评估；0.2.x 用户不会遇到“不完整图形/连字”导致的错位或崩溃风险。
+
+## ADR-040 — v0.2.4 Quake 生命周期、全局材质、托盘单实例与更新说明 Markdown
+
+- **状态**：Accepted（2027-01-01）
+- **背景**：v0.2.4 集中修复用户反馈的六个问题（#36–#40，另 #41 已随 v0.2.3 关闭）：设置页收起 Quake 无效、Quake 内 `exit` 无法关闭面板、Mica 材质未在运行时全局生效（尤其终端正文）、重复启动导致 Quake 热键注册失败、关于页更新说明未渲染 Markdown。
+- **决策**：
+  - **Quake 收起（#36）**：`toggleQuakeWindow()` 只按可见性切换，不再要求 `st.focused`；只要面板可见就隐藏，即使焦点已在主窗口或其他窗口，避免设置页测试按钮点击后无法收起。
+  - **Quake 退出即关闭（#37）**：`refreshMetas()` 在刷新元数据后检查 Quake 工作区，若至少有一个 leaf 且全部 `exists === false` 且非运行态，则调用 `closeQuakeAfterExit()`：关闭面板、移除 `windowRefs["quake"]` 与 `workspaces["quake"]` 并逐个 `Term.closeSession`；下次呼出时重新创建工作区与 Shell。
+  - **Mica 全局材质（#38）**：运行时切材质时除更新响应式 signal 外，通过 `applyNativeBackdrop` / `setWindowBackdropAttr` 对 `windowRefs` 内的主窗口、Quake 与全部次级窗口显式调用 `WindowRef.set({ backdrop })`，并在 `registerWindowRef` 时为新建窗口补上当前材质；`TerminalSurface` 的 canvas 绘制闭包直接订阅 `transparentBackground`，材质在实色与透明间切换时重绘，跳过/恢复不透明底色填充；保留 60ms 两阶段过渡避免切回实色时闪烁。
+  - **托盘与单实例（#39）**：`nsh.json` 启用 `singleInstance`；应用层监听 `Application.on("reopen" / "secondInstance")` 聚焦主窗口；新增 `src/tray.ts` 注册托盘图标与 Lucide 图标菜单（显示主窗口、隐藏主窗口、新建窗口、设置、分隔线、退出 Nori）。遵循用户此前“关闭主窗口要结束进程”的要求，不采用关闭即隐藏到托盘；托盘菜单「隐藏主窗口」仅隐藏窗口，因此 Quake 热键继续可用；「退出 Nori」清理托盘、Quake 与所有会话窗口后调用 `Application.quit()`。
+  - **更新说明 Markdown（#40）**：关于页使用 NSH `TextView` 的 `markdown` 渲染 Release Notes（关闭 math/html，限定样式、可选中、滚动区最大高度 180），不再以纯文本/逐行文本显示。
+  - **移除 MSIX Update E2E（#41）**：已在 v0.2.3 删除工作流与脚本并关闭 issue，本版本不再新增相关 CI。
+- **后果与约束**：主窗口仍由 `lastWindowClosed` 语义管理，关闭主窗口即退出进程；托盘隐藏属于显式用户操作；Quake 退出检测依赖既有 1s 元数据刷新周期，最多约 1s 后自动关闭面板；真实 Mica 视觉与托盘点击仍需在 Windows 11 桌面手工确认，自动化测试覆盖了状态切换、Quake 收起/exit 关闭、单实例与更新说明渲染边界。

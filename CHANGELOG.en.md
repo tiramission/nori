@@ -7,6 +7,24 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2027-01-01
+
+> This release fixes Quake panel and window-material interactions, completes tray and single-instance process management, and renders release notes as Markdown in the About page.
+
+### Fixed
+- **Quake hide button (#36)**: `toggleQuakeWindow()` now toggles solely by Quake window visibility instead of also requiring focus; clicking "Hide Quake window" in Settings still hides a visible Quake panel after focus returns to the main window.
+- **Quake `exit` closes the panel (#37)**: when metadata refresh sees every shell in the Quake workspace has exited, the panel is closed and its sessions/workspace entries are cleaned up; summoning it again recreates a clean workspace and shell instead of leaving the "process exited" placeholder.
+- **Global Mica material (#38)**: switching the window background material now explicitly pushes `WindowRef.set({ backdrop })` to the main window, Quake panel and every secondary window, instead of relying only on reactive attributes; `TerminalSurface`'s canvas subscribes to `transparentBackground` so it repaints immediately when switching between solid and transparent, letting the terminal body show the global material without stale frames; the two-stage transition still avoids flicker when switching back to solid.
+
+### Added
+- **Tray menu and single instance (#39)**: `nsh.json` enables `singleInstance`; `Application` `reopen` / `secondInstance` events surface and focus the existing main window. The tray icon menu offers Show main window / Hide main window / New window / Settings / Quit Nori using Lucide icons; hiding to tray is not closing the window, so the Quake global hotkey keeps working; quitting cleans up all terminal sessions, secondary windows and the Quake panel before ending the process.
+- **Markdown release notes (#40)**: the About page renders Release Notes through NSH `TextView` Markdown mode (headings, lists, bold, inline code and code blocks, links, tables), selectable/copyable and constrained to a compact scroll area.
+
+### Verification and publication
+- `nsh check` passes (nori-native build and type check with no errors).
+- `App.test.tsx` **17 passed**, `WorkspaceFeatures.test.tsx` **3 passed**, `DesktopFeatures.test.tsx --target windows` **3 passed**; the Quake test additionally covers hiding while unfocused and that running `exit` inside Quake closes the panel and allows summoning it again.
+- Screenshots keep the v0.2.2 assets (not regenerated in this release); ADR-040 records these decisions.
+
 ## [0.2.3] - 2027-01-01
 
 > This release closes the two v0.2.3 conditional investigations (#16, #17) and publishes their spike documents and conclusions; the probe scripts, docs and underlying code entered the repository with v0.2.1, and this release completes milestone acceptance, roadmap updates and version publication.

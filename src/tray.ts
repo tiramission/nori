@@ -4,7 +4,8 @@ import iTerminal from "../assets/icons/lucide/terminal.svg";
 import iPlus from "../assets/icons/lucide/plus.svg";
 import iSettings from "../assets/icons/lucide/settings.svg";
 import iPower from "../assets/icons/lucide/power.svg";
-import { focusMainWindow, openSettingsFromTray, openWindow, quitNori } from "./store";
+import iEyeOff from "../assets/icons/lucide/eye-off.svg";
+import { focusMainWindow, hideMainWindowToTray, openSettingsFromTray, openWindow, quitNori } from "./store";
 
 /**
  * Install the system tray icon/menu and application lifecycle listeners.
@@ -19,6 +20,7 @@ export function installTray(): () => void {
       onClick: () => focusMainWindow(),
       menu: [
         { label: "显示主窗口", icon: iTerminal, onSelect: () => focusMainWindow() },
+        { label: "隐藏主窗口", icon: iEyeOff, onSelect: () => hideMainWindowToTray() },
         { label: "新建窗口", icon: iPlus, onSelect: () => { openWindow(); } },
         { label: "设置", icon: iSettings, onSelect: () => openSettingsFromTray() },
         { type: "separator" },

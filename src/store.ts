@@ -109,7 +109,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.3",
+      version: "0.2.4",
       systemDark: true,
       backdropSupported: true,
     };
@@ -119,7 +119,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.3";
+export const appVersion = initialCs.version || "0.2.4";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -1973,6 +1973,15 @@ export function focusMainWindow(): void {
   try {
     w.show();
     w.focus();
+  } catch { /* window closed */ }
+}
+
+/** Hide the main window to the tray while keeping Nori and its Quake hotkey alive. */
+export function hideMainWindowToTray(): void {
+  const w = windowRefs.get("main") ?? registeredMainWindow ?? WindowGetRef("main");
+  if (!w) return;
+  try {
+    w.hide();
   } catch { /* window closed */ }
 }
 

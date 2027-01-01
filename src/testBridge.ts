@@ -74,6 +74,7 @@ import {
   showQuakeWindow,
   hideQuakeWindow,
   positionQuakeWindow,
+  windowRefFor,
 } from "./store";
 import { normalizeEncodingInput, splitArgs } from "./types";
 
@@ -382,6 +383,11 @@ function handle(msg: BridgeMsg): unknown {
       return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail() };
     case "quakeState":
       return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
+    case "focusWindow": {
+      const ref = windowRefFor(str("id", "main"));
+      if (ref) { ref.show(); ref.focus(); }
+      return { focused: str("id", "main") };
+    }
     case "positionQuake":
       positionQuakeWindow();
       return { bounds: quakeTargetBounds() };

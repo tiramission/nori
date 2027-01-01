@@ -79,6 +79,14 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Ligatures (#17, not enabled in 0.2.x, deferred to 0.3.x)**: `scripts/spike/ligature-probe.tsx` measured on real Canvas at 14px with Consolas / Cascadia Code / Cascadia Mono: cell 7.7px, `==`/`->`/`!=`/`&&` 15.4, `===`/`==>`/`:::` 23.1 — every sample has width ratio 1.0000. NSH has no `font-feature-settings` switch, `surface.rs` positions runs at fixed `start * cell_w`, and cursor/selection/search/IME all use cell coordinates; forcing ligatures would break alignment. Evidence is in `docs/spike/17-ligatures-grid-alignment.md`.
 - **No half-finished delivery**: the VT parser and terminal painting path are untouched and no constrained experimental switch is added; both directions are re-evaluated in 0.3.x once upstream NSH exposes the required capabilities.
 
+## v0.2.4 — Quake, global material and tray fixes (2027-01-01)
+
+- **Quake hide and exit (#36, #37)**: the hide button toggles by visibility instead of requiring focus; when every shell in the Quake workspace exits, the panel closes and the workspace is cleaned up, and the next summon creates fresh shells.
+- **Global Mica material (#38)**: material switches explicitly sync the native backdrop to the main window, Quake and all secondary windows; the terminal canvas repaints on `transparentBackground` so the terminal body reveals global material without stale frames or flicker when returning to solid.
+- **Tray menu and single instance (#39)**: `nsh.json` enables `singleInstance`, so duplicate launches focus the existing main window; a Lucide-icon tray menu offers Show main window / Hide main window / New window / Settings / Quit Nori; closing the main window still quits, hiding to tray is explicit and keeps Quake hotkeys active.
+- **Markdown release notes (#40)**: About renders Release Notes with NSH `TextView` Markdown mode (headings, lists, bold, code, links, tables), selectable and bounded in a scroll area.
+- **Verification**: `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target 3 passed (adding unfocused hide and Quake `exit` panel-close assertions); see ADR-040.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

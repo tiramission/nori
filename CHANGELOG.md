@@ -4,6 +4,24 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.4] - 2027-01-01
+
+> 本版本修复 Quake 下拉终端与窗口材质的交互问题，补齐托盘与单实例进程管理，并将关于页更新说明改为 Markdown 渲染。
+
+### 修复
+- **Quake 收起按钮（#36）**：`toggleQuakeWindow()` 改为仅按 Quake 窗口可见性切换，不再要求窗口同时处于聚焦状态；在设置页点击「收起 Quake 窗口」或焦点已回到主窗口时仍能收起可见的 Quake。
+- **Quake 内 `exit` 关闭面板（#37）**：元数据刷新检测到 Quake 工作区内全部 Shell 已退出时，关闭面板并清理会话与工作区记录；再次呼出会重新创建干净的工作区与 Shell，不再停留在“进程已退出”占位层。
+- **Mica 材质全局生效（#38）**：切换窗口背景材质时通过 `WindowRef.set({ backdrop })` 显式同步主窗口、Quake 面板与所有次级窗口的原生 backdrop，避免仅依赖响应式属性导致运行时切换不生效；`TerminalSurface` 的 canvas 直接订阅 `transparentBackground`，材质在实色与透明之间切换时立即重绘，终端正文也会透出全局材质且不残留旧帧；保留两阶段过渡避免实色切换闪烁。
+
+### 新增
+- **托盘菜单与单实例（#39）**：`nsh.json` 启用 `singleInstance`，重复启动时由 `Application` 的 `reopen` / `secondInstance` 事件唤起并聚焦已有主窗口；主窗口托盘图标菜单提供「显示主窗口 / 隐藏主窗口 / 新建窗口 / 设置 / 退出 Nori」，图标使用 Lucide 资源；隐藏到托盘不是关闭窗口，Quake 全局热键保持可用；退出时清理所有终端会话、次级窗口与 Quake 面板并结束进程。
+- **更新说明 Markdown 渲染（#40）**：关于页使用 NSH `TextView` 的 Markdown 模式渲染 Release Notes（标题、列表、粗体、行内代码与代码块、链接、表格），支持选中复制并限制滚动区域高度。
+
+### 验证与发布
+- `nsh check` 通过（`nori-native` 编译与类型检查无错误）。
+- `App.test.tsx` **17 passed**、`WorkspaceFeatures.test.tsx` **3 passed**、`DesktopFeatures.test.tsx --target windows` **3 passed**；Quake 用例补充验证失焦状态下可收起、Quake 内执行 `exit` 后面板关闭且可重新呼出。
+- 截图沿用 v0.2.2 版本资源（本版本未重新生成截图）；ADR-040 记录本轮决策。
+
 ## [0.2.3] - 2027-01-01
 
 > 本版本收口 v0.2.3 两个条件调研（#16、#17）并发布调研文档与结论；调研脚本、文档与基础代码已随 v0.2.1 进入仓库，本版本完成里程碑验收、路线图更新与版本发布。
