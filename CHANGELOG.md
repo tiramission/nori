@@ -4,7 +4,7 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] — v0.2.0 P0
+## [Unreleased]
 
 ### 新增
 - **OSC 133 语义提示符（#3）**：解析 A/B/C/D 标记与退出码/`aid`，回滚与重排保留标记，备用屏隔离；命令面板与 `Ctrl+Shift+Up` / `Ctrl+Shift+Down`（`previousPrompt` / `nextPrompt`，可改键）在提示符间跳转，状态栏显示最近退出码。
@@ -17,6 +17,7 @@
 - **Auto 编码滑窗评分（#7）**：512 字节滑窗分别评分 UTF-8 与 GBK，带滞回防抖，跨块保持不完整前缀，非法字节替换为 U+FFFD。
 - **全屏与 Windows 11 Snap Layouts（#8）**：标题栏窗口按钮改用 NSH `desktop={{ windowControl }}` 平台控件，最大化按钮支持系统 Snap Layouts 悬停；全屏隐藏标题栏与状态栏，`Esc`（全屏且无弹窗时会占用终端 Esc）或右上角“退出全屏”按钮退出。
 - **文档**：新增 ADR-035（中英文）记录上述决策与手工验收步骤；官网指南与配置说明同步。
+- **CI 触发与缓存策略修正**：PR 现在仅针对 `base=main`、非 draft 触发并取消旧运行；新增轻量 `changes` job 按改动路径分类，纯文档/官网 PR 跳过 Windows Rust/NSH 构建，只跑 Ubuntu 的 VitePress 构建与死链检查。PR 只恢复缓存不再保存，缓存仅由 `main` 上的代码运行写入；release runner 缓存预热从 `ci.yml` 拆到独立的 `release-cache.yml`（仅在依赖、打包、发布工作流变更 push 到 `main` 或手动触发），PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。必需检查名称保持不变。
 
 ### 测试
 - Rust：`cargo test --lib` **86 passed / 0 failed / 1 ignored**；`cargo clippy --all-targets -- -D warnings` 通过；`nsh check` / `nsh build` 通过。`nsh test App.test.tsx --reporter default` **17 passed / 0 failed**（4m 23s，本机 pipe-fallback）；官网 `npm run build` 与 `node scripts/check-links.mjs` 通过。Win11 Snap Layouts 悬停弹层需真机手工验收。

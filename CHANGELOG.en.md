@@ -7,7 +7,7 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v0.2.0 P0
+## [Unreleased]
 
 ### Added
 - **OSC 133 semantic prompts (#3)**: parse A/B/C/D marks with exit codes/`aid`, preserve marks across scrollback and reflow, isolate alt screen; command palette and `Ctrl+Shift+Up` / `Ctrl+Shift+Down` (`previousPrompt` / `nextPrompt`, remappable) jump between prompts; the status bar shows the latest exit code.
@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Auto encoding sliding-window scoring (#7)**: 512-byte windows are scored as UTF-8 vs GBK with hysteresis, incomplete tails carry across chunks, and invalid bytes become U+FFFD.
 - **Fullscreen and Windows 11 Snap Layouts (#8)**: title-bar window buttons now use NSH `desktop={{ windowControl }}` platform controls so the maximize button triggers Windows 11 Snap Layouts on hover; fullscreen hides the title and status bars and exits via `Esc` (which consumes terminal Esc while fullscreen with no dialog open) or the top-right “Exit fullscreen” button.
 - **Docs**: ADR-035 (Chinese and English) records decisions and manual acceptance steps; website guides and configuration docs updated.
+- **CI triggers and cache ownership**: PRs now only trigger for `base=main`, non-draft runs and cancel superseded runs; a lightweight `changes` job classifies changed paths so docs/website-only PRs skip Windows Rust/NSH builds and only run the Ubuntu VitePress build plus link check. PRs restore but never save caches; caches are written only by code runs on `main`. Release-runner cache warming moved out of `ci.yml` into a standalone `release-cache.yml` (run on `main` pushes touching dependency/packaging/release workflow files or manual dispatch), removing the skipped job from PRs while tag-triggered Release runs keep restoring the same `main` caches. Required check names are unchanged.
 
 ### Tests
 - Rust: `cargo test --lib` **86 passed / 0 failed / 1 ignored**; `cargo clippy --all-targets -- -D warnings` clean; `nsh check` / `nsh build` pass. `nsh test App.test.tsx --reporter default` **17 passed / 0 failed** (4m 23s, local pipe fallback); website `npm run build` and `node scripts/check-links.mjs` pass. Windows 11 Snap Layouts hover flyout requires manual verification on real hardware.

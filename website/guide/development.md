@@ -123,7 +123,7 @@ C:\dev\nori
 ├── keys/release.pub            # 自更新公开验签公钥（公开文件！）
 ├── scripts/                    # 构建、打包、签名清单、证书与 E2E 测试脚本
 ├── docs/                       # ARCHITECTURE.md、DECISIONS.md (ADR)、STATUS.md、screenshots/
-├── .github/workflows/          # ci.yml、release.yml、pages.yml
+├── .github/workflows/          # ci.yml、release.yml、pages.yml、release-cache.yml
 └── website/                    # VitePress 中英文双语官网（base /nori/）
 ```
 
@@ -145,7 +145,7 @@ C:\dev\nori
 
 ## CI 与发布流水线
 
-- **CI（`.github/workflows/ci.yml`）：** 每次 push 到 `main`、PR 或手动触发时在 `windows-latest` 并行运行三个 job：`windows-rust`（`cargo fmt --check`、`clippy -D warnings`、`cargo test` 与严格真实 ConPTY 测试）、`windows-nsh`（用 `scripts/install-nsh.ps1` 下载并校验 SHA256 后安装官方 NSH 0.12.0 与 `windows-linker`，绝不调用 `install.ps1` 或 `nsh upgrade`，再执行 `nsh check`（断言 0 error 0 warning）、`nsh build` 和 `nsh test App.test.tsx`）、以及仅在非 PR 时运行的 `windows-release-runner`（用与 Release 相同的 `nsh package --target windows` 预热 release runner 编译缓存）。各 job 先把代码复制到短路径 `C:\mt` 再恢复缓存（`actions/cache` v6，全部 action 运行在 Node 24 运行时），缓存键取自去除自身版本号后的 `ext/nori-native/Cargo.lock` 归一化哈希（版本升级不换键，依赖变更才换键），分层缓存 Cargo registry、`ext/nori-native/target`、根 `target\{debug,describe,runner}` 与 TypeScript 7.1.2；精确命中时跳过重复保存。CI 走 crates.io 和 npmjs 官方源，不配置国内镜像。
+- **CI（`.github/workflows/ci.yml`）：** PR（仅 `base=main`、非 draft，新提交会取消旧的运行）与 push 到 `main` 时先运行轻量 `changes` job 按改动路径分类：仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才在 `windows-latest` 并行运行 `windows-rust`（`cargo fmt --check`、`clippy -D warnings`、`cargo test` 与严格真实 ConPTY 测试）和 `windows-nsh`（用 `scripts/install-nsh.ps1` 下载并校验 SHA256 后安装官方 NSH 0.12.0 与 `windows-linker`，绝不调用 `install.ps1` 或 `nsh upgrade`，再执行 `nsh check`（断言 0 error 0 warning）、`nsh build` 和 `nsh test App.test.tsx`）；`workflow_dispatch` 强制运行全部 job。各 Windows job 先把代码复制到短路径 `C:\mt` 再恢复缓存（`actions/cache` v6，全部 action 运行在 Node 24 运行时），缓存键取自去除自身版本号后的 `ext/nori-native/Cargo.lock` 归一化哈希（版本升级不换键，依赖变更才换键），分层缓存 Cargo registry、`ext/nori-native/target`、根 `target\{debug,describe,runner}` 与 TypeScript 7.1.2；精确命中时跳过重复保存。PR 只恢复缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入；release runner 缓存预热拆到独立 `.github/workflows/release-cache.yml`（依赖/打包/发布工作流变更 push 到 `main` 或手动触发），PR 不再显示被跳过的 job，tag 触发的 Release 仍从 `main` 恢复同名缓存。CI 走 crates.io 和 npmjs 官方源，不配置国内镜像。
 - **Release（`.github/workflows/release.yml`）：** 推送 `v*` tag 触发（也支持 `workflow_dispatch` 指定 tag，并可勾选 `dry_run` 演练：完整构建、签名、暂存 `latest.json(.sig)` 与 Release Notes 但不发布），先核对 tag 版本与 `nsh.json` 及 `ext/nori-native/Cargo.toml` 版本一致，再从默认分支（`main`）恢复 NSH 与 release-runner 缓存、构建三包、用 Secrets 里的 `MSIX_CERT_PFX_BASE64` + `MSIX_CERT_PASSWORD` 给 MSIX 签名、用 `NORI_UPDATE_SIGNING_KEY` 生成 `latest.json` 和 `latest.json.sig`、生成 `SHA256SUMS.txt`，由 `scripts/make-release-notes.mjs` 生成中文优先 Release Notes（附英文折叠摘要）并发布**非 draft、非 prerelease** 正式 Release（含带版本号资产和固定名别名资产）。Release 发布会触发 `pages.yml` 把 `latest.json` 和 `.sig` 镜像部署到官网根目录。
 - **Pages（`.github/workflows/pages.yml`）：** push 到 `main` 且命中官网路径、Release 发布或手动触发时，用 `actions/setup-node@v7` 的 npm 缓存与 `npm ci`（官方 npm 源）安装依赖，镜像 `latest.json(.sig)` 后构建 VitePress 并运行 `scripts/check-links.mjs` 校验站内链接、锚点与资源，再上传并部署 GitHub Pages。
 
