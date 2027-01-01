@@ -44,12 +44,20 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - 仓库文档、官网首页与指南、`scripts/make-release-notes.mjs` 与正式 Release Notes 全面中文优先，英文以 `*.en.md` 与详情折叠块作为清晰次要版本保留；官网补全截图切换 `tablist`/`tab`/`tabpanel` 语义与方向键切换、下载卡校验/证书链接、`:focus-visible` 焦点环与移动端按钮。
 - 11 张真实 Direct2D 截图重新生成并同步官网 6 张截图与 `og-image.png`；App 测试新增命令面板查询清空/重开、编码分段控件断言，Rust 新增调色板对比度与粘贴预览断言。
 
-## v0.2.0 — 终端兼容性与输入质量（进行中，Issues #3–#9）
+## v0.2.0 — 终端兼容性与输入质量（2026-01-01）
 
-0.2.x 从“功能齐全”转向“日常主力终端”。所有 0.2.x 工作通过 GitHub issue 跟踪、分支与 PR 合入 `main`，范围见各版本跟踪 issue 与里程碑。
+0.2.x 首个里程碑，所有工作通过 GitHub issue、分支与 PR 完成（#3–#9、#25、#30）。
 
-- **已落地**：OSC 133 语义提示符与退出码/提示符跳转；OSC 8 超链接悬停与 `Ctrl+单击` 确认打开；DEC 1004 焦点上报与 DEC 2026 同步输出；框线/块元素矢量绘制；Auto 编码 512 字节滑窗评分；NSH `windowControl` 窗口按钮与 Win11 Snap Layouts 支持；全屏沉浸模式与退出按钮；OSC 52 剪贴板写入策略与设置开关。
-- **手工验收**：Windows 11 真机悬停最大化按钮确认弹出 Snap Layouts；全屏下 `Esc` / 右上角按钮退出；OSC 8 链接确认框与受限协议拒绝。
+- **OSC 133 语义提示符（#3）**：解析 A/B/C/D 与退出码/`aid`，回滚、重排保留标记且备用屏隔离；命令面板与 `Ctrl+Shift+Up` / `Ctrl+Shift+Down` 在提示符间跳转，状态栏显示最近退出码。
+- **OSC 8 超链接（#4）**：可见区超链接下划线、悬停自绘完整 URL 提示、`Ctrl+Click` 确认后经 `Term.openExternalUrl` 打开；仅允许 `http` / `https` / `mailto`，拒绝危险协议与畸形地址。
+- **DEC 1004 焦点上报与 DEC 2026 同步输出（#5）**：按有效焦点发送 `ESC[I`/`ESC[O`；同步输出批次合并帧刷新并在 `CSI ? 2026 l` 或 150ms 超时后强制最终重绘。
+- **框线与块元素矢量绘制（#6）**：新增 `boxdraw.rs`，U+2500–U+259F 以几何图元直接绘制，不依赖字体覆盖。
+- **Auto 编码滑窗评分（#7）**：512 字节滑窗评分 UTF-8 与 GBK，带滞回防抖、跨块保留不完整前缀，非法字节替换为 U+FFFD。
+- **全屏与 Windows 11 Snap Layouts（#8）**：标题栏窗口按钮改用 NSH `desktop={{ windowControl }}` 平台控件，最大化按钮支持系统 Snap Layouts 悬停；全屏隐藏标题栏与状态栏，可由 `Esc` 或“退出全屏”按钮退出。
+- **OSC 52 剪贴板写入策略（#9）**：新增 `clipboardWrite`（`allow` 默认 / `deny`）与设置开关。
+- **CI 流水线**：#25 拆分并行 `windows-nsh-check` / `windows-nsh-test`，改用 `dorny/paths-filter@v4`、`dtolnay/rust-toolchain@stable`、`hashFiles`，引入源文件 mtime 归一化与 v3 缓存（详见 ADR-036）；精确命中时 CI 约 4m54s。
+- **验证与发布**：Rust 单测 86 项通过（1 ignored）、`App.test.tsx` 17 项通过、`NativeShot.test.tsx` 6 项通过并重新生成 12 张带 `0.2.0` 的真实 Direct2D 截图，同步官网 7 张截图与 `og-image.png`；ADR-035、ADR-036 与中英文文档同步。
+- **手工检查项**：Windows 11 真机悬停最大化按钮确认 Snap Layouts 弹出、全屏 `Esc` / 按钮退出、OSC 8 确认框与危险协议拒绝（清单见 ADR-035）。
 
 ## v0.2.1 — 工作区、多窗口与更新验证（计划）
 

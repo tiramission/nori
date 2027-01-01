@@ -4,7 +4,7 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.2.0] - 2026-01-01
 
 ### 新增
 - **OSC 133 语义提示符（#3）**：解析 A/B/C/D 标记与退出码/`aid`，回滚与重排保留标记，备用屏隔离；命令面板与 `Ctrl+Shift+Up` / `Ctrl+Shift+Down`（`previousPrompt` / `nextPrompt`，可改键）在提示符间跳转，状态栏显示最近退出码。
@@ -21,7 +21,7 @@
 - **CI 流水线提速与拆分（#25）**：`changes` 改用 `dorny/paths-filter@v4`，`windows-rust` 改用 `dtolnay/rust-toolchain@stable`，删除 4 处重复的 PowerShell Cargo 哈希脚本，缓存 key 改用 `hashFiles` 纳入 Rust 源码（`ext/nori-native/**`）与 `nsh.json`/`nsh.lock`；冷/热运行统一由本地组合 action `.github/actions/normalize-source-mtimes` 将全部受跟踪源文件 mtime 归一化为 2000-01-01，使 Cargo 复用已编译产物，并让 `.nsh` 的 describe/TypeScript 统计缓存与恢复文件匹配（本地二次 `nsh check` 由 74s 降至 <1s）；NSH 缓存加入 `.nsh` 恢复 TypeScript 增量与 describe 缓存。`windows-nsh` 拆为并行的 `windows-nsh-check`（`nsh check` + `nsh build`，缓存 `target\describe`）与 `windows-nsh-test`（`nsh test`，缓存 `target\debug`），并以同名门禁 job 保留 `windows-nsh (nsh check, nsh build, nsh test on real ConPTY)` 必需检查；`release-cache.yml` 触发路径覆盖 `ext/nori-native/**`/`nsh.json`/`nsh.lock`，缓存升级为 v3（保留 v2/v1 回退），runner 缓存 key 与 Release 恢复端对齐。详见 ADR-036。
 
 ### 测试
-- Rust：`cargo test --lib` **86 passed / 0 failed / 1 ignored**；`cargo clippy --all-targets -- -D warnings` 通过；`nsh check` / `nsh build` 通过。`nsh test App.test.tsx --reporter default` **17 passed / 0 failed**（4m 23s，本机 pipe-fallback）；官网 `npm run build` 与 `node scripts/check-links.mjs` 通过。Win11 Snap Layouts 悬停弹层需真机手工验收。
+- Rust：`cargo test --lib` **86 passed / 0 failed / 1 ignored**；`cargo clippy --all-targets -- -D warnings` 通过；`nsh check` / `nsh build` 通过。`nsh test App.test.tsx --reporter default` **17 passed / 0 failed**（4m 23s，本机 pipe-fallback）；`nsh test NativeShot.test.tsx --target windows --headless` **6 passed / 0 failed**（4m 22s），重新生成 12 张 `0.2.0` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`；官网 `npm run build` 与 `node scripts/check-links.mjs`（24 页、986 个属性、553 个内部目标）通过。Win11 Snap Layouts 悬停弹层需真机手工验收。
 - 提示符导航默认键位定为 `Ctrl+Shift+Up` / `Ctrl+Shift+Down`，避免占用终端程序需要的 `Ctrl+Up` / `Ctrl+Down` 按键输入。
 
 ## [0.1.11] - 2026-12-31

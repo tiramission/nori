@@ -4,16 +4,16 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 ## 1. Inno Setup 安装版（`Nori-setup.exe`）
 
-带版本号文件名为 `Nori-<版本>-setup.exe`（例如 `Nori-0.1.11-setup.exe`），同时发布固定名别名 `Nori-setup.exe` 供稳定下载链接使用。
+带版本号文件名为 `Nori-<版本>-setup.exe`（例如 `Nori-0.2.0-setup.exe`），同时发布固定名别名 `Nori-setup.exe` 供稳定下载链接使用。
 
 ### 安装
 
 ```powershell
 # 按用户交互式安装（不弹 UAC）
-.\Nori-0.1.11-setup.exe
+.\Nori-0.2.0-setup.exe
 
 # 静默安装到指定目录
-.\Nori-0.1.11-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
+.\Nori-0.2.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Tools\Nori"
 ```
 
 关键特性：
@@ -63,7 +63,7 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 ## 3. MSIX 包（`Nori.msix`）
 
-带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.1.11.0`）。
+带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.2.0.0`）。
 
 ### 证书信任与 SmartScreen 诚实说明
 
@@ -98,7 +98,7 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 > **0.1.8 起的 MSIX 行为说明**：MSIX 版在设置页显示并在实际读写中使用物理路径 `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\Roaming\Nori\config.json`（即 Windows 虚拟化原本的落盘位置），外部记事本可直接打开同一文件；自更新在进程内调用 Windows 部署 API 并自动重启，不再卡在「更新中」，失败会在关于页给出原因。
 
-> **0.1.11 修复 MSIX 0.1.9 自更新地址错误**：0.1.9 在自更新时把 Windows `\\?\` 扩展路径编码成非法的 `file://%3F/...`，导致下载与校验通过后仍报 `HRESULT 0x80070057`。0.1.11 已修复该问题；若当前安装的是 MSIX 0.1.9，请手动安装一次 0.1.11（`Nori-0.1.11-windows-x86_64.msix` 或 `Nori-setup.exe` / 绿色 zip），之后即可正常应用内自更新；安装版与便携版不受影响。
+> **0.1.11 修复了 MSIX 0.1.9 自更新地址错误**：0.1.9 在自更新时把 Windows `\\?\` 扩展路径编码成非法的 `file://%3F/...`，导致下载与校验通过后仍报 `HRESULT 0x80070057`。该问题已在 0.1.11 修复；若当前安装的是 MSIX 0.1.9，请手动安装一次新版 `0.2.0`（`Nori-0.2.0-windows-x86_64.msix` 或 `Nori-setup.exe` / 绿色 zip），之后即可正常应用内自更新；安装版与便携版不受影响。
 
 - **Inno 安装版 / exe 的 SmartScreen 提示：** 因为没有商业 EV/OV 签名证书带来的 SmartScreen 信誉，Windows 可能弹出蓝色“Windows 已保护你的电脑（Windows protected your PC）”页面。请先核对文件名与 SHA256（`Get-FileHash .\Nori-setup.exe -Algorithm SHA256` 对照 `SHA256SUMS.txt`），然后点击 **更多信息（More info）→ 仍要运行（Run anyway）**。Nori 绝不会要求你全局关闭 Defender 或 SmartScreen。
 
@@ -107,6 +107,6 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 每个 Release 都附带 `SHA256SUMS.txt`、`latest.json` 与 Ed25519 分离签名 `latest.json.sig`。PowerShell 校验：
 
 ```powershell
-Get-FileHash .\Nori-0.1.11-setup.exe -Algorithm SHA256
+Get-FileHash .\Nori-0.2.0-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
