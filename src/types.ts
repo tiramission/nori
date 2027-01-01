@@ -52,6 +52,8 @@ export interface AppConfig {
   windowOpacity: number;
   /** Window background material: "solid" (default), "mica" or "mica-alt". */
   windowBackdrop: string;
+  /** Opacity (0–1) of the theme terminal background layered over window material; default 0.5. */
+  materialOverlayOpacity?: number;
   /** OSC 52 clipboard write policy: "allow" (default) or "deny". */
   clipboardWrite?: string;
   keybindings: Record<string, string>;

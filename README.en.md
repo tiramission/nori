@@ -52,6 +52,7 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 - **v0.2.0 P0 terminal protocols**: OSC 133 semantic prompts with exit-code indicator and prompt jumping, OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation, DEC 1004 focus reporting and DEC 2026 synchronized output, vector box/block drawing, auto-encoding sliding-window scoring, NSH `windowControl` buttons with Windows 11 Snap Layouts, immersive fullscreen, and OSC 52 clipboard write policy (see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-035).
 - **v0.2.1 multi-window workspaces and templates**: per-window workspaces with session v2 (automatic v1 migration), native tab drag reorder/detach and window quota, named workspace templates, the Settings -> Windows & Workspaces tab, plus bounded MSIX self-update waiting and relaunch fixes (see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-037).
 - **v0.2.2 IME candidate anchoring and Quake drop-down terminal**: focused-pane IME cursor anchoring (padding/DPI/foreground-window matching across multiple windows) with native diagnostics verified on the real Windows target; a default-off Quake borderless drop-down terminal (Ctrl + backtick global hotkey, top-anchored full-width or centered layout, hide-on-blur, excluded from the normal window quota, settings status badge and test button), see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-038.
+- **v0.2.7 material reliability and terminal background overlay**: fixes a Quake created under solid mode never showing material after switching to Mica / Mica Alt (`ensureQuakeWindow()` now always opens Quake with `transparent: true` so its composition surface exists from creation; solid mode covers it with the opaque root view); adds the terminal background overlay `materialOverlayOpacity` (default 0.5, 0% pure material / 100% equal to the solid terminal background) so while a material is active the active theme's `terminal.background` is layered as `#RRGGBBAA` onto the material, with 0%–100% presets in Settings → Appearance & Fonts (#52); see [CHANGELOG](CHANGELOG.en.md) and ADR-043.
 - **v0.2.6 desktop feedback fixes**: the Settings "Hide Quake window" button no longer flips into a summon because of the blur auto-hide race (#46); the Quake pane header is opaque so a hovered main-window close button no longer bleeds through as a ghost X (#47); the tray icon is a full-color PNG instead of an SVG rendered as a black monochrome template (#48); the Quake root view uses NSH's view-level system backdrop blur (`windows.backdrop.material: "blur"`) so the terminal body reveals real Acrylic blur while normal windows keep window-level Mica / Mica Alt (#49); `quitMode` is now `explicit`, closing the main window hides to the tray and keeps sessions plus the Quake hotkey alive, and only tray "Quit Nori" / forced-update exit ends the process (#50); see [CHANGELOG](CHANGELOG.en.md) and ADR-042.
 - **v0.2.5 rounded box-drawing fix**: `boxdraw::arc_prims()` now uses the same cell-centerline baseline as straight lines and square corners with denser arc sampling, so `╭ ╮ ╯ ╰` join adjacent `─` / `│` seamlessly and Rich's default rounded panels/table borders no longer break (#44); adds centerline/arc-connection unit tests.
 - **v0.2.4 Quake and global material fixes, tray and release notes**: the Quake hide button toggles by visibility (works even unfocused, #36) and `exit` inside Quake closes the panel and resets the workspace for a clean next summon (#37); material switches explicitly sync to the main window, Quake and all secondary windows while the terminal canvas repaints on `transparentBackground`, so the terminal body reveals global Mica (#38); `singleInstance` plus a tray menu (show/hide main window, new window, settings, quit) stops duplicate processes from stealing Quake hotkeys (#39); About release notes render as Markdown (#40); MSIX Update E2E removed (#41); see [CHANGELOG](CHANGELOG.en.md) and ADR-040.
@@ -75,13 +76,13 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 
 ## Download & Install (Windows x64)
 
-Get the latest packages (currently v0.2.6) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+Get the latest packages (currently v0.2.7) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.2.6-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.2.6-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.2.6-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.2.7-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.2.7-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.2.7-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -92,13 +93,13 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.2.6-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.2.7-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.2.6-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.2.7-windows-x86_64.msix
   ```
 
 > **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.2.0`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
@@ -171,7 +172,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.2.6 -Build 1 `
+  -Version 0.2.7 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -181,10 +182,10 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.2.6 packages (-Version010 0.1.11 -Version011 0.2.6) and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.2.7 packages (-Version010 0.1.11 -Version011 0.2.7) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.6
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.7
 ```
 
 ## Repository layout
@@ -231,11 +232,11 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`): PRs (only those targeting `main`, non-draft; new pushes cancel superseded runs) and pushes to `main` first run a lightweight `changes` job that classifies changed paths. Documentation/website-only changes (`*.md`, `docs/`, `website/`, issue/PR templates, etc.) skip Windows builds and only run the Ubuntu `docs` job (VitePress build + link check); code or workflow changes run `windows-rust` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests with `NORI_REQUIRE_REAL_CONPTY=1`) and `windows-nsh` (installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification — never `install.ps1` or `nsh upgrade` — runs `nsh check` with 0 errors / 0 warnings, `nsh build`, and `nsh test App.test.tsx` on real ConPTY) in parallel. Each Windows job copies the tree to short path `C:\mt` before restoring layered caches keyed by a version-normalized dependency hash (`actions/cache` v6 on the Node 24 runtime); PRs only restore caches and never save them, so caches are written only by code runs on `main`, while `workflow_dispatch` forces all jobs. `release-cache.yml` separately warms the release runner cache on `main` pushes touching dependency/packaging/release workflow files or manual dispatch, removing the skipped job from PRs while tag-triggered Release runs still restore the `main` caches with identical keys. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*` or manual dispatch with a tag and optional `dry_run`): restores the NSH and release-runner caches from `main`, validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.2.6
+## Honest limitations in v0.2.7
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **MSIX self-update and config path**: `0.1.8` switches MSIX self-update to the in-process Windows deployment API and resolves config paths to explicit `LocalCache` physical locations; `0.1.11` fixes `0.1.9` encoding the `\\?\` verbatim path returned by `fs::canonicalize` as an invalid `file://%3F/...` URI during self-update (`MSIX 更新包地址无效 ... HRESULT 0x80070057`). Because the defect lives inside the `0.1.9` updater itself, **MSIX 0.1.9 users must manually install `0.2.0` once (setup or MSIX)**; in-app self-update works normally afterwards. Deployment waiting keeps 150 ms bounded polling with localized timeout errors; if the system does not bring up the updated package automatically, the updater explicitly relaunches it. The former MSIX Update E2E workflow and script were removed in v0.2.3 and no longer run on releases.
-- **Window backdrop material**: NSH 0.12.0 exposes no numeric whole-window alpha / layered-window dimming API, but it does provide `transparent` composition windows, window-level `backdrop` system materials (Mica / Mica Alt, Windows 11 build 22621+) and view-level `windows.backdrop.material: "blur"` (HostBackdropBrush, Windows 11 build 22000+). Settings → Appearance & Fonts offers Solid / Mica / Mica Alt, persisted as `windowBackdrop`; the main and secondary normal windows use window-level Mica / Mica Alt across the whole window (title bar, tab bar, status bar, pane headers, the terminal body and Settings/About backgrounds), while Quake is a borderless `panel` with `frame: "none"` where window-level DWM Mica does not apply — when a material is active its root view switches to view-level system backdrop blur so the terminal body reveals real blur, and the Quake pane header stays opaque so lower-window controls cannot show through; cards, menus and dialogs stay solid for readability. Material changes use a two-phase transition (attach the native backdrop before making surfaces translucent; repaint opaque surfaces before removing the backdrop) so switching never flashes. `windowOpacity` remains only as a legacy compatibility field. Older Windows builds fall back to solid and disable the material choices. The full-color PNG tray icon and real desktop backdrop blur in Quake (v0.2.6) remain manual Windows 11 visual checks.
+- **Window backdrop material**: NSH 0.12.0 exposes no numeric whole-window alpha / layered-window dimming API, but it does provide `transparent` composition windows, window-level `backdrop` system materials (Mica / Mica Alt, Windows 11 build 22621+) and view-level `windows.backdrop.material: "blur"` (HostBackdropBrush, Windows 11 build 22000+). Settings → Appearance & Fonts offers Solid / Mica / Mica Alt, persisted as `windowBackdrop`: Mica tints the desktop wallpaper lightly, Mica Alt (WinUI's tabbed-layer variant) layers a stronger tint; the main and secondary normal windows use window-level Mica / Mica Alt across the whole window, while Quake is a borderless `panel` with `frame: "none"` where window-level DWM Mica does not apply — it is always created with `transparent: true` (v0.2.7) so its composition surface exists from creation, and when a material is active its root view switches to view-level system backdrop blur so the terminal body reveals real blur, with the Quake pane header staying opaque so lower-window controls cannot show through. While a material is active the terminal body layers a 50% theme background overlay by default (`materialOverlayOpacity`, clamped 0–1; 0% pure material, 100% equal to the solid terminal background; Settings → Appearance & Fonts offers 0% / 25% / 50% / 75% / 100% presets), affecting only the terminal body while cards, menus and dialogs stay solid for readability. Material changes use a two-phase transition (attach the native backdrop before making surfaces translucent; repaint opaque surfaces before removing the backdrop) so switching never flashes. `windowOpacity` remains only as a legacy compatibility field. Older Windows builds fall back to solid and disable the material choices. The full-color PNG tray icon and real desktop backdrop blur in Quake (v0.2.6) remain manual Windows 11 visual checks.
 - **ConPTY vs pipe fallback**: on systems where `CreatePseudoConsole` fails (for example `0x80070006` from a restricted/sandboxed console subsystem), Nori automatically falls back to redirected pipes with a PowerShell bootstrap loop. In pipe fallback, Win32 console-coupled third-party TUI programs that require an attached Win32 console may behave differently than under real ConPTY; ANSI alternate-screen applications (`1049h`/`1049l`) work. On healthy Windows hosts and GitHub `windows-latest`, real ConPTY is used and verified by `NORI_REQUIRE_REAL_CONPTY=1`.
 
 ## Privacy

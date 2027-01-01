@@ -4,6 +4,24 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.7] - 2027-01-01
+
+> 本版本修复 Quake 在实色状态下创建后切到 Mica / Mica Alt 材质永久失效的问题，并新增终端背景遮罩，让材质与终端背景色可以同时配置，提升杂乱壁纸下的文字可读性。
+
+### 修复
+- **Quake 材质永久失效（#52）**：NSH 0.12.0 只在 `Window.open()` 创建窗口时计算一次是否建立 WUC 合成表面（`composed = compose_normal || see_through`），`panel` 类的 Quake 不参与 `compose_normal`；若 Quake 在 `windowBackdrop=solid` 时创建过，`see_through=false`，之后在设置里切到 Mica / Mica Alt 只更新 DWM 属性而不会重建合成表面，视图级 `windows.backdrop.material: "blur"` 也就永远不生效（实机像素采样终端区停在不透明 `#FFFFFF`）。现在 `ensureQuakeWindow()` 始终以 `transparent: true` 创建 Quake，窗口创建即建立合成表面；实色模式由不透明根视图覆盖，材质模式由系统背景模糊叠加终端遮罩。实色下打开过的 Quake 切到材质后立即恢复模糊，无需重启或重建窗口。
+- **材质描述与说明文案**：设置页与文档明确区分 Mica（桌面壁纸云母材质 · 着色更轻）与 Mica Alt（标签页层次云母材质 · 着色更强，即 WinUI 的 Tabbed 变体）；设置页副标题说明 Quake 面板使用系统背景模糊。
+
+### 新增
+- **终端背景遮罩（`materialOverlayOpacity`）**：材质激活时，终端正文容器按所选不透明度把当前主题的 `terminal.background` 以 `#RRGGBBAA` 叠在材质之上，解决“只有材质时壁纸杂乱、文字难读”的问题：`0%` 为纯材质，`100%` 等同实色终端背景，默认 `50%`。仅作用于终端正文（主窗口与 Quake 共用），标题栏、状态栏、设置页与卡片保持纯材质或实色不变；`solid` 模式忽略该值。
+- **设置页「终端背景遮罩」选项**：设置 → 外观与字体在窗口背景材质下方新增 `0% 纯材质 / 25% / 50% / 75% / 100% 实色` 快捷选项，立即生效并写入 `config.json`；实色模式或系统不支持材质时禁用。Rust `AppConfig` 新增 `material_overlay_opacity: f32`（默认 0.5，`sanitize()` 钳制 0.0–1.0、非有限值回退 0.5），TS 侧 `materialOverlayOpacity` computed 同步钳制。
+- **测试桥与诊断**：`testBridge` 的 `materialState` 与 `setConfig` 返回 `overlayOpacity` 与 `terminalBg`，便于真实宿主与自动化测试读取当前材质与遮罩状态。
+
+### 测试与验证
+- Rust（`ext/nori-native`）：`cargo test` **91 passed / 0 failed / 1 ignored**（包含新增 `material_overlay_opacity_defaults_clamps_and_serializes_camel_case`：旧配置缺字段默认 0.5、camelCase 序列化 `materialOverlayOpacity`、NaN→0.5、-0.4→0、2.5→1）；`cargo clippy --all-targets -- -D warnings` 通过。
+- `nsh check` 通过；`App.test.tsx --headless`：**17 passed**（窗口材质用例新增 `materialOverlayOpacity` 默认值、0%/100%/50% 设置项持久化与 `term-input-*` 背景 `#rrggbbaa` 精确色值断言）；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**。
+- 真实 Windows 11（build 26300，NSH 0.12.0）逐像素验证：暗色 Nori Aurora 实色模式下创建 Quake，终端区为不透明 `#0B1020`；设置页切到 Mica 并重新呼出同一 Quake 后终端区为 `#0F1420` 左右并可见桌面背景模糊（修复前为 `#FFFFFF`）；主窗口 Mica + 50% 遮罩测得 `#121923`，精确等于 0.5×`#0B1020` + 0.5×Mica `#1A2226`；0% 为 `#1A2226`、100% 为 `#0B1020`；切回实色后 Quake 为不透明 `#0B1020`；`config.json` 正确写入 `materialOverlayOpacity`。
+
 ## [0.2.6] - 2027-01-01
 
 > 本版本修复桌面端五项反馈：Quake 收起按钮竞态、Quake 右上角重影关闭图标、托盘图标变黑、Quake 终端无系统背景模糊、关闭主窗口直接退出进程。

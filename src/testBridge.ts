@@ -16,6 +16,8 @@ import {
   config,
   configNotice,
   materialActive,
+  materialOverlayOpacity,
+  termColors,
   windowBackdropAttr,
   confirmClose,
   confirmPendingPaste,
@@ -243,7 +245,12 @@ function handle(msg: BridgeMsg): unknown {
         ok,
         config: config(),
         saved: JSON.parse(Term.loadConfigStateJson()).config,
-        material: { active: materialActive(), backdrop: windowBackdropAttr() },
+        material: {
+          active: materialActive(),
+          backdrop: windowBackdropAttr(),
+          overlayOpacity: materialOverlayOpacity(),
+          terminalBg: termColors().background,
+        },
       };
     }
     case "saveFullConfig": {
@@ -254,7 +261,12 @@ function handle(msg: BridgeMsg): unknown {
     case "rawConfigState":
       return JSON.parse(Term.loadConfigStateJson());
     case "materialState":
-      return { active: materialActive(), backdrop: windowBackdropAttr() };
+      return {
+        active: materialActive(),
+        backdrop: windowBackdropAttr(),
+        overlayOpacity: materialOverlayOpacity(),
+        terminalBg: termColors().background,
+      };
     case "reloadConfig":
       reloadConfigDisk();
       return { config: config(), configNotice: configNotice() };

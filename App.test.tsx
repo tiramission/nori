@@ -1396,14 +1396,21 @@ test("mouse drag selects text across multiple terminal rows and Escape clears it
 
 test("window backdrop setting persists, updates the settings UI and resets to solid", async () => {
   const app = sharedApp!;
-  await resetWorkspace(app);
+  const s0 = await resetWorkspace(app);
+  const paneId = activeTabOf(s0).activePaneId as string;
+  const alphaHex = (a: number) => Math.round(a * 255).toString(16).padStart(2, "0");
+  const termStyleBg = () => app.viewStyle(`id:term-input-${paneId}`)?.backgroundColor ?? null;
   try {
     const raw0 = await bridge(app, "rawConfigState");
     expect(raw0.config.windowBackdrop).toBe("solid");
+    expect(raw0.config.materialOverlayOpacity).toBe(0.5);
     expect(typeof raw0.backdropSupported).toBe("boolean");
     let mat = await bridge(app, "materialState");
     expect(mat.active).toBe(false);
     expect(mat.backdrop).toBe("none");
+    expect(mat.overlayOpacity).toBe(0.5);
+    // Solid mode keeps the opaque theme terminal background untouched (NSH viewStyle reports #rrggbbaa).
+    expect(termStyleBg()).toBe(`${String(mat.terminalBg).toLowerCase()}ff`);
 
     const set = await bridge(app, "setConfig", { patch: { theme: "nori-paper", windowBackdrop: "mica" } });
     expect(set.ok).toBe(true);
@@ -1417,6 +1424,8 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     mat = await bridge(app, "materialState");
     expect(mat.active).toBe(true);
     expect(mat.backdrop).toBe("window");
+    // Default 50% overlay layers the theme terminal background over the material.
+    expect(termStyleBg()).toBe(`${String(mat.terminalBg).toLowerCase()}${alphaHex(0.5)}`);
 
     await bridge(app, "setViewMode", { mode: "settings" });
     await app.waitFor("id:settings-view", { timeout: 5000 });
@@ -1444,6 +1453,47 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     raw = await bridge(app, "rawConfigState");
     expect(raw.config.windowBackdrop).toBe("mica-alt");
 
+    // Terminal background overlay chips: 0% pure material, 100% opaque, 50% default.
+    expect(app.shows("id:material-overlay-options")).toBe(true);
+    expect(app.shows("id:material-overlay-0")).toBe(true);
+    expect(app.shows("id:material-overlay-100")).toBe(true);
+    await app.press("id:material-overlay-0");
+    await app.wait(200);
+    raw = await bridge(app, "rawConfigState");
+    expect(raw.config.materialOverlayOpacity).toBe(0);
+    await bridge(app, "setViewMode", { mode: "terminal" });
+    await app.wait(200);
+    // 0% pure material: NSH omits default-transparent styles (null) or reports it as #00000000.
+    expect([null, "transparent", "#00000000"]).toContain(termStyleBg());
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-appearance");
+    await app.waitFor("id:material-overlay-options", { timeout: 5000 });
+
+    await app.press("id:material-overlay-100");
+    await app.wait(200);
+    raw = await bridge(app, "rawConfigState");
+    expect(raw.config.materialOverlayOpacity).toBe(1);
+    await bridge(app, "setViewMode", { mode: "terminal" });
+    await app.wait(200);
+    expect(termStyleBg()).toBe(`${String(mat.terminalBg).toLowerCase()}${alphaHex(1)}`);
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-appearance");
+    await app.waitFor("id:material-overlay-50", { timeout: 5000 });
+
+    await app.press("id:material-overlay-50");
+    await app.wait(200);
+    raw = await bridge(app, "rawConfigState");
+    expect(raw.config.materialOverlayOpacity).toBe(0.5);
+    await bridge(app, "setViewMode", { mode: "terminal" });
+    await app.wait(200);
+    expect(termStyleBg()).toBe(`${String(mat.terminalBg).toLowerCase()}${alphaHex(0.5)}`);
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-appearance");
+    await app.waitFor("id:window-backdrop-solid", { timeout: 5000 });
+
     // Returning to solid repaints opaque surfaces first and only removes the
     // native backdrop after a paint interval, avoiding a cleared black frame.
     const back = await bridge(app, "setConfig", { patch: { windowBackdrop: "solid" } });
@@ -1469,7 +1519,7 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     expect(mat.backdrop).toBe("none");
   } finally {
     await bridge(app, "setViewMode", { mode: "terminal" }).catch(() => {});
-    await bridge(app, "setConfig", { patch: { windowBackdrop: "solid", theme: "nori-aurora" } }).catch(() => {});
+    await bridge(app, "setConfig", { patch: { windowBackdrop: "solid", theme: "nori-aurora", materialOverlayOpacity: 0.5 } }).catch(() => {});
   }
 }, 120000);
 
