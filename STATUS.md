@@ -52,11 +52,12 @@
 - **#50 关闭主窗口直接退出进程**：`nsh.json` 的 `application.quitMode` 改为 `explicit`，启动时调用 `Application.setQuitMode("explicit")`；主窗口关闭/Alt+F4 改为隐藏到托盘，保留全部会话、次级窗口与 Quake 热键且不弹退出确认；托盘「退出 Nori」与更新强制退出路径继续清理全部会话/窗口并显式 `Application.quit()`。
 - **发布验收**：PR #51（`https://github.com/tiramission/nori/pull/51`）CI 全绿（run `53149888467`：`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）后 squash 合并为 `e2e6635`，Issue #46–#50 全部自动关闭；annotated tag `v0.2.6` 的 Release 工作流 run `53150980923` 成功，`gh release view v0.2.6` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.6-setup.exe`、`Nori-0.2.6-windows-x86_64.msix`、`Nori-0.2.6-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；线上 `latest.json` 解析版本 `0.2.6`；Pages run `53152172030` 部署成功且官网导航/roadmap 已含 v0.2.6。
 
-## 里程碑：v0.2.7 材质可靠性与终端背景遮罩（待发布）
+## 里程碑：v0.2.7 材质可靠性与终端背景遮罩（已发布）
 
-- 通过 GitHub Issue #52 与 PR 推进；ADR-043 记录本轮决策。
+- 通过 GitHub Issue #52 与 PR #53 推进；ADR-043 记录本轮决策。
 - **#52 Quake 材质永久失效修复**：NSH 0.12.0 `app_window::open()` 只在创建窗口时计算 `composed = compose_normal || see_through`，`panel` 类 Quake 不参与 `compose_normal`；在 `windowBackdrop=solid` 时创建的 Quake `see_through=false`，之后切到 Mica / Mica Alt 只更新 DWM 属性而不重建 WUC 合成表面，视图级 `windows.backdrop.material: "blur"` 永远不生效（真实 Windows 11 build 26300 实测终端区停在 `#FFFFFF`）。`ensureQuakeWindow()` 的 `Window.open(...)` 现在始终传 `transparent: true`，实色由不透明根视图 `ui().bg` 覆盖，材质模式由系统背景模糊 + 终端遮罩叠加。
 - **#52 终端背景遮罩（`materialOverlayOpacity`）**：Rust `AppConfig` 新增 `material_overlay_opacity: f32`（默认 0.5，`sanitize()` 钳制到 0.0–1.0、非有限值回退 0.5，camelCase 序列化为 `materialOverlayOpacity`），新增单测 `material_overlay_opacity_defaults_clamps_and_serializes_camel_case`；TS 侧 `materialOverlayOpacity` computed 同步钳制。材质激活时 `PaneView` 的 `term-input-*` 容器以 `#RRGGBBAA` 叠加当前主题 `terminal.background`（0% 纯材质、100% 等同实色终端背景，默认 50%），`TerminalSurface` 透明画布不变；设置 → 外观与字体新增「终端背景遮罩」0% / 25% / 50% / 75% / 100% 快捷选项，实色或系统不支持材质时禁用；Mica / Mica Alt 描述改为「桌面壁纸云母材质 · 着色更轻」「标签页层次云母材质 · 着色更强」；`testBridge` 的 `materialState` 与 `setConfig` 增加 `overlayOpacity` 与 `terminalBg`。
+- **发布验收**：PR #53（`https://github.com/tiramission/nori/pull/53`）CI 全绿（run `53163618431`：`windows-rust`、`windows-nsh-check`、`windows-nsh-test`、`docs` 与聚合 `windows-nsh`）后 squash 合并为 `126b0ce`，Issue #52 自动关闭；annotated tag `v0.2.7` 的 Release 工作流 run `53166744611` 成功，`gh release view v0.2.7` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.7-setup.exe`、`Nori-0.2.7-windows-x86_64.msix`、`Nori-0.2.7-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；线上 `latest.json` 解析版本 `0.2.7`；Pages run `53164500863`（main push）与 `53168072914`（Release 触发）均部署成功，线上 roadmap / features 已含 v0.2.7 与 `materialOverlayOpacity`。
 
 ## 本地验证（0.2.1–0.2.7）
 
@@ -70,8 +71,8 @@
 
 ## CI 与发布验收
 
-- PR CI：#33（v0.2.1，run 53106506607）、#34（v0.2.2，run 53107482139）、#42（v0.2.4，run 53139581393）、#45（v0.2.5）与 #51（v0.2.6，run 53149888467）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）；#42 以 squash 合并为 `0e79052`，#45 合并为 `37a52f6`，#51 合并为 `e2e6635`。
-- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）、`v0.2.4`（run 53140394634）、`v0.2.5`（run 53145996282）与 `v0.2.6`（run 53150980923）均成功，`gh release view v0.2.4` / `v0.2.5` / `v0.2.6` 确认已发布且各 10 个资产齐全；线上 `latest.json` 依次解析为 `0.2.4`、`0.2.5`、`0.2.6`，Pages 部署成功且官网 roadmap 已含对应版本。历史 tag 与 Release 不做任何改写。
+- PR CI：#33（v0.2.1，run 53106506607）、#34（v0.2.2，run 53107482139）、#42（v0.2.4，run 53139581393）、#45（v0.2.5）、#51（v0.2.6，run 53149888467）与 #53（v0.2.7，run 53163618431）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）；#42 以 squash 合并为 `0e79052`，#45 合并为 `37a52f6`，#51 合并为 `e2e6635`，#53 合并为 `126b0ce`。
+- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）、`v0.2.4`（run 53140394634）、`v0.2.5`（run 53145996282）、`v0.2.6`（run 53150980923）与 `v0.2.7`（run 53166744611）均成功，`gh release view v0.2.4` / `v0.2.5` / `v0.2.6` / `v0.2.7` 确认已发布且各 10 个资产齐全；线上 `latest.json` 依次解析为 `0.2.4`、`0.2.5`、`0.2.6`、`0.2.7`，Pages 部署成功且官网 roadmap 已含对应版本。历史 tag 与 Release 不做任何改写。
 - **MSIX 更新验证边界（如实披露）**：原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除；本机非管理员会话仍无法执行真实 `Add-AppxPackage` 信任步骤。应用内自更新依赖 Windows 官方部署 API 与签名校验，发布说明如实标注本机未完成真实 MSIX 安装验收。
 - 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证；v0.2.4 真实 Windows 11 Mica 视觉与托盘点击同样保留为手工验收项。
 
