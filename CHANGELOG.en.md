@@ -7,6 +7,26 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2027-01-01
+
+> This release formally delivers and documents IME candidate-anchor fixes (#14) and the Quake drop-down terminal (#15); the underlying code shipped in the v0.2.1 stable build (Quake is off by default), and this release adds feature documentation, acceptance records and release notes.
+
+### Added
+- **IME candidate anchoring and multi-window input (#14)**:
+  - Only the focused pane of the active tab computes and reports the IME cursor anchor; focus changes, cursor row/column changes, font family/size/line-height changes, fullscreen and `onLayout` changes re-measure it, accounting for terminal padding and cell size so split panes never overwrite each other.
+  - The Rust native layer matches the top-level `GetForegroundWindow()` owned by this process (multi-window no longer misuses the first visible window) and converts logical points to physical pixels via `GetDpiForWindow` + `scale_ime_rect` before calling `ImmSetCompositionWindow` / `ImmSetCandidateWindow`.
+  - `imePositionsJson` diagnostics return `found/hwnd/himcOk/anchor` fields for troubleshooting; support boundaries and the manual checklist live in `docs/IME.md`.
+- **Quake drop-down terminal (#15, off by default)**:
+  - Settings -> Windows & Workspaces adds Quake options: enable (`quakeEnabled`, default `false`), global hotkey (`quakeHotkey`, default Ctrl+backtick), height percentage (`quakeHeightPercent`, default 45, clamped 25–90), full width (`quakeFullWidth`, default on) and hide on blur (`quakeHideOnBlur`, default on), plus a shortcut registration status badge and test button.
+  - Opens a `kind: "panel"` borderless window through NSH `Window.open` (hidden title bar, no taskbar button, excluded from normal workspaces and the `maxWindows` quota), positioned from the focused window's display (or primary display) `visibleBounds`: full-width anchored at top or 70% width centered, height by percentage.
+  - `GlobalShortcut.register/unregister` covers `off / registering / registered / failed / unsupported` with a 2.5 s registration timeout and cleanup on failure; pressing the hotkey again, `Esc`, or losing focus (when hide-on-blur is enabled) hides the panel.
+  - Settings values are validated and clamped by Rust `sanitize()`, with safe fallbacks for invalid/out-of-range values.
+
+### Tests and acceptance
+- **Rust**: `cargo test --lib` **89 passed / 1 ignored**, including `ime_anchor_scales_logical_points_by_window_dpi` and Quake config sanitization; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `nsh check` pass.
+- **TSX**: `WorkspaceFeatures.test.tsx` **3 passed** (Quake target bounds across configs/displays and shortcut state machine, split IME focus anchor); `DesktopFeatures.test.tsx --target windows --headless` **3 passed**, with the real Windows target case strictly asserting Quake registration (`Ctrl+Alt+Q`), top-anchored matching bounds, show/hide toggle, exclusion from normal workspaces and clean close; `App.test.tsx` 17 passed.
+- **Manual acceptance limits (honest disclosure)**: real Microsoft Pinyin/TSF `WM_IME_COMPOSITION` and visual candidate placement, multi-monitor/real keyboard conflict and blur-hide desktop behavior cannot be replaced by unattended automation here; the checklist is in `docs/IME.md` and ADR-038 and is not claimed as automatically verified.
+
 ## [0.2.1] - 2027-01-01
 
 ### Added

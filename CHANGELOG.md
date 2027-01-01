@@ -4,6 +4,26 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.2] - 2027-01-01
+
+> 本版本正式交付并记录 IME 候选框锚点修正（#14）与 Quake 下拉终端（#15）；相关代码基础已随 v0.2.1 进入稳定通道（Quake 默认关闭），本版本补齐功能文档、验收记录与版本说明。
+
+### 新增
+- **IME 候选框锚点与多窗口输入（#14）**：
+  - 仅当前标签页焦点窗格计算并上报 IME 光标锚点；焦点切换、光标行列变化、字体族/字号/行高变化、全屏与 `onLayout` 布局变化均重新测量，锚点计入终端内边距与单元格尺寸，避免多分屏互相覆盖。
+  - Rust 原生层按 `GetForegroundWindow()` 匹配当前进程 PID 的顶层窗口（多窗口不再误用第一个可见窗口），通过 `GetDpiForWindow` + `scale_ime_rect` 将逻辑点换算为物理像素后调用 `ImmSetCompositionWindow` / `ImmSetCandidateWindow`。
+  - `imePositionsJson` 诊断接口返回 `found/hwnd/himcOk/anchor` 字段，便于排查输入法定位问题；新增支持边界与手工验收清单 `docs/IME.md`。
+- **Quake 下拉终端（#15，默认关闭）**：
+  - 设置 → 窗口与工作区新增 Quake 配置：开关（`quakeEnabled`，默认 `false`）、全局热键（`quakeHotkey`，默认 `Ctrl+反引号`）、高度比例（`quakeHeightPercent`，默认 45，范围 25–90）、铺满宽度（`quakeFullWidth`，默认开启）、失焦自动隐藏（`quakeHideOnBlur`，默认开启），并显示全局热键注册状态徽标与测试按钮。
+  - 通过 NSH `Window.open` 创建 `kind: "panel"` 无边框面板窗口（隐藏标题栏、不显示任务栏按钮、不占普通工作区列表与 `maxWindows` 配额），按当前聚焦窗口所在显示器（或主显示器）的 `visibleBounds` 定位：满宽贴顶，或 70% 宽居中，高度按比例。
+  - `GlobalShortcut.register/unregister` 状态机覆盖 `off / registering / registered / failed / unsupported`，注册带 2.5s 超时并在失败/超时后清理；再次触发热键、`Esc` 或失焦（开启自动隐藏时）收起面板并返回原焦点窗口。
+  - 设置页配置经 Rust `sanitize()` 校验与钳制，非法/越界值安全回退。
+
+### 测试与验收
+- **Rust**：`cargo test --lib` **89 passed / 1 ignored**，包含 `ime_anchor_scales_logical_points_by_window_dpi` 与配置 Quake 字段清洗测试；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check` 通过。
+- **TSX**：`WorkspaceFeatures.test.tsx` **3 passed**（含 Quake 目标 bounds 随配置/显示器变化与快捷键状态机、分屏 IME 焦点锚点）；`DesktopFeatures.test.tsx --target windows --headless` **3 passed**，其中真实 Windows target 用例 strict 断言 Quake 面板注册成功（`Ctrl+Alt+Q`）、贴顶且宽高匹配、切换显示/隐藏、不进入普通工作区列表、关闭后正常清理；`App.test.tsx` 17 passed。
+- **手工验收边界（如实披露）**：真实微软拼音/TSF 的 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏的桌面交互无法由当前自动化/无人值守环境代替人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证。
+
 ## [0.2.1] - 2027-01-01
 
 ### 新增
