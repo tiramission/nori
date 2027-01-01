@@ -13,10 +13,16 @@
 - **连字与固定字符网格（#17）：0.2.x 不启用，后移 0.3.x。** 新增 `scripts/spike/ligature-probe.tsx` 在 NSH 0.12.0 真实 Canvas 上实测 Consolas / Cascadia Code / Cascadia Mono（14px）的 `measureText`：单格 7.7px，`==` 15.4、`===` 23.1、`->` 15.4、`==>` 23.1、`!=` 15.4、`&&` 15.4、`:::` 23.1，所有样本 `width / (单格 × 字符数)` 均为 **1.0000**；NSH Canvas 字体 API 没有 `font-feature-settings` / `liga` / `calt` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全部基于格坐标。强行按连字簇重排会破坏这些映射，按颜色/高亮拆 run 还会让同一文本漂移。详细数据表、备选方案与 0.3.x 前置条件见 `docs/spike/17-ligatures-grid-alignment.md`。
 - **不交付半成品**：本版本不修改 VT 解析器与终端绘制路径，不新增受限的实验开关；两个方向均后移到 0.3.x，待上游 NSH 暴露所需能力后再评估。
 
+### 修复
+- **MSIX 自更新应用重启**：更新部署完成后若系统未自动唤起新包进程，更新器显式重启更新后的 MSIX 包，避免停在“正在安装更新”。部署等待仍保持有界轮询与超时中文报错，不无限卡在“更新中”。
+
+### 移除
+- **MSIX Update E2E 工作流与脚本**：删除 `.github/workflows/msix-update-e2e.yml` 与 `scripts/test-msix-update-e2e.ps1`，并清理 README / STATUS / 路线图中的相关说明；MSIX 应用内自更新实现与签名校验保留。
+
 ### 验证与发布
 - 调研探针 `scripts/spike/ligature-probe.test.tsx` 在真实 Windows target 上通过（约 3m7s，输出实测 JSON 并转写到 `docs/spike/17-ligatures-grid-alignment.md`）。
 - 回归基线保持：Rust 单测 89 passed / 1 ignored；`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 3 passed。
-- 官网路线图、README 与 STATUS 更新到 v0.2.3 里程碑；真实 Windows 11 截图按新版本刷新（`NativeShot.test.tsx` 6 passed）并同步到官网。
+- 官网路线图、README 与 STATUS 更新到 v0.2.3 里程碑；截图沿用 v0.2.2 版本资源（本版本未重新生成截图）。
 - ADR-039 记录两个条件项结论；手工验收边界沿用 0.2.2（真实微软拼音 `WM_IME_COMPOSITION`/候选框视觉位置、多显示器与真实键盘冲突、失焦隐藏桌面交互保留手工清单）。
 
 ## [0.2.2] - 2027-01-01
@@ -55,7 +61,7 @@
 ### 测试与 CI
 - **Rust**：`cargo test --lib` **89 passed / 0 failed / 1 ignored**（新增工作区模板清洗/上限/往返/损坏容错、IME DPI 锚点等单测）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check`（0 error / 0 warning）通过。
 - **TSX / Windows target**：`App.test.tsx` **17 passed**；`WorkspaceFeatures.test.tsx` **3 passed**（标签重排/隔离/配额/模板、Quake 布局与快捷键状态、分屏 IME 锚点）；`DesktopFeatures.test.tsx` 在真实 Windows target 覆盖原生次级窗口、跨窗口移标签、v2 多窗口恢复与 Quake 面板。
-- **真实 MSIX 自更新 E2E（#13）**：新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅在 `v*` tag 与手动触发运行，不占 PR 时间）：生成临时 `CN=Nori` 测试签名证书并仅在 `LocalMachine\TrustedPeople` 信任后清理，构建 0.2.101/0.2.102 MSIX fixture，在 127.0.0.1 提供 Ed25519 签名的 `latest.json`，验证“安装旧包 → 应用内自更新 → 自动重启”正例与“签名正确但包非法时回显错误、不卡更新中”的负例。该脚本需要管理员权限（Windows App Installer 只检查 LocalMachine 证书存储），本机非管理员会话无法完成真实 `Add-AppxPackage` 信任步骤，脚本会明确报出管理员权限要求；GitHub `windows-latest` 上由 tag workflow 执行，结果 JSON/错误/marker 作为构建产物上传。
+- **真实 MSIX 自更新 E2E（#13）**：新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅在 `v*` tag 与手动触发运行，不占 PR 时间）：生成临时 `CN=Nori` 测试签名证书并仅在 `LocalMachine\TrustedPeople` 信任后清理，构建 0.2.101/0.2.102 MSIX fixture，在 127.0.0.1 提供 Ed25519 签名的 `latest.json`，验证“安装旧包 → 应用内自更新 → 自动重启”正例与“签名正确但包非法时回显错误、不卡更新中”的负例。该脚本需要管理员权限（Windows App Installer 只检查 LocalMachine 证书存储），本机非管理员会话无法完成真实 `Add-AppxPackage` 信任步骤，脚本会明确报出管理员权限要求；GitHub `windows-latest` 上由 tag workflow 执行，结果 JSON/错误/marker 作为构建产物上传。（该 E2E 工作流与脚本已在 v0.2.3 移除，应用内自更新修复保留。）
 ## [0.2.0] - 2026-01-01
 
 ### 新增
