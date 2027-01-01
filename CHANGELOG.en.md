@@ -7,6 +7,11 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **CI triggers and cache ownership**: PRs now only trigger for `base=main`, non-draft runs and cancel superseded runs; a lightweight `changes` job classifies changed paths so docs/website-only PRs skip Windows Rust/NSH builds and only run the Ubuntu VitePress build plus link check. PRs restore but never save caches; caches are written only by code runs on `main`. Release-runner cache warming moved out of `ci.yml` into a standalone `release-cache.yml` (run on `main` pushes touching dependency/packaging/release workflow files or manual dispatch), removing the skipped job from PRs while tag-triggered Release runs keep restoring the same `main` caches. Required check names are unchanged.
+
 ## [0.1.11] - 2026-12-31
 
 ### Fixed

@@ -4,13 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -19,8 +21,67 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  changes:
+    name: changes (code / docs classification)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT" == "pull_request" ]]; then
+            RANGE="${PR_BASE}...${PR_HEAD}"
+          else
+            if [[ -z "${PUSH_BEFORE}" || "${PUSH_BEFORE}" =~ ^0+$ ]]; then
+              echo "code=true" >> "$GITHUB_OUTPUT"
+              echo "docs=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            RANGE="${PUSH_BEFORE}..${PUSH_AFTER}"
+          fi
+          mapfile -t files < <(git diff --name-only "$RANGE")
+          code=false
+          docs=false
+          for f in "${files[@]}"; do
+            case "$f" in
+              website/*|docs/*|*.md|LICENSE|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|scripts/check-links.mjs)
+                docs=true
+                ;;
+              *)
+                code=true
+                ;;
+            esac
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "Changed files (${#files[@]}): code=$code docs=$docs"
+          printf '  %s\n' "${files[@]}"
+
   windows-rust:
     name: windows-rust (fmt, clippy -D warnings, cargo test, strict ConPTY)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: windows-latest
     timeout-minutes: 45
 
@@ -89,7 +150,7 @@ jobs:
           exit 0
 
       - name: Save Cargo cache
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -100,6 +161,8 @@ jobs:
 
   windows-nsh:
     name: windows-nsh (nsh check, nsh build, nsh test on real ConPTY)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: windows-latest
     timeout-minutes: 60
 
@@ -190,7 +253,7 @@ jobs:
           exit 0
 
       - name: Save NSH cache
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -201,77 +264,31 @@ jobs:
             C:\mt\target\describe
           key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
 
-  windows-release-runner:
-    name: windows-release-runner (release runner cache warm)
-    if: github.event_name != 'pull_request'
-    runs-on: windows-latest
-    timeout-minutes: 60
+  docs:
+    name: docs (website build + link check)
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' && github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Compute dependency cache hash
-        id: deps
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
-          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
-          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
-          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
-          "hash=$hash" >> $env:GITHUB_OUTPUT
-          Write-Output "Cargo dependency hash: $hash"
-          exit 0
-
-      - name: Prepare short working path C:\mt
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dest = "C:\mt"
-          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
-          New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
-          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
-          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
-          exit 0
-
-      - name: Restore release runner cache (Cargo registry + runner target)
-        id: cache
-        uses: actions/cache/restore@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            C:\mt\target\runner
-          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
-          restore-keys: |
-            nori-runner-v1-nsh0.12.0-${{ runner.os }}-
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
 
-      - name: Install pinned NSH 0.12.0 + windows-linker
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
-          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
-          exit 0
+      - name: Install website dependencies (official npm registry)
+        working-directory: website
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org
 
-      - name: Build Windows release runner (nsh package --target windows)
-        shell: pwsh
-        working-directory: C:\mt
-        run: |
-          $ErrorActionPreference = "Stop"
-          $meta = Get-Content -LiteralPath "nsh.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-          & nsh package --target windows --app-version ([string]$meta.version) --build ([int]$meta.build) --id ([string]$meta.id) --icon (Join-Path (Get-Location) "assets\icon.svg") -o "C:\mt\dist\release-runner-warm"
-          if ($LASTEXITCODE -ne 0) { throw "nsh package --target windows failed with exit code $LASTEXITCODE" }
-          exit 0
+      - name: Build VitePress site
+        working-directory: website
+        run: npm run build
 
-      - name: Save release runner cache
-        if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            C:\mt\target\runner
-          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+      - name: Verify internal links, anchors and assets
+        run: node scripts/check-links.mjs

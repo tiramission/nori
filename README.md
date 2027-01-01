@@ -204,7 +204,7 @@ ext/nori-native/              Rust nshm 扩展（crate nori-native）
   src/config.rs, paths.rs     配置校验/原子落盘、portable.flag 与 MSIX LocalCache 物理路径解析
   src/updater.rs              清单验签、SHA256、下载器、替换/回滚与 Inno/进程内 MSIX 部署流程
 scripts/                      打包、证书/密钥/清单签名、CI 版 NSH 安装、死链检查、E2E 测试
-.github/workflows/            ci.yml、release.yml、pages.yml
+.github/workflows/            ci.yml、release.yml、pages.yml、release-cache.yml
 website/                      VitePress 中文优先双语官网（默认中文在 `/`，英文在 `/en/`，base `/nori/`）
 docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screenshots/、验收记录
 ```
@@ -220,7 +220,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 
 ## CI 与发布流水线
 
-- **CI**（`.github/workflows/ci.yml`，`windows-latest`）：并行运行三个 job——`windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）、`windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）以及仅非 PR 运行的 `windows-release-runner`（预热 release runner 缓存）。各 job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时），CI 不使用任何国内镜像。
+- **CI**（`.github/workflows/ci.yml`）：PR（仅 `base=main`、非 draft，新提交自动取消旧运行）与 `main` push 先由轻量 `changes` job 按改动路径分类。仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才并行运行 `windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）与 `windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）。各 Windows job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时）；PR 只读缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入，`workflow_dispatch` 可强制运行全部 job。`release-cache.yml` 独立负责在依赖/打包/发布工作流变更 push 到 `main` 或手动触发时预热 release runner 缓存，PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
 ## v0.1.11 已知限制（如实披露）
