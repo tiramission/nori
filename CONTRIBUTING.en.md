@@ -60,8 +60,19 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_
 - `scripts/test-update-e2e.ps1` runs five local end-to-end update scenarios over `http://127.0.0.1` (success with `data/` preservation, tampered zip rejection, forged signature rejection, simulated copy failure rollback, mirror fallback).
 - `website/` contains the bilingual VitePress documentation and landing page (`npm run build` inside `website/`, then `node scripts/check-links.mjs`).
 
+## Issue & PR Management (starting with 0.2.x)
+
+Starting with 0.2.x, every feature, fix, investigation and release preparation is tracked by an issue first, and merged into `main` through a branch and Pull Request. Do not push feature commits directly to `main`.
+
+- **Milestones**: `v0.2.0` (terminal compatibility & input quality), `v0.2.1` (workspaces, multi-window & update verification), `v0.2.2` (IME details & Quake), `v0.2.3` (conditional Sixel/Kitty & ligature spikes). Each milestone has a `[Tracking]` issue summarizing scope and release exit criteria.
+- **Labels**: priorities `p0` / `p1` / `p2`; areas `terminal` / `workspace` / `input` / `ci` / `docs` / `security`; types reuse `bug` / `enhancement` / `documentation`; investigations add `spike`. Create new issues from the templates and attach the matching milestone.
+- **Branch names**: `feat/<issue-or-topic>`, `fix/<issue-or-topic>`, `docs/<topic>`, `chore/<topic>`. Keep one branch focused on one thing and commit in small steps.
+- **Pull Requests**: fill in the PR template summary, `Closes #N` (or `Refs #N`) links and verification results. Issues are closed automatically when the PR merges. PRs merge after the required `windows-rust` and `windows-nsh` checks pass, and the head branch is deleted on merge.
+- **Versions & releases**: version numbers (`nsh.json`, `Cargo.toml`, `website/package.json`) are bumped together only in the release PR; a `vX.Y.Z` tag triggers the Release workflow. Feature PRs never modify already-published tags/Releases.
+
 ## Pull Requests
 
-- Keep changes focused and well-tested. Update `CHANGELOG.md` (`Unreleased` section for changes after `0.1.0`).
-- Ensure `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `nsh check`, `nsh build`, and `nsh test App.test.tsx` all pass before requesting review.
-- Document non-obvious architectural decisions as new ADRs in `docs/DECISIONS.md`.
+- Keep changes focused and well-tested. Update `CHANGELOG.md` (`Unreleased` section for changes after the latest release) and sync `CHANGELOG.en.md`.
+- Ensure `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `nsh check`, `nsh build`, and `nsh test App.test.tsx --headless` all pass before requesting review.
+- Document non-obvious architectural decisions as new ADRs in `docs/DECISIONS.md` (and sync `docs/DECISIONS.en.md`).
+- UI changes require regenerating real screenshots with `NativeShot.test.tsx` and syncing `website/public/screenshots/` and `website/public/og-image.png`; never fake or hand-edit screenshots.

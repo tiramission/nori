@@ -1,0 +1,52 @@
+name: 功能建议
+description: 提出新功能、体验改进或终端兼容性需求
+title: "[feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        路线图与里程碑见官网 Roadmap 页面与 GitHub Milestones。提交前请先确认没有重复 issue。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 描述具体使用场景与当前受阻之处，而不是直接跳到实现方案。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 期望的交互、配置项、协议支持或行为；可以列出可接受的最小范围。
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 主要领域
+      options:
+        - 终端核心 / VT 协议 / 渲染
+        - 输入 / 键盘 / IME / 编码
+        - 工作区 / 多窗口 / 标签
+        - 设置 / 主题 / 可访问性
+        - 更新 / 安装 / 构建与 CI
+        - 文档 / 官网
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案与取舍
+      description: 是否考虑过其他做法？有没有兼容性、安全或性能上的顾虑？
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 issue 与 Roadmap，确认没有重复。
+          required: true
+        - label: 该建议符合 Nori 的产品边界（原生 Win32/Direct2D、不做 Electron/WebView2、不做强制云账号、不替代 Shell）。
+          required: true

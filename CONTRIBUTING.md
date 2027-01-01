@@ -67,6 +67,16 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_
 - `website/`：中文优先 VitePress 官网与首页（在 `website/` 内 `npm run build`，回到根目录运行 `node scripts/check-links.mjs`）。
 - `scripts/check-links.mjs`：离线检查页面、canonical/hreflang、版本一致性、资产与死链，构建官网后必须通过。
 
+## Issue 与 PR 管理（0.2.x 起）
+
+从 0.2.x 开始，所有功能、修复、调研和发布准备都先用 issue 跟踪，再由分支与 Pull Request 合入 `main`，不直接向 `main` 推送功能提交。
+
+- **里程碑**：`v0.2.0`（终端兼容性与输入质量）、`v0.2.1`（工作区、多窗口与更新验证）、`v0.2.2`（输入细节与 Quake）、`v0.2.3`（Sixel/Kitty 与连字条件项）。每个里程碑有 `[Tracking]` issue 汇总范围与发布出口。
+- **标签**：优先级 `p0` / `p1` / `p2`，领域 `terminal` / `workspace` / `input` / `ci` / `docs` / `security`，类型沿用 `bug` / `enhancement` / `documentation`，调研加 `spike`。新 issue 请从模板创建并挂到对应里程碑。
+- **分支命名**：`feat/<issue或主题>`、`fix/<issue或主题>`、`docs/<主题>`、`chore/<主题>`；一个分支只做一件事，必要时在分支内小步提交。
+- **提交 PR**：PR 模板必须填写概述、`Closes #N`（或 `Refs #N`）与验证结果；需要关闭的 issue 在 PR 合并后自动关闭。PR 通过 `windows-rust` 与 `windows-nsh` 两个必需状态检查后合并，合并后自动删除 head branch。
+- **版本与发布**：版本号（`nsh.json`、`Cargo.toml`、`website/package.json`）只在发布 PR 中统一更新；tag `vX.Y.Z` 触发 Release workflow。0.2.x 的功能 PR 不修改已发布 tag/Release。
+
 ## 提交 Pull Request
 
 - 保持改动聚焦并有测试。更新 `CHANGELOG.md`（新版本节或 `Unreleased`）并同步 `CHANGELOG.en.md`。
