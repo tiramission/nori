@@ -27,7 +27,7 @@
 - **#17 连字与固定字符网格（0.2.x 不启用，后移 0.3.x）**：`scripts/spike/ligature-probe.tsx` 在真实 Canvas 实测 Consolas / Cascadia Code / Cascadia Mono（14px）：单格 7.7px，`==` 15.4、`===` 23.1、`->` 15.4、`==>` 23.1、`!=` 15.4、`&&` 15.4、`:::` 23.1，所有样本宽度比 1.0000；NSH Canvas 字体 API 无 `font-feature-settings` / `liga` / `calt` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全部基于格坐标。测量数据、备选方案与 0.3.x 前置条件见 `docs/spike/17-ligatures-grid-alignment.md`。
 - **不交付半成品**：不修改 VT 解析器与终端绘制路径，不新增受限实验开关。
 
-## 里程碑：v0.2.4 Quake 与全局材质修复、托盘单实例、Markdown 更新说明（待发布）
+## 里程碑：v0.2.4 Quake 与全局材质修复、托盘单实例、Markdown 更新说明（已发布）
 
 - 通过 GitHub Issue 与 PR 推进：#36–#40（#41 已随 v0.2.3 关闭）；ADR-040。
 - **#36 Quake 收起按钮**：`toggleQuakeWindow()` 按可见性切换，不再要求 Quake 同时持有焦点；设置页测试按钮或焦点在主窗口时也能收起可见面板。真实 Windows target 用例增加失焦后可收起断言。
@@ -39,18 +39,18 @@
 
 - Rust（`ext/nori-native`）：`cargo test --lib` **89 passed / 0 failed / 1 ignored**；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
 - `nsh check --format json`：`ok=true`、`errors=0`、`warnings=0`。
-- `nsh test App.test.tsx --headless`：**17 passed**；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板、v2 多窗口恢复与关闭隔离）。
+- `nsh test App.test.tsx --headless`：**17 passed**；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板含 v0.2.4 失焦收起与 `exit` 关闭重建断言、v2 多窗口恢复与关闭隔离）。
 - 探针 `scripts/spike/ligature-probe.test.tsx`：在真实 Windows target 通过并输出实测 JSON（约 3m7s）。
 - 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.4 未重新生成截图）。
-- 官网：`npm --prefix website run build` 通过（8.47s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、992 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
+- 官网：`npm --prefix website run build` 通过（v0.2.4 为 17.59s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、996 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
 - 版本号在发布 PR 统一更新为 `0.2.4`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
 
 ## CI 与发布验收
 
-- PR CI：#33（v0.2.1，run 53106506607）与 #34（v0.2.2，run 53107482139）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）。
-- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）同样成功，10 个资产齐全。历史 tag 与 Release 不做任何改写。
+- PR CI：#33（v0.2.1，run 53106506607）、#34（v0.2.2，run 53107482139）与 #42（v0.2.4，run 53139581393）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）；#42 以 squash 合并为 `0e79052`。
+- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）与 tag `v0.2.4` 的 Release 工作流（run 53140394634）均成功，`gh release view v0.2.4` 确认已发布且 10 个资产齐全；`latest.json` 线上解析版本 `0.2.4`，Pages 部署成功且官网 roadmap 已含 v0.2.4。历史 tag 与 Release 不做任何改写。
 - **MSIX 更新验证边界（如实披露）**：原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除；本机非管理员会话仍无法执行真实 `Add-AppxPackage` 信任步骤。应用内自更新依赖 Windows 官方部署 API 与签名校验，发布说明如实标注本机未完成真实 MSIX 安装验收。
-- 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证。
+- 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证；v0.2.4 真实 Windows 11 Mica 视觉与托盘点击同样保留为手工验收项。
 
 ## 已知限制（如实记录）
 
