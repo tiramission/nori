@@ -173,18 +173,44 @@ test("quake panel opens as a top-anchored borderless window, toggles visibility 
   const st: any = await bridge("state");
   expect(st.windows.map((w: any) => w.id)).not.toContain("quake");
 
-  await bridge("hideQuake", {});
-  await a.wait(500);
-  const hidden: any = await bridge("quakeState");
-  expect(hidden.visible).toBe(false);
-  const qsHidden = a.window("quake").state();
-  expect(!qsHidden || qsHidden.visible === false).toBe(true);
+  // Regression: focusing another window (e.g. clicking the Settings test
+  // button) leaves Quake visible but unfocused; toggling must still dismiss it.
+  await bridge("focusWindow", { id: "main" });
+  await a.wait(300);
+  const qsUnfocused = a.window("quake").state();
+  expect(qsUnfocused?.visible).toBe(true);
+  expect(qsUnfocused?.focused).toBe(false);
+  const hiddenByToggle: any = await bridge("toggleQuake", {});
+  await a.wait(400);
+  expect(hiddenByToggle.visible).toBe(false);
+  const qsAfterToggle = a.window("quake").state();
+  expect(!qsAfterToggle || qsAfterToggle.visible === false).toBe(true);
 
   const shown2: any = await bridge("toggleQuake", {});
   await a.wait(600);
   expect(shown2.visible).toBe(true);
   await bridge("toggleQuake", {});
   await a.wait(400);
+
+  // Typing `exit` in the Quake shell closes the panel and resets its workspace;
+  // the next invocation opens a fresh shell.
+  const shown3: any = await bridge("showQuake", {});
+  await a.wait(600);
+  expect(shown3.visible).toBe(true);
+  await bridge("exec", { windowId: "quake", text: "exit" });
+  for (let i = 0; i < 25; i++) {
+    await a.wait(200);
+    if (!a.windowIds().includes("quake")) break;
+  }
+  expect(a.windowIds()).not.toContain("quake");
+  const afterExit: any = await bridge("quakeState");
+  expect(afterExit.visible).toBe(false);
+  const fresh: any = await bridge("showQuake", {});
+  await a.wait(600);
+  expect(fresh.visible).toBe(true);
+  expect(a.windowIds()).toContain("quake");
+  const freshSnap: any = await bridge("state", { windowId: "quake" });
+  expect(freshSnap.tabs.length).toBeGreaterThanOrEqual(1);
 
   await bridge("setConfig", { patch: { quakeEnabled: false } });
   await a.wait(500);

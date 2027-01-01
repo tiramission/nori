@@ -79,6 +79,14 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **连字（#17，0.2.x 不启用，后移 0.3.x）**：`scripts/spike/ligature-probe.tsx` 在真实 Canvas 实测 Consolas / Cascadia Code / Cascadia Mono 14px 下单格 7.7px，`==`/`->`/`!=`/`&&` 均为 15.4，`===`/`==>`/`:::` 均为 23.1，全部样本宽度比为 1.0000；NSH 无 `font-feature-settings` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全用格坐标，强行启用会破坏对齐。证据见 `docs/spike/17-ligatures-grid-alignment.md`。
 - **不交付半成品**：不修改 VT 解析器与终端绘制路径，不新增受限实验开关；两个方向待上游 NSH 暴露所需能力后在 0.3.x 重新评估。
 
+## v0.2.4 — Quake、全局材质与托盘修复（2027-01-01）
+
+- **Quake 收起与退出（#36、#37）**：收起按钮按窗口可见性切换，不再要求 Quake 同时持有焦点；Quake 工作区内全部 Shell 退出后自动关闭面板并清理工作区，再次呼出重建全新 Shell。
+- **Mica 全局材质（#38）**：切换窗口背景材质时显式向主窗口、Quake 与所有次级窗口同步原生 backdrop，终端 canvas 随 `transparentBackground` 重绘，终端正文也透出全局材质且切回实色不残留旧帧、不闪烁。
+- **托盘菜单与单实例（#39）**：`nsh.json` 启用 `singleInstance`，重复启动时唤起并聚焦已有主窗口；托盘 Lucide 图标菜单提供显示主窗口 / 隐藏主窗口 / 新建窗口 / 设置 / 退出 Nori；关闭主窗口仍退出进程，隐藏到托盘为显式操作并保持 Quake 热键可用。
+- **更新说明 Markdown（#40）**：关于页使用 NSH `TextView` Markdown 模式渲染 Release Notes（标题、列表、粗体、代码、链接、表格），可选中复制并限制滚动高度。
+- **验证**：`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 3 passed（补充失焦收起与 Quake 内 `exit` 关闭面板断言）；详见 ADR-040。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

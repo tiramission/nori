@@ -129,11 +129,17 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             }
         }
     });
+    // Repaint when the window material switches between solid and translucent:
+    // the canvas closure below subscribes to this prop, so the canvas background
+    // fill is skipped or restored without leaving a stale opaque frame.
+    let transparent_prop = props.transparent_background;
+
     let canvas_w = signal(0.0_f32);
     let canvas_h = signal(0.0_f32);
     view().w_full().h_full().overflow_hidden().child(
         canvas(move || -> Painter {
             tick.get(); // reactive subscription to redraw ticks
+            let _ = transparent_prop.get(); // repaint on material transparency change
             // Track canvas layout size so recording runs once size is known and on resize.
             let _cw = canvas_w.get();
             let _ch = canvas_h.get();

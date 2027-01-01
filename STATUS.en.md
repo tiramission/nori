@@ -27,20 +27,28 @@ This file tracks verified milestone and acceptance evidence for **Nori 0.2.x** (
 - **#17 Ligatures on the fixed character grid (not enabled in 0.2.x, deferred to 0.3.x)**: `scripts/spike/ligature-probe.tsx` measured on real Canvas at 14px with Consolas / Cascadia Code / Cascadia Mono: cell 7.7px, `==` 15.4, `===` 23.1, `->` 15.4, `==>` 23.1, `!=` 15.4, `&&` 15.4, `:::` 23.1 — every sample width ratio 1.0000; NSH Canvas font APIs expose no `font-feature-settings` / `liga` / `calt` switch, `surface.rs` positions runs at fixed `start * cell_w`, and cursor/selection/search/IME all use cell coordinates. Measurements, alternatives and 0.3.x prerequisites in `docs/spike/17-ligatures-grid-alignment.md`.
 - **No half-finished delivery**: the VT parser and terminal painting path are untouched and no constrained experimental switch is added.
 
-## Local verification (0.2.1–0.2.3)
+## Milestone: v0.2.4 Quake and global material fixes, tray single instance, Markdown release notes (pending release)
+
+- Tracked via GitHub Issues and PRs: #36–#40 (#41 was closed with v0.2.3); ADR-040.
+- **#36 Quake hide button**: `toggleQuakeWindow()` toggles by visibility without requiring focus; the Settings test button or focus on the main window can hide a visible panel. The real Windows target case asserts hiding while unfocused.
+- **#37 Quake `exit` closes the panel**: when `refreshMetas()` sees every leaf in the Quake workspace has exited and is not running, it closes the panel and cleans sessions/workspace; the next summon creates a fresh workspace and shell. The real Windows target case runs `exit`, verifies the panel closes and can be summoned again.
+- **#38 global Mica material**: runtime material changes explicitly call `WindowRef.set({ backdrop })` on the main window, Quake and all secondary windows, and new windows receive the current material on registration; the `TerminalSurface` canvas subscribes to `transparentBackground` and repaints so the terminal body reveals global material without stale frames when switching back to solid.
+- **#39 tray menu and single instance**: `nsh.json` enables `singleInstance`; `reopen`/`secondInstance` focus the existing main window; `src/tray.ts` provides a Lucide-icon tray menu (Show main window / Hide main window / New window / Settings / Quit Nori); closing the main window still quits via `lastWindowClosed`, hiding to tray is explicit and keeps Quake hotkeys active.
+- **#40 Markdown release notes**: About renders Release Notes with NSH `TextView` Markdown mode (headings, lists, bold, code, links, tables), selectable/copyable with a bounded scroll height.
+## Local verification (0.2.1–0.2.4)
 
 - Rust (`ext/nori-native`): `cargo test --lib` **89 passed / 0 failed / 1 ignored**; `cargo fmt --all -- --check` passed; `cargo clippy --all-targets -- -D warnings` passed with 0 warnings.
 - `nsh check --format json`: `ok=true`, `errors=0`, `warnings=0`.
 - `nsh test App.test.tsx --headless`: **17 passed**; `WorkspaceFeatures.test.tsx`: **3 passed**; `DesktopFeatures.test.tsx --target windows --headless`: **3 passed** (secondary window/cross-window tab move, Quake panel, v2 multi-window restore and close isolation).
 - Probe `scripts/spike/ligature-probe.test.tsx`: passed on the real Windows target and emitted measured JSON (about 3m7s).
-- Screenshots: website screenshots and `og-image.png` remain the v0.2.2 assets (not regenerated for v0.2.3).
+- Screenshots: website screenshots and `og-image.png` remain the v0.2.2 assets (not regenerated for v0.2.4).
 - Website: `npm --prefix website run build` passed (8.47s); `node scripts/check-links.mjs` passed — **24 HTML pages, 992 href/src attributes (553 internal targets)**, canonical/hreflang/asset/anchor/version assertions green.
-- Version numbers in the release PR are bumped together to `0.2.3`: `nsh.json`, `ext/nori-native/Cargo.toml`, `ext/nori-native/Cargo.lock`, `nsh.lock`, `website/package.json`, `website/package-lock.json`, `src/store.ts`, `scripts/verify-local-packages.ps1` and screenshot fixtures.
+- Version numbers in the release PR are bumped together to `0.2.4`: `nsh.json`, `ext/nori-native/Cargo.toml`, `ext/nori-native/Cargo.lock`, `nsh.lock`, `website/package.json`, `website/package-lock.json`, `src/store.ts`, `scripts/verify-local-packages.ps1` and screenshot fixtures.
 
 ## CI & release acceptance
 
 - PR CI: #33 (v0.2.1, run 53106506607) and #34 (v0.2.2, run 53107482139) all checks passed (`windows-rust`, `windows-nsh-check`, `windows-nsh-test` and aggregate `windows-nsh`).
-- Release: tag `v0.2.1` Release workflow (run 53107187644) succeeded; `gh release view v0.2.1` confirms published with 10 assets (`latest.json`, `latest.json.sig`, `Nori-0.2.1-setup.exe`, `Nori-0.2.1-windows-x86_64.msix`, `Nori-0.2.1-windows-x86_64.zip`, `Nori-portable.zip`, `Nori-setup.exe`, `Nori.cer`, `Nori.msix`, `SHA256SUMS.txt`); tag `v0.2.2` Release workflow (run 53108140840) also succeeded and `gh release view v0.2.2` confirms published with 10 assets. Historical tags and Releases are never modified.
+- Release: tag `v0.2.1` Release workflow (run 53107187644) succeeded; `gh release view v0.2.1` confirms published with 10 assets (`latest.json`, `latest.json.sig`, `Nori-0.2.1-setup.exe`, `Nori-0.2.1-windows-x86_64.msix`, `Nori-0.2.1-windows-x86_64.zip`, `Nori-portable.zip`, `Nori-setup.exe`, `Nori.cer`, `Nori.msix`, `SHA256SUMS.txt`); tag `v0.2.2` Release workflow (run 53108140840) also succeeded and `gh release view v0.2.2` confirms published with 10 assets; tag `v0.2.3` Release workflow (run 53114485218) succeeded and `gh release view v0.2.3` confirms published with 10 assets. Historical tags and Releases are never modified.
 - **MSIX update verification boundary (disclosed)**: the former MSIX Update E2E workflow and script were removed in v0.2.3; this local non-elevated session still cannot complete the real `Add-AppxPackage` trust step. In-app self-update relies on the Windows deployment API and signature verification; release notes disclose that local real-install acceptance was not completed.
 - Manual boundaries follow 0.2.2: real Microsoft Pinyin `WM_IME_COMPOSITION` and visual candidate position, multi-monitor and real keyboard hotkey conflicts, and hide-on-blur desktop interaction cannot be replaced by unattended automation; checklist in `docs/IME.md` and ADR-038, not claimed as automatically verified.
 

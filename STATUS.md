@@ -27,20 +27,28 @@
 - **#17 连字与固定字符网格（0.2.x 不启用，后移 0.3.x）**：`scripts/spike/ligature-probe.tsx` 在真实 Canvas 实测 Consolas / Cascadia Code / Cascadia Mono（14px）：单格 7.7px，`==` 15.4、`===` 23.1、`->` 15.4、`==>` 23.1、`!=` 15.4、`&&` 15.4、`:::` 23.1，所有样本宽度比 1.0000；NSH Canvas 字体 API 无 `font-feature-settings` / `liga` / `calt` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全部基于格坐标。测量数据、备选方案与 0.3.x 前置条件见 `docs/spike/17-ligatures-grid-alignment.md`。
 - **不交付半成品**：不修改 VT 解析器与终端绘制路径，不新增受限实验开关。
 
-## 本地验证（0.2.1–0.2.3）
+## 里程碑：v0.2.4 Quake 与全局材质修复、托盘单实例、Markdown 更新说明（待发布）
+
+- 通过 GitHub Issue 与 PR 推进：#36–#40（#41 已随 v0.2.3 关闭）；ADR-040。
+- **#36 Quake 收起按钮**：`toggleQuakeWindow()` 按可见性切换，不再要求 Quake 同时持有焦点；设置页测试按钮或焦点在主窗口时也能收起可见面板。真实 Windows target 用例增加失焦后可收起断言。
+- **#37 Quake 内 `exit` 关闭面板**：`refreshMetas()` 发现 Quake 工作区全部 leaf 已退出且非运行态时关闭面板、清理会话与工作区；下次呼出重新创建工作区与 Shell。真实 Windows target 用例执行 `exit` 验证面板关闭并可重新呼出。
+- **#38 Mica 全局材质**：运行时切换材质显式对主窗口、Quake 与全部次级窗口调用 `WindowRef.set({ backdrop })`，新窗口注册时补上当前材质；`TerminalSurface` canvas 订阅 `transparentBackground` 并重绘，终端正文透出全局材质且切回实色不残留旧帧。
+- **#39 托盘菜单与单实例**：`nsh.json` 启用 `singleInstance`，`reopen`/`secondInstance` 聚焦已有主窗口；`src/tray.ts` 提供 Lucide 图标托盘菜单（显示主窗口 / 隐藏主窗口 / 新建窗口 / 设置 / 退出 Nori）；关闭主窗口仍按 `lastWindowClosed` 退出进程，隐藏到托盘为显式操作且保持 Quake 热键可用。
+- **#40 更新说明 Markdown**：关于页使用 NSH `TextView` Markdown 模式渲染 Release Notes（标题、列表、粗体、代码、链接、表格），可选中复制并限制滚动高度。
+## 本地验证（0.2.1–0.2.4）
 
 - Rust（`ext/nori-native`）：`cargo test --lib` **89 passed / 0 failed / 1 ignored**；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
 - `nsh check --format json`：`ok=true`、`errors=0`、`warnings=0`。
 - `nsh test App.test.tsx --headless`：**17 passed**；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板、v2 多窗口恢复与关闭隔离）。
 - 探针 `scripts/spike/ligature-probe.test.tsx`：在真实 Windows target 通过并输出实测 JSON（约 3m7s）。
-- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.3 未重新生成截图）。
+- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.4 未重新生成截图）。
 - 官网：`npm --prefix website run build` 通过（8.47s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、992 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
-- 版本号在发布 PR 统一更新为 `0.2.3`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
+- 版本号在发布 PR 统一更新为 `0.2.4`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
 
 ## CI 与发布验收
 
 - PR CI：#33（v0.2.1，run 53106506607）与 #34（v0.2.2，run 53107482139）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）。
-- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全。历史 tag 与 Release 不做任何改写。
+- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）同样成功，10 个资产齐全。历史 tag 与 Release 不做任何改写。
 - **MSIX 更新验证边界（如实披露）**：原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除；本机非管理员会话仍无法执行真实 `Add-AppxPackage` 信任步骤。应用内自更新依赖 Windows 官方部署 API 与签名校验，发布说明如实标注本机未完成真实 MSIX 安装验收。
 - 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证。
 

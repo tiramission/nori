@@ -1,6 +1,6 @@
 import { Clipboard, Image, Scroll, Text, View, signal } from "nsh";
 import type { JSX } from "nsh";
-import { Input } from "nsh/base";
+import { Input, TextView } from "nsh/base";
 import { Term } from "nori-native";
 import iconSvg from "../assets/icon.svg";
 import {
@@ -280,8 +280,29 @@ export function AboutView() {
                 }}
               >
                 <Text style={{ fontSize: 11, color: U().textMuted, marginBottom: 5 }}>更新说明</Text>
-                <Scroll style={{ maxHeight: 140 }}>
-                  <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 18 }}>{updateState().notes}</Text>
+                <Scroll style={{ maxHeight: 180 }}>
+                  <TextView
+                    testID="update-notes-markdown"
+                    markdown={updateState().notes || ""}
+                    selectable
+                    options={{ math: false, html: false }}
+                    style={{ width: "100%" }}
+                    styles={{
+                      root: { fontSize: 12, color: U().textSecondary, lineHeight: 19 },
+                      paragraph: { marginTop: 4, marginBottom: 4 },
+                      heading: { color: U().text, fontWeight: "700", marginTop: 8, marginBottom: 4 },
+                      heading1: { fontSize: 15, lineHeight: 20 },
+                      heading2: { fontSize: 14, lineHeight: 19 },
+                      heading3: { fontSize: 13, lineHeight: 18 },
+                      heading4: { fontSize: 12, lineHeight: 18 },
+                      list: { marginTop: 3, marginBottom: 4 },
+                      listItem: { marginTop: 1, marginBottom: 1 },
+                      code: { fontFamily: monoFont, fontSize: 11, color: U().text },
+                      codeBlock: { fontFamily: monoFont, fontSize: 11, color: U().text },
+                      link: { color: U().accent },
+                      strong: { color: U().text, fontWeight: "700" },
+                    }}
+                  />
                 </Scroll>
               </View>
             ) : null}

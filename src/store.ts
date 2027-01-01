@@ -1,5 +1,5 @@
 import { Clipboard, colorScheme, computed, setColorScheme, signal } from "nsh";
-import { GlobalShortcut, Window, currentWindow, displays, focusedWindow } from "nsh/desktop";
+import { Application, GlobalShortcut, Tray, Window, currentWindow, displays, focusedWindow } from "nsh/desktop";
 import type { Signal } from "nsh";
 import type { WindowMode, WindowRef } from "nsh/desktop";
 import { Term } from "nori-native";
@@ -109,7 +109,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.3",
+      version: "0.2.4",
       systemDark: true,
       backdropSupported: true,
     };
@@ -119,7 +119,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.3";
+export const appVersion = initialCs.version || "0.2.4";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -177,6 +177,21 @@ export const windowBackdropAttr = signal<WindowBackdropAttr>(initialBackdropAttr
 export const materialActive = signal<boolean>(initialBackdropAttr !== "none");
 let backdropTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Push the current backdrop attribute to every open native window, so
+ * windows opened imperatively (Quake, secondary windows) and the main window
+ * always follow material settings immediately. */
+function applyNativeBackdrop(attr: WindowBackdropAttr): void {
+  for (const w of windowRefs.values()) {
+    try { w.set({ backdrop: attr }); } catch { /* window closed */ }
+  }
+}
+
+function setWindowBackdropAttr(attr: WindowBackdropAttr): void {
+  if (windowBackdropAttr() === attr) return;
+  windowBackdropAttr.set(attr);
+  applyNativeBackdrop(attr);
+}
+
 /**
  * Apply a material change in two steps so the window never flashes:
  * - solid → material: attach the DWM backdrop while surfaces are still opaque,
@@ -191,7 +206,7 @@ function applyWindowBackdropTarget(target: WindowBackdropAttr): void {
     backdropTransitionTimer = undefined;
   }
   if (target !== "none") {
-    if (windowBackdropAttr() !== target) windowBackdropAttr.set(target);
+    if (windowBackdropAttr() !== target) setWindowBackdropAttr(target);
     if (!materialActive()) {
       backdropTransitionTimer = setTimeout(() => {
         backdropTransitionTimer = undefined;
@@ -206,10 +221,10 @@ function applyWindowBackdropTarget(target: WindowBackdropAttr): void {
     if (wasMaterial) {
       backdropTransitionTimer = setTimeout(() => {
         backdropTransitionTimer = undefined;
-        windowBackdropAttr.set("none");
+        setWindowBackdropAttr("none");
       }, 60);
     } else {
-      windowBackdropAttr.set("none");
+      setWindowBackdropAttr("none");
     }
   }
 }
@@ -500,11 +515,35 @@ export function toggleQuakeWindow(): void {
     return;
   }
   try {
+    // Use visibility only: clicking the Settings test button (or any other
+    // window) moves focus away from the Quake panel, so requiring focus here
+    // made a visible Quake window impossible to dismiss from Settings.
     const st = w.state();
-    if (st && st.visible && st.focused) hideQuakeWindow();
+    const visible = st ? st.visible : quakeVisible();
+    if (visible) hideQuakeWindow();
     else showQuakeWindow();
   } catch {
-    showQuakeWindow();
+    if (quakeVisible()) hideQuakeWindow();
+    else showQuakeWindow();
+  }
+}
+
+/** Close and reset the Quake panel after every shell in it exited (typing `exit`). */
+function closeQuakeAfterExit(): void {
+  quakeVisible.set(false);
+  const w = windowRefs.get("quake");
+  windowRefs.delete("quake");
+  const ws = workspaces.get("quake");
+  if (ws) {
+    for (const t of ws.tabs()) {
+      for (const l of collectLeaves(t.tree)) {
+        try { Term.closeSession(l.sessionId); } catch { /* already gone */ }
+      }
+    }
+    workspaces.delete("quake");
+  }
+  if (w) {
+    try { w.close(); } catch { /* already closed */ }
   }
 }
 
@@ -809,6 +848,16 @@ export function refreshMetas(): void {
     next[id] = safeParse<MetaInfo>(Term.metaJson(id), { exists: false, running: false, exitCode: -1 });
   }
   metas.set(next);
+  // Quake is a transient drop-down: once its shell exits (`exit`, Ctrl+D or a
+  // crash), close the panel and drop the workspace so the next hotkey press
+  // starts a clean shell instead of showing the exited overlay.
+  const quakeWs = workspaces.get("quake");
+  if (quakeWs) {
+    const leaves = quakeWs.tabs().flatMap((t) => collectLeaves(t.tree));
+    if (leaves.length > 0 && leaves.every((l) => next[l.sessionId]?.exists && !next[l.sessionId]?.running)) {
+      closeQuakeAfterExit();
+    }
+  }
 }
 
 export function splitPane(dir: "row" | "column", profileId?: string, cwdOverride?: string): void {
@@ -1917,6 +1966,51 @@ export function closeAbout(): void {
   focusNonce.update((n) => n + 1);
 }
 
+/** Bring the main Nori window to front (tray click, reopen, second launch). */
+export function focusMainWindow(): void {
+  const w = windowRefs.get("main") ?? registeredMainWindow ?? WindowGetRef("main");
+  if (!w) return;
+  try {
+    w.show();
+    w.focus();
+  } catch { /* window closed */ }
+}
+
+/** Hide the main window to the tray while keeping Nori and its Quake hotkey alive. */
+export function hideMainWindowToTray(): void {
+  const w = windowRefs.get("main") ?? registeredMainWindow ?? WindowGetRef("main");
+  if (!w) return;
+  try {
+    w.hide();
+  } catch { /* window closed */ }
+}
+
+/** Tray: open Settings in the main window. */
+export function openSettingsFromTray(): void {
+  focusMainWindow();
+  if (workspaces.has("main")) {
+    withWindow("main", () => openSettings());
+  } else {
+    try { openSettings(); } catch { /* no active workspace */ }
+  }
+}
+
+/** Tray: quit Nori explicitly, cleaning up every session, sibling and Quake window. */
+export function quitNori(): void {
+  try { Tray.set(null); } catch { /* tray unavailable */ }
+  quakeVisible.set(false);
+  const qw = windowRefs.get("quake");
+  windowRefs.delete("quake");
+  if (qw) {
+    try { qw.close(); } catch { /* already closed */ }
+  }
+  workspaces.delete("quake");
+  closeWindowCleanly("main");
+  if (!testWindowCloseHook) {
+    try { Application.quit(); } catch { /* fallback: last window closed quits */ }
+  }
+}
+
 export function dispatchAction(action: string): void {
   switch (action) {
     case "newTab": newTab(); break;
@@ -2085,8 +2179,12 @@ export function registerWindowFactory(factory: (id: string) => unknown): void {
 }
 
 export function registerWindowRef(id: string, w: WindowRef | null): void {
-  if (w) windowRefs.set(id, w);
-  else windowRefs.delete(id);
+  if (w) {
+    windowRefs.set(id, w);
+    try { w.set({ backdrop: windowBackdropAttr() }); } catch { /* window not ready or test stub */ }
+  } else {
+    windowRefs.delete(id);
+  }
 }
 
 export function windowRefFor(id: string): WindowRef | null {
