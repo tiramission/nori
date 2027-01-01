@@ -49,6 +49,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **TSX 负责壳**：标签栏、分屏容器、命令面板、回滚搜索栏、设置中心、欢迎卡片、右键菜单、关闭确认框、关于/更新视图全部用 TSX + NSH 的 `signal` / `computed` / `effect` / `mount` 编写（不是 React DOM，不写 `useState`），并统一复用 `src/ui.tsx` 中的按钮、图标按钮、徽标、键帽、开关与对比度工具。
 - **Rust `nshm` 负责核**（`ext/nori-native`，crate `nori-native`）：ConPTY（`CreatePseudoConsole` 返回 `0x80070006` 等失败时自动回退重定向管道）、VT500/xterm 解析、屏幕网格、回滚缓冲、脏行合并、宽字符处理、GBK/CP936 ↔ UTF-8 编解码、键盘/鼠标输入编码与缓冲搜索全部在原生线程完成。
 - **批量快照渲染**：Rust 读线程在后台解析输出并按帧预算合并刷新，`TerminalSurface` 原生组件绘制网格文本与属性，不做逐字符跨 JS 桥通信。
+- **v0.2.0 P0 终端协议**：OSC 133 语义提示符与退出码/提示符跳转、OSC 8 超链接悬停与 `Ctrl+单击` 确认打开、DEC 1004 焦点上报与 DEC 2026 同步输出、框线/块元素矢量绘制、Auto 编码滑窗评分、NSH `windowControl` 窗口按钮与 Win11 Snap Layouts、全屏沉浸模式、OSC 52 剪贴板写入策略（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-035）。
 
 ## 核心特性
 
@@ -204,7 +205,7 @@ ext/nori-native/              Rust nshm 扩展（crate nori-native）
   src/config.rs, paths.rs     配置校验/原子落盘、portable.flag 与 MSIX LocalCache 物理路径解析
   src/updater.rs              清单验签、SHA256、下载器、替换/回滚与 Inno/进程内 MSIX 部署流程
 scripts/                      打包、证书/密钥/清单签名、CI 版 NSH 安装、死链检查、E2E 测试
-.github/workflows/            ci.yml、release.yml、pages.yml
+.github/workflows/            ci.yml、release.yml、pages.yml、release-cache.yml
 website/                      VitePress 中文优先双语官网（默认中文在 `/`，英文在 `/en/`，base `/nori/`）
 docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screenshots/、验收记录
 ```
@@ -220,7 +221,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 
 ## CI 与发布流水线
 
-- **CI**（`.github/workflows/ci.yml`，`windows-latest`）：并行运行三个 job——`windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）、`windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）以及仅非 PR 运行的 `windows-release-runner`（预热 release runner 缓存）。各 job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时），CI 不使用任何国内镜像。
+- **CI**（`.github/workflows/ci.yml`）：PR（仅 `base=main`、非 draft，新提交自动取消旧运行）与 `main` push 先由轻量 `changes` job 按改动路径分类。仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才并行运行 `windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）与 `windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）。各 Windows job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时）；PR 只读缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入，`workflow_dispatch` 可强制运行全部 job。`release-cache.yml` 独立负责在依赖/打包/发布工作流变更 push 到 `main` 或手动触发时预热 release runner 缓存，PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
 ## v0.1.11 已知限制（如实披露）

@@ -52,6 +52,8 @@ export interface AppConfig {
   windowOpacity: number;
   /** Window background material: "solid" (default), "mica" or "mica-alt". */
   windowBackdrop: string;
+  /** OSC 52 clipboard write policy: "allow" (default) or "deny". */
+  clipboardWrite?: string;
   keybindings: Record<string, string>;
 }
 
@@ -145,6 +147,8 @@ export interface MetaInfo {
   scrollbackLen?: number;
   usingAlt?: boolean;
   outputBytes?: number;
+  lastExitCode?: number | null;
+  synchronizedOutput?: boolean;
   encoding?: string;
   transport?: string;
   profileId?: string;

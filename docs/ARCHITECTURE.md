@@ -31,10 +31,12 @@ ext/nori-native/src/
   paths.rs                     AppPaths（便携 vs 标准模式）与纯路径解析逻辑
   config.rs                    AppConfig / Profile、默认值、损坏配置恢复、原子 JSON 落盘与 sanitize
   palette.rs                   内置调色板与 WCAG AA 对比度单测
-  grid.rs                      Cell / Row / Grid（主/副屏、回滚环、光标、SGR、宽字符、reflow、选区、搜索）
-  vt.rs                        流式 VT/ANSI 状态机（Ground/ESC/CSI/OSC/DCS…），OSC 0/2/7/9;9/52/8
-  encoding.rs                  UTF-8 流式解码、GBK (CP936)、自动检测、输入编码
-  keys.rs                      键盘与鼠标转义序列编码（xterm 修饰键、SGR 鼠标）
+  grid.rs                      Cell / Row / Grid（主/副屏、回滚环、光标、SGR、宽字符、reflow、选区、搜索、OSC 133 提示符标记、OSC 8 链接表、DEC 2026 同步输出）
+  vt.rs                        流式 VT/ANSI 状态机（Ground/ESC/CSI/OSC/DCS…），OSC 0/2/7/9;9/52/8/133
+  boxdraw.rs                   U+2500–U+259F 框线/块元素矢量矩形几何
+  links.rs                     外部 URL 安全校验（仅 http/https/mailto）
+  encoding.rs                  UTF-8 流式解码、GBK (CP936)、Auto 滑窗评分、输入编码
+  keys.rs                      键盘与鼠标转义序列编码（xterm 修饰键、SGR 鼠标、DEC 1004 焦点上报）
   pty.rs                       Windows ConPTY 启动/读写/调整大小、回退管道、进程树快照与终止、Shell 探测
   engine.rs                    会话注册表、读线程与帧预算脏行快照、搜索/选区/粘贴队列与预览格式化
   term.rs                      Term 原生模块 API（会话创建、写入、元数据、缓冲区导出等）

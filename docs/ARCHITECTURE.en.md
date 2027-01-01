@@ -28,10 +28,12 @@ ext/nori-native/src/
   paths.rs                     AppPaths (portable vs standard), pure resolution logic
   config.rs                    AppConfig / Profile, defaults, corrupt-config recovery, atomic JSON save, sanitize
   palette.rs                   Built-in palettes + WCAG AA contrast unit tests
-  grid.rs                      Cell, Row, Grid (primary/alt, scrollback ring, cursor, SGR, wide chars, reflow, selection, search)
-  vt.rs                        Streaming VT/ANSI state machine (Ground/ESC/CSI/OSC/DCS...), OSC 0/2/7/9;9/52/8
-  encoding.rs                  UTF-8 streaming, GBK (CP936), Auto detection, input encoding
-  keys.rs                      Keyboard & mouse escape sequence encoding (xterm modifiers, SGR mouse)
+  grid.rs                      Cell, Row, Grid (primary/alt, scrollback ring, cursor, SGR, wide chars, reflow, selection, search, OSC 133 prompt marks, OSC 8 link table, DEC 2026 synchronized output)
+  vt.rs                        Streaming VT/ANSI state machine (Ground/ESC/CSI/OSC/DCS...), OSC 0/2/7/9;9/52/8/133
+  boxdraw.rs                   Vector rectangle geometry for U+2500–U+259F box/block elements
+  links.rs                     Safe external URL validation (http/https/mailto only)
+  encoding.rs                  UTF-8 streaming, GBK (CP936), Auto sliding-window scoring, input encoding
+  keys.rs                      Keyboard & mouse escape sequence encoding (xterm modifiers, SGR mouse, DEC 1004 focus reports)
   pty.rs                       Windows ConPTY spawn/read/write/resize, fallback pipes, process tree snapshot & termination, profile detection
   engine.rs                    Session registry, reader threads, frame-batched dirty snapshots, search/selection/paste queue, paste preview formatting
   term.rs                      Term native module API (session creation, write, metadata, buffer export, etc.)

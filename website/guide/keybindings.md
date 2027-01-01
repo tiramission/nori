@@ -25,7 +25,9 @@ Nori 默认内置 20 组快捷键，存放在 `config.json` 的 `keybindings` �
 | `zoomIn` | `Ctrl+Equal` | 增大字体字号 |
 | `zoomOut` | `Ctrl+Minus` | 减小字体字号 |
 | `zoomReset` | `Ctrl+0` | 字号恢复默认（14） |
-| `toggleFullscreen` | `Alt+Enter` | 切换窗口全屏 |
+| `toggleFullscreen` | `Alt+Enter` | 切换窗口全屏（全屏时 `Esc` 或右上角按钮退出） |
+| `previousPrompt` | `Ctrl+Shift+Up` | 跳转到上一个 OSC 133 提示符 |
+| `nextPrompt` | `Ctrl+Shift+Down` | 跳转到下一个 OSC 133 提示符 |
 
 ## 终端内部的按键编码
 

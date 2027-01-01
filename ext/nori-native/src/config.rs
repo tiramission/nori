@@ -116,12 +116,19 @@ pub struct AppConfig {
     /// (Windows 11 build 22621+ system backdrops through NSH's `backdrop` attribute).
     #[serde(default = "default_window_backdrop")]
     pub window_backdrop: String,
+    /// OSC 52 clipboard write policy: `"allow"` (default, compatible) or `"deny"`.
+    #[serde(default = "default_clipboard_write")]
+    pub clipboard_write: String,
     #[serde(default = "default_keybindings")]
     pub keybindings: BTreeMap<String, String>,
 }
 
+fn default_clipboard_write() -> String {
+    "allow".into()
+}
+
 pub fn default_keybindings() -> BTreeMap<String, String> {
-    let pairs: [(&str, &str); 20] = [
+    let pairs: [(&str, &str); 22] = [
         ("newTab", "ctrl+shift+t"),
         ("closePane", "ctrl+shift+w"),
         ("closeTab", "ctrl+shift+f4"),
@@ -142,6 +149,8 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("zoomOut", "ctrl+minus"),
         ("zoomReset", "ctrl+0"),
         ("toggleFullscreen", "alt+enter"),
+        ("previousPrompt", "ctrl+shift+up"),
+        ("nextPrompt", "ctrl+shift+down"),
     ];
     pairs
         .into_iter()
@@ -177,6 +186,7 @@ impl AppConfig {
             update_mirror_url: String::new(),
             window_opacity: default_opacity(),
             window_backdrop: default_window_backdrop(),
+            clipboard_write: default_clipboard_write(),
             keybindings: default_keybindings(),
         }
     }
@@ -202,6 +212,11 @@ impl AppConfig {
             "mica" => "mica",
             "mica-alt" | "mica_alt" | "micaalt" => "mica-alt",
             _ => "solid",
+        }
+        .into();
+        self.clipboard_write = match self.clipboard_write.trim().to_ascii_lowercase().as_str() {
+            "deny" | "off" | "block" | "false" => "deny",
+            _ => "allow",
         }
         .into();
         self.scrollback_lines = self.scrollback_lines.clamp(100, 200_000);
@@ -564,6 +579,26 @@ mod tests {
         empty.sanitize();
         assert!(!empty.profiles.is_empty());
         assert!(!empty.default_profile_id.is_empty());
+    }
+
+    #[test]
+    fn clipboard_write_policy_defaults_allows_and_sanitizes() {
+        let mut cfg = AppConfig::with_profiles(sample_profiles());
+        assert_eq!(cfg.clipboard_write, "allow");
+        assert_eq!(
+            cfg.keybindings.get("previousPrompt").map(String::as_str),
+            Some("ctrl+shift+up")
+        );
+        assert_eq!(
+            cfg.keybindings.get("nextPrompt").map(String::as_str),
+            Some("ctrl+shift+down")
+        );
+        cfg.clipboard_write = " deny ".into();
+        cfg.sanitize();
+        assert_eq!(cfg.clipboard_write, "deny");
+        cfg.clipboard_write = "bogus".into();
+        cfg.sanitize();
+        assert_eq!(cfg.clipboard_write, "allow");
     }
 
     #[test]

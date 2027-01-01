@@ -1,7 +1,9 @@
 //! Incremental ECMA-48 / VT100+ / xterm escape-sequence parser.
 //! Consumes UTF-8 bytes (after StreamDecoder) and mutates a `Grid`, emitting side-effect events.
 
-use crate::grid::{Grid, GridEvent};
+use crate::grid::{
+    Grid, GridEvent, PROMPT_COMMAND_END, PROMPT_INPUT_START, PROMPT_OUTPUT_START, PROMPT_START,
+};
 use base64::Engine;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -528,6 +530,7 @@ impl VtParser {
                 }
                 // All other OSC 9 notifications are intentionally ignored (never post OS toasts).
             }
+            "133" => parse_osc133(rest, grid),
             "8" => {
                 let uri = rest.split_once(';').map(|(_, u)| u).unwrap_or("");
                 grid.set_link(uri);
@@ -547,6 +550,44 @@ impl VtParser {
             }
             _ => {}
         }
+    }
+}
+
+/// OSC 133 shell integration: `A` prompt start, `B` input start, `C` output start,
+/// `D[;exit=<n>][;aid=<id>]` command end. Unknown sub-commands and malformed numbers are ignored.
+fn parse_osc133(rest: &str, grid: &mut Grid) {
+    let mut fields = rest.split(';');
+    let kind = fields.next().unwrap_or("").trim();
+    let mut exit: Option<i32> = None;
+    let mut aid: Option<String> = None;
+    for field in fields {
+        let field = field.trim();
+        if field.is_empty() {
+            continue;
+        }
+        if let Some((k, v)) = field.split_once('=') {
+            match k.trim().to_ascii_lowercase().as_str() {
+                "exit" => exit = v.trim().parse::<i32>().ok().map(|n| n.clamp(-255, 255)),
+                "aid" => {
+                    let clean: String = v.chars().filter(|c| !c.is_control()).collect();
+                    if !clean.is_empty() {
+                        aid = Some(clean);
+                    }
+                }
+                _ => {}
+            }
+        } else if exit.is_none()
+            && let Ok(n) = field.parse::<i32>()
+        {
+            exit = Some(n.clamp(-255, 255));
+        }
+    }
+    match kind {
+        "A" => grid.mark_prompt(PROMPT_START, None, aid),
+        "B" => grid.mark_prompt(PROMPT_INPUT_START, None, aid),
+        "C" => grid.mark_prompt(PROMPT_OUTPUT_START, None, aid),
+        "D" => grid.mark_prompt(PROMPT_COMMAND_END, Some(exit.unwrap_or(0)), aid),
+        _ => {}
     }
 }
 
@@ -792,5 +833,50 @@ mod tests {
         p.feed(b"\x07", &mut g);
         assert_eq!(g.bell_count, 1);
         assert!(g.last_bell.is_some());
+    }
+
+    #[test]
+    fn osc133_prompt_marks_and_exit_status() {
+        let mut g = Grid::new(40, 6, 100);
+        let mut p = VtParser::new();
+        p.feed_str("\x1b]133;A;aid=term-1\x07$ ", &mut g);
+        assert!(g.active_rows()[0].prompt_flag(PROMPT_START));
+        assert_eq!(
+            g.active_rows()[0].prompt.as_ref().unwrap().aid.as_deref(),
+            Some("term-1")
+        );
+        p.feed_str(
+            "\x1b]133;B\x1b\\ls\r\n\x1b]133;C\x1b\\out\r\n\x1b]133;D;exit=2;aid=term-1\x1b\\",
+            &mut g,
+        );
+        let row0 = g.active_rows()[0].prompt.as_ref().unwrap();
+        assert_eq!(row0.flags & PROMPT_INPUT_START, PROMPT_INPUT_START);
+        assert_eq!(row0.flags & PROMPT_START, PROMPT_START);
+        assert_eq!(
+            g.active_rows()[1].prompt.as_ref().unwrap().flags & PROMPT_OUTPUT_START,
+            PROMPT_OUTPUT_START
+        );
+        assert_eq!(
+            g.active_rows()[2].prompt.as_ref().unwrap().exit_code,
+            Some(2)
+        );
+        assert_eq!(g.last_command_exit, Some(2));
+        // Malformed and unknown sub-commands do not panic or change exit state.
+        p.feed_str("\x1b]133;D;exit=oops\x1b\\\x1b]133;Z;exit=9\x1b\\", &mut g);
+        assert_eq!(g.last_command_exit, Some(0));
+    }
+
+    #[test]
+    fn focus_reporting_and_synchronized_output_modes_parse() {
+        let mut g = Grid::new(20, 4, 100);
+        let mut p = VtParser::new();
+        p.feed_str("\x1b[?1004h\x1b[?2026h", &mut g);
+        assert!(g.modes.focus_reporting);
+        assert!(g.modes.synchronized_output);
+        assert!(g.sync_output_held(std::time::Instant::now()));
+        p.feed_str("\x1b[?2026l", &mut g);
+        assert!(!g.modes.synchronized_output);
+        p.feed_str("\x1b[?1004l", &mut g);
+        assert!(!g.modes.focus_reporting);
     }
 }

@@ -25,6 +25,10 @@ import {
   commandOpen,
   config,
   confirmClose,
+  linkConfirm,
+  cancelLinkConfirm,
+  windowFocused,
+  windowFullScreen,
   requestCloseTab,
   requestWindowClose,
   registerMainWindow,
@@ -56,6 +60,7 @@ import { AboutView } from "./src/AboutView";
 import {
   CloseConfirmDialog,
   CommandPalette,
+  LinkConfirmDialog,
   PasteGuardBanner,
   SearchBar,
   ToastBanner,
@@ -236,8 +241,8 @@ function TabWorkspace(props: { tabKey: string }) {
 function WindowButton(props: {
   testId: string;
   kind: "min" | "max" | "restore" | "close";
+  control: "minimize" | "maximize" | "close";
   tooltip: string;
-  onPress: () => void;
 }) {
   const hovered = signal(false);
   const fg = () => {
@@ -251,9 +256,9 @@ function WindowButton(props: {
   return (
     <Button
       testID={props.testId}
+      desktop={{ windowControl: props.control }}
       tooltip={tip(props.tooltip)}
       accessibilityLabel={props.tooltip}
-      onPress={props.onPress}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       hoverStyle={{ backgroundColor: props.kind === "close" ? ui().danger : ui().hover }}
@@ -457,29 +462,20 @@ function TitleBar() {
           <WindowButton
             testId="win-min"
             kind="min"
+            control="minimize"
             tooltip="最小化"
-            onPress={() => {
-              try { getWindow()?.minimize(); } catch { /* ignore */ }
-            }}
           />
           <WindowButton
             testId="win-max"
             kind={winMode() === "maximized" ? "restore" : "max"}
+            control="maximize"
             tooltip={winMode() === "maximized" ? "还原" : "最大化"}
-            onPress={() => {
-              const w = getWindow();
-              if (!w) return;
-              const st = w.state();
-              const next: WindowMode = st?.mode === "maximized" ? "normal" : "maximized";
-              w.setMode(next);
-              winMode.set(next);
-            }}
           />
           <WindowButton
             testId="win-close"
             kind="close"
+            control="close"
             tooltip="关闭"
-            onPress={() => requestWindowClose()}
           />
         </View>
       </View>
@@ -536,6 +532,22 @@ function StatusBar() {
         <Text style={{ fontSize: 11, color: ui().textMuted, flexShrink: 0 }}>
           {encodingLabel(meta()?.encoding)}
         </Text>
+        {meta()?.lastExitCode !== null && meta()?.lastExitCode !== undefined ? (
+          <>
+            {sep()}
+            <Text
+              testID="status-exit-code"
+              style={{
+                fontSize: 11,
+                color: meta()!.lastExitCode !== 0 ? ui().warning : ui().textMuted,
+                flexShrink: 0,
+                fontWeight: meta()!.lastExitCode !== 0 ? "600" : "400",
+              }}
+            >
+              {`退出码 ${meta()!.lastExitCode}`}
+            </Text>
+          </>
+        ) : null}
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, marginLeft: 12 }}>
@@ -645,7 +657,7 @@ function MainShell() {
     // The terminal's hidden input takes text focus; app shortcuts must still fire there.
     // In settings/about views or over an input overlay, text fields keep their keys.
     const terminalWhen: "always" | "notEditing" =
-      viewMode() === "terminal" && !commandOpen() && !searchOpen() && !confirmClose() ? "always" : "notEditing";
+      viewMode() === "terminal" && !commandOpen() && !searchOpen() && !confirmClose() && !linkConfirm() ? "always" : "notEditing";
     for (const action of Object.keys(kb)) {
       bindSafe(kb[action], () => dispatchAction(action), terminalWhen);
     }
@@ -663,8 +675,16 @@ function MainShell() {
             closeSearchBar();
             return;
           }
+          if (linkConfirm()) {
+            cancelLinkConfirm();
+            return;
+          }
           if (confirmClose()) {
             confirmClose.set(null);
+            return;
+          }
+          if (windowFullScreen()) {
+            dispatchAction("toggleFullscreen");
             return;
           }
           if (viewMode() !== "terminal") {
@@ -722,7 +742,7 @@ function MainShell() {
         overflow: "hidden",
       }}
     >
-      <TitleBar />
+      {winMode() !== "fullScreen" ? <TitleBar /> : null}
 
       <View
         style={{
@@ -745,13 +765,46 @@ function MainShell() {
         <WelcomeBanner />
         <SearchBar />
         <PasteGuardBanner />
+
+        {winMode() === "fullScreen" ? (
+          <Button
+            testID="fullscreen-exit-btn"
+            tooltip={tip("退出全屏（Esc）")}
+            accessibilityLabel="退出全屏"
+            onPress={() => dispatchAction("toggleFullscreen")}
+            hoverStyle={{ backgroundColor: ui().elevated, borderColor: ui().accent }}
+            activeStyle={{ opacity: 0.8 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: 1 }}
+            style={{
+              position: "absolute",
+              top: 10,
+              right: 12,
+              height: 28,
+              flexDirection: "row",
+              alignItems: "center",
+              paddingLeft: 8,
+              paddingRight: 10,
+              borderRadius: 7,
+              backgroundColor: materialColor(ui().surface, 0.84),
+              borderWidth: 1,
+              borderColor: ui().border,
+              cursor: "pointer",
+              zIndex: 60,
+              boxShadow: "0 8px 22px -10px rgba(0,0,0,0.5)",
+            }}
+          >
+            <Icon name="minimize-2" size={13} color={ui().text} style={{ marginRight: 5 }} />
+            <Text style={{ fontSize: 11, color: ui().text, fontWeight: "600" }}>退出全屏</Text>
+          </Button>
+        ) : null}
       </View>
 
-      <StatusBar />
+      {winMode() !== "fullScreen" ? <StatusBar /> : null}
 
       <CommandPalette />
       <PopupMenuHost boundsWidth={winWidth()} boundsHeight={winHeight()} />
       <CloseConfirmDialog />
+      <LinkConfirmDialog />
       <ToastBanner />
     </View>
   );
@@ -862,10 +915,17 @@ mount(() => (
       registerMainWindow(w);
       try {
         const mode = w.state()?.mode;
-        if (mode) winMode.set(mode);
+        if (mode) {
+          winMode.set(mode);
+          windowFullScreen.set(mode === "fullScreen");
+        }
       } catch { /* state not ready yet; onModeChange will report it */ }
     }}
-    onModeChange={(e) => winMode.set(e.mode)}
+    onModeChange={(e) => {
+      winMode.set(e.mode);
+      windowFullScreen.set(e.mode === "fullScreen");
+    }}
+    onFocusChange={(e) => windowFocused.set(!!e.focused)}
     onClosePress={() => requestWindowClose()}
     backdrop={windowBackdropAttr()}
   >

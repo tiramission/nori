@@ -44,17 +44,12 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Repository docs, website home/guides, `scripts/make-release-notes.mjs` and formal Release Notes are Chinese-first, with English `*.en.md` editions and a collapsed summary block as a clear secondary version; website adds `tablist`/`tab`/`tabpanel` semantics with arrow keys, checksum/certificate links per download card, `:focus-visible` rings and full-width mobile buttons.
 - All 11 real Direct2D screenshots recaptured and synced to the website (6 screenshots + `og-image.png`); App tests cover palette query clearing/reopen and segmented encoding switching; Rust adds palette contrast and paste preview assertions.
 
-## v0.2.0 — Terminal compatibility & input quality (in progress)
+## v0.2.0 — Terminal compatibility & input quality (in progress, Issues #3–#9)
 
 0.2.x moves Nori from "feature-complete" to a daily-driver terminal. All 0.2.x work is tracked in GitHub issues and merged to `main` through branches and PRs; see each milestone and its tracking issue.
 
-- **OSC 133 semantic prompts**: parse `A/B/C/D;exit` prompt and command marks, jump to previous/next prompt in scrollback and on screen, and show command exit status; aligned with the PowerShell hook in the Shell Integration guide.
-- **OSC 8 hyperlinks**: consume the already-parsed cell links, highlight on hover with the full URL; open only on `Ctrl+Click` after a custom confirmation dialog, restricted to safe schemes such as `http:`, `https:` and `mailto:`.
-- **Terminal modes**: Focus reporting (DECSET 1004) emits `CSI I` / `CSI O` on focus changes; Synchronized output (DECSET 2026) coalesces refreshes in the frame batcher to prevent full-screen TUI tearing.
-- **Vector box drawing & block elements**: draw U+2500–257F box drawing and U+2580–259F block elements as geometric rectangles/polygons to remove hairline seams at low DPI.
-- **Auto encoding detection**: replace the simple per-character decision with sliding-window sample scoring for GBK / UTF-8 mixed output, keeping incremental chunk handling and mixed-stream support.
-- **Fullscreen & Snap Layouts**: align custom window buttons with NSH `HTMAXBUTTON` hit bands; refine fullscreen enter/exit and verify Windows 11 Snap Layouts on real desktops.
-- **OSC 52 clipboard policy (P1)**: add allow / deny configuration and a Settings switch for terminal programs writing the system clipboard, keeping current behavior by default.
+- **Landed**: OSC 133 semantic prompts with exit-code indicator and prompt jumping; OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation; DEC 1004 focus reporting and DEC 2026 synchronized output; vector box/block drawing; auto-encoding 512-byte sliding-window scoring; NSH `windowControl` buttons with Windows 11 Snap Layouts; immersive fullscreen with exit button; OSC 52 clipboard write policy and settings toggle.
+- **Manual acceptance**: on real Windows 11 hover the maximize button to confirm Snap Layouts; exit fullscreen via `Esc` or the top-right button; verify the OSC 8 confirmation dialog and blocked protocols.
 
 ## v0.2.1 — Workspaces, multi-window & update verification (planned)
 

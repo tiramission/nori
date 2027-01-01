@@ -38,6 +38,7 @@
 | `bracketedPaste` | boolean | `true` | 在 ConPTY 上响应 DECSET 2004 bracketed paste 模式 |
 | `smartCtrlC` | boolean | `true` | 有选中文本时 Ctrl+C 复制，无选中时发送中断 |
 | `smartCtrlV` | boolean | `true` | Ctrl+V 粘贴 |
+| `clipboardWrite` | string | `"allow"` | OSC 52 剪贴板写入策略：`"allow"` 允许（兼容 tmux/SSH）或 `"deny"` 忽略终端程序写入请求；可在 设置 → 行为 切换 |
 | `restoreSession` | boolean | `true` | 启动时从 `session.json` 恢复上次标签与目录 |
 | `welcomeDismissed` | boolean | `false` | 首次启动欢迎卡片是否已关闭 |
 | `autoCheckUpdates` | boolean | `true` | 启动后在后台静默检查一次 GitHub Releases `latest.json` |
@@ -45,7 +46,7 @@
 | `updateMirrorUrl` | string | `""` | 可选的自定义 GitHub 镜像源：`https://` 前缀（如 `https://ghproxy.net/`）、含 `{url}` 的模板，或完整 `latest.json` 地址；留空仅用官方源。可在关于页可视化配置，非法值会被拒绝保存 |
 | `windowBackdrop` | string | `"solid"` | 窗口背景材质：`"solid"`（默认实色）、`"mica"`（Windows 11 云母）、`"mica-alt"`（标签页云母）。NSH 0.12.0 不提供整窗数值 alpha，仅支持系统材质；材质全局覆盖包括终端正文在内的整个窗口（卡片、菜单与弹窗保持实色），需要 Windows 11 build 22621+，旧系统自动回退 `solid`，可在 设置 → 外观与字体 可视化切换 |
 | `windowOpacity` | number | `1` | 旧配置兼容字段；NSH 0.12.0 无整窗数值 alpha 调光接口，Nori 不再用它控制窗口 |
-| `keybindings` | object | 20 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
+| `keybindings` | object | 22 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
 
 ## Profile 对象字段
 
@@ -78,6 +79,7 @@
   "bracketedPaste": true,
   "smartCtrlC": true,
   "smartCtrlV": true,
+  "clipboardWrite": "allow",
   "restoreSession": true,
   "welcomeDismissed": true,
   "autoCheckUpdates": true,

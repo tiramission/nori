@@ -1,8 +1,8 @@
 //! Terminal screen grid: primary/alternate screens, bounded scrollback, cursor, modes,
 //! SGR attributes, wide & combining characters, soft-wrap reflow, selection and search.
 
-use std::collections::{HashMap, VecDeque};
-use std::time::Instant;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthChar;
 
 pub const FLAG_BOLD: u16 = 1 << 0;
@@ -74,10 +74,24 @@ impl Cell {
     }
 }
 
+pub const PROMPT_START: u8 = 1 << 0;
+pub const PROMPT_INPUT_START: u8 = 1 << 1;
+pub const PROMPT_OUTPUT_START: u8 = 1 << 2;
+pub const PROMPT_COMMAND_END: u8 = 1 << 3;
+
+/// OSC 133 semantic prompt marker attached to a primary-buffer row.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PromptMark {
+    pub flags: u8,
+    pub exit_code: Option<i32>,
+    pub aid: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub cells: Vec<Cell>,
     pub wrapped: bool,
+    pub prompt: Option<Box<PromptMark>>,
 }
 
 impl Row {
@@ -85,7 +99,12 @@ impl Row {
         Self {
             cells: vec![Cell::blank(bg); cols],
             wrapped: false,
+            prompt: None,
         }
+    }
+
+    pub fn prompt_flag(&self, flag: u8) -> bool {
+        self.prompt.as_ref().is_some_and(|p| p.flags & flag != 0)
     }
 
     pub fn resize(&mut self, cols: usize, bg: Color) {
@@ -146,6 +165,7 @@ pub struct Modes {
     pub mouse_any_motion: bool,
     pub mouse_sgr: bool,
     pub focus_reporting: bool,
+    pub synchronized_output: bool,
     pub lnm: bool,
 }
 
@@ -166,6 +186,7 @@ impl Default for Modes {
             mouse_any_motion: false,
             mouse_sgr: false,
             focus_reporting: false,
+            synchronized_output: false,
             lnm: false,
         }
     }
@@ -264,7 +285,16 @@ pub struct Grid {
     pub last_bell: Option<Instant>,
     pub events: Vec<GridEvent>,
     pub generation: u64,
+    /// Start of the current synchronized-output (DEC 2026) batch, if enabled.
+    sync_since: Option<Instant>,
+    /// Last OSC 133 `D` exit status observed in the primary buffer.
+    pub last_command_exit: Option<i32>,
 }
+
+/// How long CSI ? 2026 h may postpone a repaint before the engine forces one.
+pub const SYNC_OUTPUT_TIMEOUT: Duration = Duration::from_millis(150);
+/// Upper bound on retained OSC 8 link entries before unused ids are collected.
+const MAX_LINK_ENTRIES: usize = 2048;
 
 fn is_ascii_ld_char(c: char) -> char {
     match c {
@@ -319,6 +349,27 @@ pub fn xterm_256_rgb(n: u8) -> (u8, u8, u8) {
     }
 }
 
+fn merge_prompt_marks(
+    a: Option<Box<PromptMark>>,
+    b: Option<Box<PromptMark>>,
+) -> Option<Box<PromptMark>> {
+    match (a, b) {
+        (None, None) => None,
+        (Some(x), None) => Some(x),
+        (None, Some(y)) => Some(y),
+        (Some(mut x), Some(y)) => {
+            x.flags |= y.flags;
+            if y.exit_code.is_some() {
+                x.exit_code = y.exit_code;
+            }
+            if y.aid.is_some() {
+                x.aid = y.aid;
+            }
+            Some(x)
+        }
+    }
+}
+
 impl Grid {
     pub fn new(cols: usize, rows: usize, max_scrollback: usize) -> Self {
         let cols = cols.max(2);
@@ -358,6 +409,8 @@ impl Grid {
             last_bell: None,
             events: Vec::new(),
             generation: 1,
+            sync_since: None,
+            last_command_exit: None,
         }
     }
 
@@ -1189,11 +1242,126 @@ impl Grid {
     pub fn set_link(&mut self, url: &str) {
         if url.is_empty() {
             self.current_link = 0;
-        } else {
-            let id = self.next_link_id;
-            self.next_link_id = self.next_link_id.wrapping_add(1).max(1);
-            self.links.insert(id, url.to_string());
+            return;
+        }
+        // Reuse an id for the same URL so repeated OSC 8 sequences do not grow the table.
+        if let Some((&id, _)) = self.links.iter().find(|(_, u)| u.as_str() == url) {
             self.current_link = id;
+            return;
+        }
+        if self.links.len() >= MAX_LINK_ENTRIES {
+            self.gc_links();
+        }
+        let id = self.next_link_id;
+        self.next_link_id = self.next_link_id.wrapping_add(1).max(1);
+        self.links.insert(id, url.to_string());
+        self.current_link = id;
+    }
+
+    fn gc_links(&mut self) {
+        let mut used: HashSet<u32> = HashSet::new();
+        if self.current_link != 0 {
+            used.insert(self.current_link);
+        }
+        for row in self
+            .scrollback
+            .iter()
+            .chain(self.primary.iter())
+            .chain(self.alt.iter())
+        {
+            for cell in &row.cells {
+                if cell.link != 0 {
+                    used.insert(cell.link);
+                }
+            }
+        }
+        self.links.retain(|id, _| used.contains(id));
+        if self.links.len() >= MAX_LINK_ENTRIES {
+            // Pathological stream of live distinct links: drop the table rather than grow forever.
+            self.links.clear();
+            self.current_link = 0;
+        }
+    }
+
+    /// The OSC 8 URI active on a primary/active-buffer cell, if any.
+    pub fn link_at(&self, abs_line: usize, col: usize) -> Option<&str> {
+        let row = self.row_at_abs(abs_line)?;
+        let cell = row.cells.get(col)?;
+        let mut link = cell.link;
+        if link == 0 && cell.width == 0 && col > 0 {
+            link = row.cells[col - 1].link;
+        }
+        if link == 0 {
+            return None;
+        }
+        self.links.get(&link).map(String::as_str)
+    }
+
+    /// Applies an OSC 133 prompt mark to the cursor row of the primary buffer.
+    /// Alt-screen output never pollutes primary prompt metadata.
+    pub fn mark_prompt(&mut self, flag: u8, exit_code: Option<i32>, aid: Option<String>) {
+        if self.using_alt {
+            return;
+        }
+        let cy = self.cy.min(self.primary.len().saturating_sub(1));
+        let mark = self.primary[cy]
+            .prompt
+            .get_or_insert_with(|| Box::new(PromptMark::default()));
+        mark.flags |= flag;
+        if let Some(aid) = aid
+            && !aid.is_empty()
+        {
+            mark.aid = Some(aid.chars().take(128).collect());
+        }
+        if flag & PROMPT_COMMAND_END != 0 {
+            let code = exit_code.unwrap_or(0);
+            mark.exit_code = Some(code);
+            self.last_command_exit = Some(code);
+        }
+        self.touch();
+    }
+
+    /// Absolute primary-buffer lines that start a shell prompt (OSC 133 A, else B).
+    pub fn prompt_lines(&self) -> Vec<usize> {
+        let mut starts = Vec::new();
+        let mut inputs = Vec::new();
+        for (i, row) in self
+            .scrollback
+            .iter()
+            .chain(self.primary.iter())
+            .enumerate()
+        {
+            if row.prompt_flag(PROMPT_START) {
+                starts.push(i);
+            } else if row.prompt_flag(PROMPT_INPUT_START) {
+                inputs.push(i);
+            }
+        }
+        if starts.is_empty() { inputs } else { starts }
+    }
+
+    /// Whether synchronized output (DEC 2026) is still holding paints at `now`.
+    pub fn sync_output_held(&self, now: Instant) -> bool {
+        self.modes.synchronized_output
+            && self
+                .sync_since
+                .is_some_and(|t| now.saturating_duration_since(t) < SYNC_OUTPUT_TIMEOUT)
+    }
+
+    /// Whether a synchronized-output batch has exceeded its timeout.
+    pub fn sync_output_expired(&self, now: Instant) -> bool {
+        self.modes.synchronized_output
+            && self
+                .sync_since
+                .is_some_and(|t| now.saturating_duration_since(t) >= SYNC_OUTPUT_TIMEOUT)
+    }
+
+    /// Ends a synchronized-output batch (release or timeout) and marks the frame dirty.
+    pub fn finish_synchronized_output(&mut self) {
+        if self.modes.synchronized_output || self.sync_since.is_some() {
+            self.modes.synchronized_output = false;
+            self.sync_since = None;
+            self.touch();
         }
     }
 
@@ -1248,6 +1416,16 @@ impl Grid {
                 1003 => self.modes.mouse_any_motion = on,
                 1004 => self.modes.focus_reporting = on,
                 1006 => self.modes.mouse_sgr = on,
+                2026 => {
+                    self.modes.synchronized_output = on;
+                    if on {
+                        if self.sync_since.is_none() {
+                            self.sync_since = Some(Instant::now());
+                        }
+                    } else {
+                        self.sync_since = None;
+                    }
+                }
                 1047 => {
                     if on {
                         self.enter_alt(true);
@@ -1315,6 +1493,11 @@ impl Grid {
         self.cy = self.cy.min(self.rows - 1);
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
+        // A TUI leaving the alternate screen must not leave a pending synchronized-output batch behind.
+        if self.modes.synchronized_output || self.sync_since.is_some() {
+            self.modes.synchronized_output = false;
+            self.sync_since = None;
+        }
         if restore_cursor
             && self.saved_alt.is_some()
             && let Some(saved) = self.saved_alt.take()
@@ -1433,6 +1616,8 @@ impl Grid {
         self.modes.autowrap = true;
         self.modes.cursor_visible = true;
         self.modes.application_cursor = false;
+        self.modes.synchronized_output = false;
+        self.sync_since = None;
         self.scroll_top = 0;
         self.scroll_bottom = self.rows - 1;
         self.pending_wrap = false;
@@ -1609,6 +1794,20 @@ impl Grid {
                 }
             }
             let produced_rows = new_all.len() - first_new_row_of_logical;
+            // Carry OSC 133 row marks across reflow: the logical line's start marker stays on its
+            // first produced row and its command-end marker on its last produced row.
+            let first_mark = all_rows[start].prompt.clone();
+            let last_mark = all_rows[end].prompt.clone();
+            if produced_rows > 0 {
+                let first_idx = first_new_row_of_logical;
+                let last_idx = first_new_row_of_logical + produced_rows - 1;
+                if first_idx == last_idx {
+                    new_all[first_idx].prompt = merge_prompt_marks(first_mark, last_mark);
+                } else {
+                    new_all[first_idx].prompt = first_mark;
+                    new_all[last_idx].prompt = last_mark;
+                }
+            }
 
             if let Some(offset) = cursor_offset_in_cells {
                 // Map offset (# of non-cont cells before cursor) to (row_offset, col).
@@ -2255,5 +2454,117 @@ mod tests {
             Some(GridEvent::Reply(bytes)) => assert_eq!(bytes, b"\x1b[2;4R"),
             other => panic!("expected cursor report reply, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn osc133_prompt_marks_follow_scrollback_alt_and_reflow() {
+        let mut g = Grid::new(10, 3, 100);
+        // Prompt on row 0, command output scrolls it into scrollback.
+        g.mark_prompt(PROMPT_START, None, Some("aid-1".into()));
+        g.put_char('$');
+        g.mark_prompt(PROMPT_INPUT_START, None, None);
+        g.put_char(' ');
+        g.put_char('e');
+        g.put_char('c');
+        g.put_char('h');
+        g.put_char('o');
+        g.put_char(' ');
+        g.put_char('x');
+        g.index();
+        g.cx = 0;
+        g.mark_prompt(PROMPT_OUTPUT_START, None, None);
+        for _ in 0..3 {
+            g.put_char('o');
+            g.index();
+            g.cx = 0;
+        }
+        g.mark_prompt(PROMPT_COMMAND_END, Some(7), Some("aid-1".into()));
+        assert_eq!(g.last_command_exit, Some(7));
+        assert_eq!(g.prompt_lines(), vec![0]);
+        assert_eq!(
+            g.scrollback[0].prompt.as_ref().unwrap().aid.as_deref(),
+            Some("aid-1")
+        );
+        assert!(g.scrollback[0].prompt_flag(PROMPT_START | PROMPT_INPUT_START));
+
+        // Alt screen marks are ignored and primary metadata survives.
+        let before = g.scrollback[0].prompt.clone();
+        g.set_mode(true, 1049, true);
+        g.cursor_position(1, 1);
+        g.mark_prompt(PROMPT_START, None, None);
+        assert!(g.active_rows()[0].prompt.is_none());
+        assert!(g.alt.iter().all(|r| r.prompt.is_none()));
+        g.set_mode(true, 1049, false);
+        assert_eq!(g.scrollback[0].prompt, before);
+
+        // Reflow keeps the prompt-start marker on the first wrapped row.
+        let mut g2 = Grid::new(8, 3, 100);
+        g2.mark_prompt(PROMPT_START, None, None);
+        for c in "abcdefghij".chars() {
+            g2.put_char(c);
+        }
+        g2.resize(4, 4);
+        let prompts = g2.prompt_lines();
+        assert_eq!(prompts, vec![0]);
+        assert!(g2.row_at_abs(0).unwrap().prompt_flag(PROMPT_START));
+    }
+
+    #[test]
+    fn synchronized_output_tracks_timeout_and_alt_screen() {
+        let mut g = Grid::new(10, 3, 100);
+        g.set_mode(true, 2026, true);
+        let now = Instant::now();
+        assert!(g.sync_output_held(now));
+        assert!(!g.sync_output_expired(now));
+        let old = now.checked_sub(SYNC_OUTPUT_TIMEOUT + Duration::from_millis(5));
+        if let Some(old) = old {
+            g.sync_since = Some(old);
+            assert!(g.sync_output_expired(now));
+            assert!(!g.sync_output_held(now));
+            g.finish_synchronized_output();
+            assert!(!g.modes.synchronized_output);
+            assert!(g.sync_since.is_none());
+        }
+        // Re-enable, then leave alt screen: the batch state is cleared.
+        g.set_mode(true, 2026, true);
+        g.set_mode(true, 1049, true);
+        g.set_mode(true, 1049, false);
+        assert!(!g.modes.synchronized_output);
+        assert!(g.sync_since.is_none());
+        // Explicitly disabling clears it as well.
+        g.set_mode(true, 2026, true);
+        g.set_mode(true, 2026, false);
+        assert!(!g.modes.synchronized_output);
+    }
+
+    #[test]
+    fn hyperlinks_are_deduped_garbage_collected_and_addressable() {
+        let mut g = Grid::new(20, 2, 100);
+        g.set_link("https://example.com/a");
+        let id1 = g.current_link;
+        g.set_link("https://example.com/b");
+        assert_ne!(id1, g.current_link);
+        let id2 = g.current_link;
+        g.set_link("https://example.com/a");
+        assert_eq!(g.current_link, id1, "same URL reuses its id");
+        g.set_link("");
+        assert_eq!(g.current_link, 0);
+        g.cursor_position(1, 1);
+        g.set_link("https://example.com/a");
+        g.put_char('x');
+        g.set_link("");
+        assert_eq!(
+            g.link_at(g.cursor_abs().0, 0),
+            Some("https://example.com/a")
+        );
+        assert_eq!(g.link_at(g.cursor_abs().0, 1), None);
+        // id2 is unreferenced; filling past the cap collects it while keeping the live link.
+        for i in 0..MAX_LINK_ENTRIES + 10 {
+            g.set_link(&format!("https://example.com/{i}"));
+            g.set_link("");
+        }
+        assert!(g.links.len() <= MAX_LINK_ENTRIES);
+        assert!(g.links.contains_key(&id1));
+        assert!(!g.links.contains_key(&id2));
     }
 }

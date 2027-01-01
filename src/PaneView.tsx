@@ -23,6 +23,11 @@ import {
   pasteGuard,
   setImeComposition,
   isAppShortcutEvent,
+  linkConfirm,
+  requestOpenLink,
+  toggleFullscreen,
+  windowFocused,
+  windowFullScreen,
   materialActive,
   metas,
   pasteClipboard,
@@ -64,7 +69,7 @@ const CAPTURE_KEYS: string[] = (() => {
     "enter", "shift+enter", "backspace", "shift+backspace", "tab", "shift+tab", "escape",
     "up", "down", "left", "right", "shift+up", "shift+down", "shift+left", "shift+right",
     "home", "end", "pageup", "pagedown", "delete", "insert",
-    "ctrl+space", "alt+enter",
+    "ctrl+space", "alt+enter", "ctrl+up", "ctrl+down", "ctrl+shift+up", "ctrl+shift+down",
   ];
   for (let i = 1; i <= 12; i++) keys.push(`f${i}`);
   for (let c = 97; c <= 122; c++) {
@@ -85,6 +90,8 @@ export function PaneView(props: PaneProps) {
   const paneId = props.pane.paneId;
 
   const localFocus = signal<boolean>(props.isFocused);
+  const hoverLink = signal<{ row: number; col: number; url: string; x: number; y: number } | null>(null);
+  let lastFocusReported: boolean | null = null;
   const compText = (): string => {
     const st = imeState();
     return st && st.paneId === paneId ? st.text : "";
@@ -165,13 +172,24 @@ export function PaneView(props: PaneProps) {
       props.isActiveTab &&
       viewMode() === "terminal" &&
       !commandOpen() &&
-      !searchOpen();
+      !searchOpen() &&
+      !confirmClose() &&
+      !linkConfirm() &&
+      windowFocused();
     // Defer signal write outside the synchronous effect pass (NSH reactive graph rule).
     const t = setTimeout(() => {
       localFocus.set(shouldFocus);
       if (shouldFocus) {
         (innerRef ?? rootRef)?.focus();
         scheduleImeUpdate();
+      }
+      if (lastFocusReported !== shouldFocus) {
+        lastFocusReported = shouldFocus;
+        try {
+          Term.setSessionFocus(sid, shouldFocus);
+        } catch {
+          // Session closed or bridge unavailable.
+        }
       }
     }, shouldFocus ? 10 : 0);
     return () => clearTimeout(t);
@@ -237,10 +255,16 @@ export function PaneView(props: PaneProps) {
 
   const handleKeyDown = (e: KeyEvent) => {
     if (!props.isActiveTab) return;
-    // Modal close-confirmation owns the keyboard; never leak modal key presses to the shell.
-    if (confirmClose()) return;
+    // Modal close/link confirmations own the keyboard; never leak modal key presses to the shell.
+    if (confirmClose() || linkConfirm()) return;
     localFocus.set(true);
     if (e.isComposing || compText()) return;
+    const lk0 = e.key.toLowerCase();
+    if (windowFullScreen() && lk0 === "escape" && !commandOpen() && !searchOpen()) {
+      // Esc exits immersive fullscreen so the terminal stays usable without hidden window chrome.
+      toggleFullscreen();
+      return;
+    }
     const m = e.modifiers;
     const ctrl = m.control && !m.altGraph;
     const alt = m.alt || m.altGraph;
@@ -306,10 +330,41 @@ export function PaneView(props: PaneProps) {
     Term.scrollLines(sid, goingUp ? lines * 3 : -lines * 3);
   };
 
+  const linkAtCell = (screenRow: number, col: number): string => {
+    try {
+      const raw = Term.linkAtViewJson(sid, screenRow, col);
+      const parsed = JSON.parse(raw) as { url?: string };
+      return typeof parsed.url === "string" ? parsed.url : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const updateHoverLink = (screenRow: number, col: number, x: number, y: number) => {
+    const url = linkAtCell(screenRow, col);
+    const cur = hoverLink();
+    if (!url) {
+      if (cur) hoverLink.set(null);
+      return;
+    }
+    if (!cur || cur.row !== screenRow || cur.col !== col || cur.url !== url || Math.abs(cur.x - x) > 1 || Math.abs(cur.y - y) > 1) {
+      hoverLink.set({ row: screenRow, col, url, x, y });
+    }
+  };
+
   const handlePressDown = (e: PressEvent) => {
     focusAndSync();
     const m = e.modifiers;
     const { col, line, screenRow } = posToCell(e.position.x, e.position.y);
+    // Ctrl+Click on an OSC 8 hyperlink asks for confirmation instead of reaching the TUI or selection.
+    if (m.control && !m.alt && !m.shift) {
+      const url = linkAtCell(screenRow, col);
+      if (url) {
+        hoverLink.set(null);
+        requestOpenLink(url);
+        return;
+      }
+    }
     if (Term.mouseReportingEnabled(sid) && !m.shift) {
       if (e.clickCount === 1) {
         Term.mouseReport(sid, 0, col, screenRow, false, false, m.control, m.alt, m.shift, 0);
@@ -344,6 +399,11 @@ export function PaneView(props: PaneProps) {
       return;
     }
     const { col, line, screenRow } = posToCell(e.position.x, e.position.y);
+    if (!draggingSelect && e.pressedButton !== "left") {
+      updateHoverLink(screenRow, col, e.position.x, e.position.y);
+    } else {
+      hoverLink.set(null);
+    }
     if (draggingSelect || e.pressedButton === "left") {
       if (Term.mouseReportingEnabled(sid) && !e.modifiers.shift) {
         Term.mouseReport(sid, 32, col, screenRow, false, true, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, 0);
@@ -589,7 +649,10 @@ export function PaneView(props: PaneProps) {
           focusPane(props.tabKey, paneId);
           scheduleImeUpdate();
         }}
-        onBlur={() => localFocus.set(false)}
+        onBlur={() => {
+          localFocus.set(false);
+          hoverLink.set(null);
+        }}
         style={{
           flex: 1,
           position: "relative",
@@ -632,6 +695,7 @@ export function PaneView(props: PaneProps) {
         onTouchCancel={handleTouchEnd}
         onWheel={handleWheel}
         onContextMenu={(e) => openContextMenu(e.pagePosition)}
+        onMouseLeave={() => hoverLink.set(null)}
       >
         <TerminalSurface
           sessionId={sid}
@@ -639,10 +703,41 @@ export function PaneView(props: PaneProps) {
           lineHeight={config().lineHeight}
           fontFamily={config().fontFamily}
           cursorBlink={config().cursorBlink}
-          focused={localFocus() && props.isFocused}
+          focused={localFocus() && props.isFocused && windowFocused() && !linkConfirm()}
           transparentBackground={materialActive()}
+          hoverLink={hoverLink() ? `${hoverLink()!.row}:${hoverLink()!.col}` : ""}
           style={{ width: "100%", height: "100%" }}
         />
+
+        {hoverLink() && !linkConfirm() ? (
+          <View
+            testID={`link-tooltip-${paneId}`}
+            style={{
+              position: "absolute",
+              left: Math.max(6, Math.min(hoverLink()!.x + 12, Math.max(6, boundsRect.w - 360))),
+              top: Math.max(6, Math.min(hoverLink()!.y + 18, Math.max(6, boundsRect.h - 56))),
+              maxWidth: 344,
+              minWidth: 120,
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: U().elevated,
+              borderWidth: 1,
+              borderColor: withAlpha(U().accent, 0.55),
+              borderRadius: 7,
+              paddingHorizontal: 9,
+              paddingVertical: 6,
+              boxShadow: "0 10px 28px -10px rgba(0,0,0,0.55)",
+              pointerEvents: "none",
+              zIndex: 40,
+            }}
+          >
+            <Icon name="external-link" size={12} color={U().accent} style={{ marginRight: 6, flexShrink: 0 }} />
+            <View style={{ flexShrink: 1 }}>
+              <Text style={{ numberOfLines: 1, fontSize: 11, color: U().text }}>{hoverLink()!.url}</Text>
+              <Text style={{ fontSize: 10, color: U().textMuted, marginTop: 2 }}>Ctrl+单击打开链接</Text>
+            </View>
+          </View>
+        ) : null}
 
         {compText() && props.isActiveTab ? (
           <View

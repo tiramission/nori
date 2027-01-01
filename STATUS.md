@@ -1,10 +1,15 @@
 # Nori 项目状态
 
-最近更新：2026-12-31
+最近更新：2027-01-01
 
 本文件记录 **Nori 0.1.11** 的里程碑进展与可复核的验收证据（仓库 `tiramission/nori`，App ID `io.github.tiramission.nori`，官网 `https://tiramission.github.io/nori/`，简体中文优先、英文位于 `/nori/en/`，本地开发路径 `C:\dev\nori`）。
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
+
+## 进行中：v0.2.0 P0（分支 `feat/0.2.0-p0-terminal-compat`）
+
+- 通过 GitHub Issue 与 Milestone 推进：P0 issues #3–#8 与 #9（OSC 133、OSC 8、DEC 1004 + 2026、框线/块元素、Auto 编码滑窗、全屏/Snap Layouts、OSC 52 策略）；决策见 ADR-035。
+- 本地验证：`cargo fmt --all` / `cargo clippy --all-targets -- -D warnings` 通过；`cargo test --manifest-path ext/nori-native/Cargo.toml --lib` **86 passed / 0 failed / 1 ignored**；`nsh check` 与 `nsh build` 通过；`nsh test App.test.tsx --reporter default` **17 passed / 0 failed**（4m 23s，本机 pipe-fallback）；官网构建与死链检查通过。Win11 Snap Layouts 悬停弹层需真机手工验收，未在本机 headless 环境模拟。
 
 ## 里程碑
 
