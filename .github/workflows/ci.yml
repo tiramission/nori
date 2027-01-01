@@ -183,12 +183,6 @@ jobs:
       - name: Normalize source timestamps
         uses: ./.github/actions/normalize-source-mtimes
 
-      - name: Debug NSH cache
-        shell: pwsh
-        run: |
-          Write-Output "tsbuildinfo=$(Test-Path C:\mt\.nsh\tsc.tsbuildinfo) describe=$(Test-Path C:\mt\.nsh\describe-cache.json) stat=$(Test-Path C:\mt\.nsh\describe-stat-cache.json) target=$(Test-Path C:\mt\target\describe)"
-          if (Test-Path C:\mt\.nsh\describe-cache.json) { $d = Get-Content C:\mt\.nsh\describe-cache.json -Raw | ConvertFrom-Json; Write-Output "env_hash=$($d.env_hash) fp=$($d.fingerprint)" }
-          if (Test-Path C:\mt\.nsh\tsc.tsbuildinfo) { $j = Get-Content C:\mt\.nsh\tsc.tsbuildinfo -Raw | ConvertFrom-Json; Write-Output "ts_files=$($j.fileNames.Count) ts_version=$($j.version)" }
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
         run: |
@@ -197,6 +191,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
           exit 0
 
+      - name: Debug NSH cache
+        shell: pwsh
+        working-directory: C:\mt
+        run: |
+          $d = Get-Content .nsh\describe-cache.json -Raw | ConvertFrom-Json; Write-Output "env_hash=$($d.env_hash) fp=$($d.fingerprint)"
+          $s = Get-Content .nsh\describe-stat-cache.json -Raw | ConvertFrom-Json; $p = $s.'$APP\ext\nori-native\Cargo.toml'; Write-Output "cargo_stat=$($p -join ',')"
+          $f = Get-Item .nsh\tsc.tsbuildinfo; Write-Output "ts_before size=$($f.Length) mtime=$($f.LastWriteTimeUtc.ToString('o'))"
+          $sw = [Diagnostics.Stopwatch]::StartNew(); nsh check --format json | Out-File debug-check.json -Encoding utf8; $e = $LASTEXITCODE; $sw.Stop(); Write-Output "debug_check exit=$e seconds=$([int]$sw.Elapsed.TotalSeconds)"
+          $f = Get-Item .nsh\tsc.tsbuildinfo; Write-Output "ts_after size=$($f.Length) mtime=$($f.LastWriteTimeUtc.ToString('o'))"
       - name: nsh check (TypeScript 7 + native types)
         shell: pwsh
         working-directory: C:\mt
