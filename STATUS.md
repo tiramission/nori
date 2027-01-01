@@ -34,13 +34,13 @@
 - `nsh test App.test.tsx --headless`：**17 passed**；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板、v2 多窗口恢复与关闭隔离）。
 - 探针 `scripts/spike/ligature-probe.test.tsx`：在真实 Windows target 通过并输出实测 JSON（约 3m7s）。
 - 截图：`NativeShot.test.tsx --target windows --headless` 结果见下方发布验收记录；官网截图与 `og-image.png` 同步后做 SHA-256 比对。
-- 官网：`npm --prefix website run build` 与 `node scripts/check-links.mjs` 结果见发布验收记录。
+- 官网：`npm --prefix website run build` 通过（8.47s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、992 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
 - 版本号在发布 PR 统一更新为 `0.2.3`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
 
 ## CI 与发布验收
 
 - PR CI：#33（v0.2.1，run 53106506607）与 #34（v0.2.2，run 53107482139）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）。
-- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 与 MSIX Update E2E 工作流随 tag 触发。历史 tag 与 Release 不做任何改写。
+- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全。历史 tag 与 Release 不做任何改写。
 - **MSIX 真实 E2E 边界（如实披露）**：`scripts/test-msix-update-e2e.ps1` 需要管理员会话（Windows App Installer 只信任 `LocalMachine\TrustedPeople` 中的证书，脚本会显式检查管理员权限、仅导入临时测试证书并在 finally 中清理）；本机非管理员会话无法完成真实 `Add-AppxPackage` 信任步骤（本地尝试只留下 `0x800B0109` 失败记录，不作为通过证据）。真实 E2E 由 tag 触发的 `msix-update-e2e.yml` 在 `windows-latest` 管理员 runner 上执行并上传结果 artifact；发布说明如实标注本机未完成真实安装验收。
 - 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证。
 
