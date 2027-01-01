@@ -35,15 +35,20 @@
 - **#38 Mica 全局材质**：运行时切换材质显式对主窗口、Quake 与全部次级窗口调用 `WindowRef.set({ backdrop })`，新窗口注册时补上当前材质；`TerminalSurface` canvas 订阅 `transparentBackground` 并重绘，终端正文透出全局材质且切回实色不残留旧帧。
 - **#39 托盘菜单与单实例**：`nsh.json` 启用 `singleInstance`，`reopen`/`secondInstance` 聚焦已有主窗口；`src/tray.ts` 提供 Lucide 图标托盘菜单（显示主窗口 / 隐藏主窗口 / 新建窗口 / 设置 / 退出 Nori）；关闭主窗口仍按 `lastWindowClosed` 退出进程，隐藏到托盘为显式操作且保持 Quake 热键可用。
 - **#40 更新说明 Markdown**：关于页使用 NSH `TextView` Markdown 模式渲染 Release Notes（标题、列表、粗体、代码、链接、表格），可选中复制并限制滚动高度。
-## 本地验证（0.2.1–0.2.4）
+## 里程碑：v0.2.5 圆角框线字符修复（待发布）
 
-- Rust（`ext/nori-native`）：`cargo test --lib` **89 passed / 0 failed / 1 ignored**；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
+- 通过 GitHub Issue #44 与 PR 推进；ADR-041 记录自绘框线字符的中心线规范。
+- **#44 圆角框线几何修复**：`ext/nori-native/src/boxdraw.rs` 的 `arc_prims()` 改为与 `box_line_prims()` 共享 `cx = w/2`、`cy = h/2` 单元格中心线，圆角半径钳制在 `min(w,h)/2 - t/2` 内；`╭ ╮ ╯ ╰` 的横/竖线臂在中心线与单元格边缘衔接，弧线加密采样并重叠，修复 Rich 默认圆角面板与表格边框断裂。
+- 新增 `rounded_corners_align_with_cell_centerlines` 单测：校验四角线臂位于中心线、弧线与两臂重叠、相邻弧线采样无间隙。
+## 本地验证（0.2.1–0.2.5）
+
+- Rust（`ext/nori-native`）：`cargo test --lib` **90 passed / 0 failed / 1 ignored**（含 v0.2.5 圆角框线中心线单测）；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
 - `nsh check --format json`：`ok=true`、`errors=0`、`warnings=0`。
 - `nsh test App.test.tsx --headless`：**17 passed**；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板含 v0.2.4 失焦收起与 `exit` 关闭重建断言、v2 多窗口恢复与关闭隔离）。
 - 探针 `scripts/spike/ligature-probe.test.tsx`：在真实 Windows target 通过并输出实测 JSON（约 3m7s）。
-- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.4 未重新生成截图）。
-- 官网：`npm --prefix website run build` 通过（v0.2.4 为 17.59s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、996 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
-- 版本号在发布 PR 统一更新为 `0.2.4`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
+- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.5 未重新生成截图）。
+- 官网：`npm --prefix website run build` 通过（v0.2.5 为 8.04s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、1000 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
+- 版本号在发布 PR 统一更新为 `0.2.5`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
 
 ## CI 与发布验收
 

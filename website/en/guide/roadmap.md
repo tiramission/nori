@@ -87,6 +87,11 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Markdown release notes (#40)**: About renders Release Notes with NSH `TextView` Markdown mode (headings, lists, bold, code, links, tables), selectable and bounded in a scroll area.
 - **Verification**: `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target 3 passed (adding unfocused hide and Quake `exit` panel-close assertions); see ADR-040.
 
+## v0.2.5 — Rounded box-drawing fix (2027-01-01)
+
+- **Rounded box centerline fix (#44)**: `boxdraw::arc_prims()` now shares the cell centerline coordinate system (`cx = w/2`, `cy = h/2`) used by straight lines and square corners, clamping the corner radius inside `min(w,h)/2 - t/2`; horizontal/vertical arms of `╭ ╮ ╯ ╰` connect to cell edges on the centerlines, and denser overlapping arc samples eliminate gaps to adjacent `─` / `│` cells, fixing Rich's default rounded panels and table borders.
+- **Verification**: `cargo test --lib` 90 passed / 1 ignored; new `rounded_corners_align_with_cell_centerlines` checks centerline arms, arc-to-arm overlap and gapless consecutive arc samples; decisions in ADR-041.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

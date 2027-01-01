@@ -87,6 +87,11 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **更新说明 Markdown（#40）**：关于页使用 NSH `TextView` Markdown 模式渲染 Release Notes（标题、列表、粗体、代码、链接、表格），可选中复制并限制滚动高度。
 - **验证**：`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 3 passed（补充失焦收起与 Quake 内 `exit` 关闭面板断言）；详见 ADR-040。
 
+## v0.2.5 — 圆角框线字符修复（2027-01-01）
+
+- **圆角框线中心线修复（#44）**：`boxdraw::arc_prims()` 改为与直线/直角一致的单元格中心线坐标系（`cx = w/2`、`cy = h/2`），圆角半径钳制在 `min(w,h)/2 - t/2` 内，四角 `╭ ╮ ╯ ╰` 的横/竖线臂在中心线与单元格边缘衔接；弧线采样加密并重叠，消除与相邻 `─` / `│` 之间的缺口，修复 Rich 默认圆角面板与表格边框断裂。
+- **验证**：`cargo test --lib` 90 passed / 1 ignored，新增 `rounded_corners_align_with_cell_centerlines` 校验中心线线臂、弧线与两臂重叠、相邻弧线采样无间隙；决策见 ADR-041。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

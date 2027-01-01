@@ -109,7 +109,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.4",
+      version: "0.2.5",
       systemDark: true,
       backdropSupported: true,
     };
@@ -119,7 +119,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.4";
+export const appVersion = initialCs.version || "0.2.5";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {

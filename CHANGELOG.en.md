@@ -7,6 +7,17 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5] - 2027-01-01
+
+> This release fixes the centerline coordinates for self-drawn rounded box-drawing characters, restoring complete rounded panels and table borders from Rich and similar tools.
+
+### Fixed
+- **Rounded box-drawing geometry (#44)**: `arc_prims()` in `ext/nori-native/src/boxdraw.rs` now shares the cell centerline coordinate system with `box_line_prims()` (`cx = w/2`, `cy = h/2`), clamping the corner radius inside `min(w,h)/2 - t/2`; the horizontal/vertical arms of `╭ ╮ ╯ ╰` connect to cell edges on the centerlines, arc endpoints land exactly on the arm ends, and denser overlapping samples eliminate gaps between rounded corners and adjacent `─` / `│` cells.
+
+### Verification
+- `cargo test --lib`: **90 passed / 1 ignored**; new `rounded_corners_align_with_cell_centerlines` checks arms sit on cell centerlines, arcs overlap both arms, and consecutive arc samples leave no gaps; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass.
+- Existing box/block coverage tests stay green and non-rounded box characters are unchanged; screenshots keep the v0.2.2 assets (not regenerated in this release).
+
 ## [0.2.4] - 2027-01-01
 
 > This release fixes Quake panel and window-material interactions, completes tray and single-instance process management, and renders release notes as Markdown in the About page.

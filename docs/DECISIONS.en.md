@@ -364,3 +364,14 @@ Every major product, naming, visual and technical trade-off is made autonomously
   - **Markdown release notes (#40)**: About uses NSH `TextView` Markdown mode for Release Notes (math/html disabled, constrained styles, selectable, scroll area max height 180) instead of plain text lines.
   - **MSIX Update E2E removal (#41)**: workflow and script were deleted in v0.2.3 and the issue is closed; no CI is reintroduced for it.
 - **Consequences**: the main window keeps `lastWindowClosed` semantics and closing it still quits; hiding to tray is an explicit user action; Quake exit detection follows the existing 1 s metadata refresh (panel closes within about 1 s); real Mica visuals and tray clicks remain manual Windows 11 checks, while automated tests cover state transitions, Quake hide/exit cleanup, single-instance wiring and release-notes rendering boundaries.
+
+## ADR-041 — v0.2.5 centerline rules for self-drawn box characters and rounded-corner fix
+
+- **Status**: Accepted (2027-01-01)
+- **Context**: Nori renders Unicode box-drawing characters (U+2500–257F) and block elements (U+2580–259F) as self-drawn vector primitives instead of font glyphs, avoiding broken lines from font coverage/fallback/DPI differences. However `boxdraw::arc_prims()` placed the arms of rounded corners `╭ ╮ ╯ ╰` on cell edges instead of the cell centerlines used by straight lines and square corners, producing gaps in Rich's default rounded panels and table borders (#44).
+- **Decision**:
+  - Keep the self-drawn box-drawing route instead of switching to font glyphs; all box primitives share the cell centerline coordinate system `cx = w/2`, `cy = h/2`.
+  - Rewrite `arc_prims()`: corner radius `r = min(min(w,h)*0.35, min(cx,cy) - t/2)`, arc center `(cx ± r, cy ± r)` per corner direction, with horizontal/vertical arms extending along `cy` / `cx` from the arc tangent points to the cell edges.
+  - Sample the arc densely with spacing no more than `0.35 * t` and overlapping primitives (`s = t.max(1.0)`) so there are no gaps at small font sizes.
+  - Add `rounded_corners_align_with_cell_centerlines` unit test asserting each corner's arms sit on centerlines and reach the proper edges, arcs overlap both arms, and consecutive arc samples leave no gaps; existing full-codepoint bounds/validity tests continue covering all U+2500–259F.
+- **Consequences**: Non-rounded box characters and block elements are unchanged; the self-drawn approach stays consistent across fonts and DPI, and future box geometry must follow the same centerline rules with connection tests rather than bounds-only checks.

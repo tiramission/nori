@@ -370,31 +370,37 @@ fn arc_prims(cp: u32, w: f32, h: f32, t: f32) -> Vec<Prim> {
         0x256F => (false, false),
         _ => (false, true),
     };
-    let r = (w.min(h) * 0.45).max(t * 2.0);
-    let ccx = if right { r } else { w - r };
-    let ccy = if down { r } else { h - r };
+    // All box-drawing geometry lives on the cell centerlines: straight lines,
+    // square corners and rounded corners must meet at the same (cx, cy) so
+    // adjacent `─`/`│` cells connect seamlessly.
+    let cx = w * 0.5;
+    let cy = h * 0.5;
+    let max_r = (cx.min(cy) - t * 0.5).max(0.0);
+    let r = (w.min(h) * 0.35).min(max_r);
+    let ccx = if right { cx + r } else { cx - r };
+    let ccy = if down { cy + r } else { cy - r };
     let mut out = Vec::new();
     // Straight arms from the arc's tangent points to the cell edges.
-    let vx = if right { t * 0.5 } else { w - t * 0.5 };
-    let (vy0, vy1) = if down { (r, h) } else { (0.0, h - r) };
-    out.push(prim(vx - t * 0.5, vy0, t, vy1 - vy0));
-    let hy = if down { t * 0.5 } else { h - t * 0.5 };
-    let (hx0, hx1) = if right { (r, w) } else { (0.0, w - r) };
-    out.push(prim(hx0, hy - t * 0.5, hx1 - hx0, t));
-    // Quarter-circle arc sampled as small squares clamped inside the cell.
+    let (vy0, vy1) = if down { (cy + r, h) } else { (0.0, cy - r) };
+    out.push(prim(cx - t * 0.5, vy0, t, (vy1 - vy0).max(0.0)));
+    let (hx0, hx1) = if right { (cx + r, w) } else { (0.0, cx - r) };
+    out.push(prim(hx0, cy - t * 0.5, (hx1 - hx0).max(0.0), t));
+    // Quarter-circle arc sampled densely enough that adjacent squares overlap
+    // (spacing <= 0.35 * t), avoiding gaps from sparse point sampling.
     let (a0, a1): (f32, f32) = match (down, right) {
         (true, true) => (-std::f32::consts::FRAC_PI_2, -std::f32::consts::PI),
         (true, false) => (-std::f32::consts::FRAC_PI_2, 0.0),
-        (false, false) => (std::f32::consts::FRAC_PI_2, 0.0),
+        (false, false) => (0.0, std::f32::consts::FRAC_PI_2),
         (false, true) => (std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
     };
-    let steps = 8;
-    let s = (t * 1.15).min(w.min(h) * 0.25).max(1.0);
+    let s = t.max(1.0);
+    let arc_len = r * (a1 - a0).abs();
+    let steps = ((arc_len / (s * 0.35)).ceil() as usize).clamp(8, 64);
     for i in 0..=steps {
         let tt = i as f32 / steps as f32;
         let ang = a0 + (a1 - a0) * tt;
-        let px = (ccx + r * ang.cos()).clamp(s * 0.5, w - s * 0.5);
-        let py = (ccy + r * ang.sin()).clamp(s * 0.5, h - s * 0.5);
+        let px = (ccx + r * ang.cos()).clamp(s * 0.5, (w - s * 0.5).max(s * 0.5));
+        let py = (ccy + r * ang.sin()).clamp(s * 0.5, (h - s * 0.5).max(s * 0.5));
         out.push(prim(px - s * 0.5, py - s * 0.5, s, s));
     }
     out
@@ -630,6 +636,88 @@ mod tests {
         for ch in ["╭", "╮", "╯", "╰", "╱", "╲", "╳"] {
             let prims = shapes(ch, 0.0, 0.0, 8.0, 16.0).unwrap();
             assert!(prims.len() >= 4, "{ch} geometry");
+        }
+    }
+
+    #[test]
+    fn rounded_corners_align_with_cell_centerlines() {
+        let (w, h, t) = (8.0_f32, 16.0_f32, 1.0_f32);
+        let (cx, cy) = (w * 0.5, h * 0.5);
+        // char, vertical arm goes down?, horizontal arm goes right?
+        let cases = [
+            ("╭", true, true),
+            ("╮", true, false),
+            ("╯", false, false),
+            ("╰", false, true),
+        ];
+        let overlaps = |a: &Prim, b: &Prim| {
+            a.x < b.x + b.w + 0.001
+                && b.x < a.x + a.w + 0.001
+                && a.y < b.y + b.h + 0.001
+                && b.y < a.y + a.h + 0.001
+        };
+        for (ch, down, right) in cases {
+            let prims = shapes(ch, 0.0, 0.0, w, h).unwrap();
+            let vi = prims
+                .iter()
+                .position(|p| {
+                    (p.x + p.w * 0.5 - cx).abs() < 0.01
+                        && (p.w - t).abs() < 0.01
+                        && (p.h - t).abs() > 0.05
+                        && if down {
+                            (p.y + p.h - h).abs() < 0.01
+                        } else {
+                            p.y.abs() < 0.01
+                        }
+                })
+                .unwrap_or_else(|| {
+                    panic!("{ch}: vertical arm must sit on x = w/2 and reach cell edge")
+                });
+            let hi = prims
+                .iter()
+                .position(|p| {
+                    (p.y + p.h * 0.5 - cy).abs() < 0.01
+                        && (p.h - t).abs() < 0.01
+                        && (p.w - t).abs() > 0.05
+                        && if right {
+                            (p.x + p.w - w).abs() < 0.01
+                        } else {
+                            p.x.abs() < 0.01
+                        }
+                })
+                .unwrap_or_else(|| {
+                    panic!("{ch}: horizontal arm must sit on y = h/2 and reach cell edge")
+                });
+            let v = &prims[vi];
+            let hp = &prims[hi];
+            // The arc samples must overlap both arm tangent ends and each
+            // other; otherwise a visible gap appears between the rounded
+            // corner and adjacent cells.
+            let mut meets_v = false;
+            let mut meets_h = false;
+            let mut arc_indices = Vec::new();
+            for (i, prim) in prims.iter().enumerate() {
+                if i == vi || i == hi {
+                    continue;
+                }
+                arc_indices.push(i);
+                if overlaps(prim, v) {
+                    meets_v = true;
+                }
+                if overlaps(prim, hp) {
+                    meets_h = true;
+                }
+            }
+            assert!(meets_v, "{ch}: arc does not meet vertical centerline arm");
+            assert!(meets_h, "{ch}: arc does not meet horizontal centerline arm");
+            for pair in arc_indices.windows(2) {
+                assert!(
+                    overlaps(&prims[pair[0]], &prims[pair[1]]),
+                    "{ch}: arc samples {} and {} leave a gap",
+                    pair[0],
+                    pair[1]
+                );
+            }
         }
     }
 }
