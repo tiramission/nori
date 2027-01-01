@@ -42,14 +42,15 @@
 - 新增 `rounded_corners_align_with_cell_centerlines` 单测：校验四角线臂位于中心线、弧线与两臂重叠、相邻弧线采样无间隙。
 - **发布验收**：PR #45（`https://github.com/tiramission/nori/pull/45`）CI 全绿后 squash 合并为 `37a52f6`，Issue #44 已关闭；annotated tag `v0.2.5` 的 Release 工作流 run `53145996282` 成功，`gh release view v0.2.5` 确认已发布且 10 个资产齐全；线上 `latest.json` 解析版本 `0.2.5`；Pages run `53145984059` 部署成功。
 
-## 里程碑：v0.2.6 桌面反馈修复（待发布）
+## 里程碑：v0.2.6 桌面反馈修复（已发布）
 
-- 通过 GitHub Issue #46–#50 与 PR 推进；ADR-042 记录本轮五项决策。
+- 通过 GitHub Issue #46–#50 与 PR #51 推进；ADR-042 记录本轮五项决策。
 - **#46 设置页「收起 Quake 窗口」竞态**：`hideQuakeWindow("blur")` 记录 `quakeAutoHiddenAt`；设置页按钮改用 `toggleQuakeFromSettings()`，若刚被本次点击的失焦自动隐藏则单次消费时间戳并保持收起，下一次点击才呼出。
 - **#47 Quake 右上角重影关闭图标**：Quake 工作区的面板标题栏改为不透明 `U().surfaceAlt`，不再透出下层主窗口被悬停的红色关闭按钮与白色 X。
 - **#48 托盘图标黑块**：NSH Windows 托盘将 SVG 当单色模板着色，新增 `assets/tray.png`（128×128 彩色位图）并让 `src/tray.ts` 改用 PNG，菜单图标继续用 Lucide SVG。
 - **#49 Quake 终端无系统背景模糊**：Quake（`panel` + `frame: "none"`）窗口级 Mica 不生效，材质激活时给 Quake 根视图启用视图级 `windows={{ backdrop: { material: "blur" } }}`（HostBackdropBrush），配合 `TerminalSurface` 透明背景显示真实模糊；主窗口与次级普通窗口保持窗口级 Mica / Mica Alt。
 - **#50 关闭主窗口直接退出进程**：`nsh.json` 的 `application.quitMode` 改为 `explicit`，启动时调用 `Application.setQuitMode("explicit")`；主窗口关闭/Alt+F4 改为隐藏到托盘，保留全部会话、次级窗口与 Quake 热键且不弹退出确认；托盘「退出 Nori」与更新强制退出路径继续清理全部会话/窗口并显式 `Application.quit()`。
+- **发布验收**：PR #51（`https://github.com/tiramission/nori/pull/51`）CI 全绿（run `53149888467`：`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）后 squash 合并为 `e2e6635`，Issue #46–#50 全部自动关闭；annotated tag `v0.2.6` 的 Release 工作流 run `53150980923` 成功，`gh release view v0.2.6` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.6-setup.exe`、`Nori-0.2.6-windows-x86_64.msix`、`Nori-0.2.6-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；线上 `latest.json` 解析版本 `0.2.6`；Pages run `53152172030` 部署成功且官网导航/roadmap 已含 v0.2.6。
 ## 本地验证（0.2.1–0.2.6）
 
 - Rust（`ext/nori-native`）：`cargo test --lib` **90 passed / 0 failed / 1 ignored**（含 v0.2.5 圆角框线中心线单测）；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
@@ -62,8 +63,8 @@
 
 ## CI 与发布验收
 
-- PR CI：#33（v0.2.1，run 53106506607）、#34（v0.2.2，run 53107482139）与 #42（v0.2.4，run 53139581393）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）；#42 以 squash 合并为 `0e79052`。
-- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）、tag `v0.2.4` 的 Release 工作流（run 53140394634）与 tag `v0.2.5` 的 Release 工作流（run 53145996282）均成功，`gh release view v0.2.4` / `v0.2.5` 确认已发布且 10 个资产齐全；线上 `latest.json` 依次解析为 `0.2.4`、`0.2.5`，Pages 部署成功且官网 roadmap 已含对应版本。历史 tag 与 Release 不做任何改写。
+- PR CI：#33（v0.2.1，run 53106506607）、#34（v0.2.2，run 53107482139）、#42（v0.2.4，run 53139581393）、#45（v0.2.5）与 #51（v0.2.6，run 53149888467）全部检查通过（`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）；#42 以 squash 合并为 `0e79052`，#45 合并为 `37a52f6`，#51 合并为 `e2e6635`。
+- Release：tag `v0.2.1` 触发的 Release 工作流（run 53107187644）成功，`gh release view v0.2.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.1-setup.exe`、`Nori-0.2.1-windows-x86_64.msix`、`Nori-0.2.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；tag `v0.2.2` 的 Release 工作流（run 53108140840）同样成功，`gh release view v0.2.2` 确认已发布且 10 个资产齐全；tag `v0.2.3` 的 Release 工作流（run 53114485218）、`v0.2.4`（run 53140394634）、`v0.2.5`（run 53145996282）与 `v0.2.6`（run 53150980923）均成功，`gh release view v0.2.4` / `v0.2.5` / `v0.2.6` 确认已发布且各 10 个资产齐全；线上 `latest.json` 依次解析为 `0.2.4`、`0.2.5`、`0.2.6`，Pages 部署成功且官网 roadmap 已含对应版本。历史 tag 与 Release 不做任何改写。
 - **MSIX 更新验证边界（如实披露）**：原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除；本机非管理员会话仍无法执行真实 `Add-AppxPackage` 信任步骤。应用内自更新依赖 Windows 官方部署 API 与签名校验，发布说明如实标注本机未完成真实 MSIX 安装验收。
 - 手工验收边界沿用 0.2.2：真实微软拼音 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏桌面交互无法由无人值守自动化替代人工点击，清单见 `docs/IME.md` 与 ADR-038，不声称已自动验证；v0.2.4 真实 Windows 11 Mica 视觉与托盘点击同样保留为手工验收项。
 
