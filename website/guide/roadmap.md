@@ -64,7 +64,7 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **per-window 工作区与 session v2（#10）**：窗口级状态拆为 per-window `Workspace`，session 升级为 `{ version: 2, windows: [...] }` 并自动迁移 v1；`maxWindows` 默认 8（2–12），关闭单个窗口只清理自身会话，MSIX `applying` 时关窗直接退出打破等待。
 - **标签拖拽与拖出（#11）**：NSH 原生拖拽排序 + 插入指示线，右键菜单与命令面板支持在新窗口打开/移动标签，复用会话不重建 PTY，配额或开窗失败自动回滚；`SplitTreeView` 空节点安全渲染。
 - **命名工作区模板（#12）**：设置 → 窗口与工作区 保存/重命名/删除/启动模板（上限 32 模板、16 标签、每标签 16 窗格），Rust 配置清洗与损坏容错，启动前子进程确认。
-- **MSIX 自更新防卡死与真实 E2E（#13）**：更新部署等待改为 150ms 有界轮询（默认 120s 超时、中文错误回显）；新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅 tag `v*` / 手动触发，需要管理员将临时 `CN=Nori` 证书导入 `LocalMachine\TrustedPeople` 并清理），覆盖安装旧 MSIX → 应用内更新 → 自动重启正例与非法包负例。
+- **MSIX 自更新防卡死与重启修复（#13）**：更新部署等待改为 150ms 有界轮询（默认 120s 超时、中文错误回显），部署完成后若系统未自动拉起新包则显式重启更新后的 MSIX 包；原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除。
 - **验证**：Rust 单测 89 passed / 1 ignored；`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 覆盖多窗口/标签移出/v2 恢复/Quake 面板；详见 ADR-037。
 
 ## v0.2.2 — 输入细节与 Quake（2027-01-01）
@@ -73,10 +73,11 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **Quake 下拉热键窗口（#15）**：默认关闭；通过 NSH `Window.open` 创建 `kind: "panel"` 无边框面板，按聚焦显示器 `visibleBounds` 贴顶满宽或 70% 宽居中；`GlobalShortcut.register` 带 2.5s 超时与 `off/registering/registered/failed/unsupported` 状态机，`Esc`/再次热键/失焦隐藏；不占普通工作区与窗口配额，设置页提供配置、状态徽标与测试按钮。
 - **验证**：`WorkspaceFeatures.test.tsx` 3 passed（含分屏 IME 锚点与 Quake 状态机），`DesktopFeatures.test.tsx` 真实 Windows target 3 passed（Quake 面板严格断言 `registered` `Ctrl+Alt+Q`、贴顶尺寸、显示/隐藏、普通工作区隔离与清理）；真实微软拼音 `WM_IME_COMPOSITION`/候选框视觉位置与多显示器/键盘冲突保留为手工验收项，不声称自动验证。
 
-## v0.2.3 — 条件项（spike 通过才实施）
+## v0.2.3 — 条件项调研结论（2027-01-01）
 
-- **Sixel / Kitty 图形**：时间盒调研 NSH Painter 纹理绘制路径；确认可行才实施，否则明确后移 0.3.x。
-- **连字（Ligature）**：评估与固定字符网格、光标和选区对齐的兼容性；不能保持网格对齐则不提供或仅作实验开关。
+- **Sixel / Kitty 图形（#16，后移 0.3.x）**：NSH 0.12.0 的 `Painter` 图片接口只接受 URI，无像素缓冲/纹理句柄或同步 RGBA 上传，Windows 实现按 URI 异步解码位图，`vt.rs` 丢弃 DCS/APC 载荷且网格无图像占位模型；每帧重编码模拟在延迟、内存、滚动裁剪和 DPI 同步上不可接受。完整证据与 0.3.x 前置条件见 `docs/spike/16-sixel-kitty-painter-texture.md`。
+- **连字（#17，0.2.x 不启用，后移 0.3.x）**：`scripts/spike/ligature-probe.tsx` 在真实 Canvas 实测 Consolas / Cascadia Code / Cascadia Mono 14px 下单格 7.7px，`==`/`->`/`!=`/`&&` 均为 15.4，`===`/`==>`/`:::` 均为 23.1，全部样本宽度比为 1.0000；NSH 无 `font-feature-settings` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全用格坐标，强行启用会破坏对齐。证据见 `docs/spike/17-ligatures-grid-alignment.md`。
+- **不交付半成品**：不修改 VT 解析器与终端绘制路径，不新增受限实验开关；两个方向待上游 NSH 暴露所需能力后在 0.3.x 重新评估。
 
 ## 0.2.x issue 与 PR 流程
 
