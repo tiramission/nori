@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ext/nori-native/Cargo.toml'
-      - 'ext/nori-native/Cargo.lock'
+      - 'ext/nori-native/**'
+      - 'nsh.json'
+      - 'nsh.lock'
       - 'scripts/install-nsh.ps1'
       - '.github/workflows/release-cache.yml'
       - '.github/workflows/release.yml'
@@ -32,20 +33,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Compute dependency cache hash
-        id: deps
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
-          # Must match the normalization in ci.yml / release.yml so tag releases restore this cache.
-          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
-          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
-          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
-          "hash=$hash" >> $env:GITHUB_OUTPUT
-          Write-Output "Cargo dependency hash: $hash"
-          exit 0
-
       - name: Prepare short working path C:\mt
         shell: pwsh
         run: |
@@ -66,9 +53,22 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\target\runner
-          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-runner-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-runner-v2-nsh0.12.0-${{ runner.os }}-
             nori-runner-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Reuse exact cache hit (normalize source timestamps)
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stamp = [datetime]'2000-01-01T00:00:00Z'
+          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
+            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
+          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
+          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
+          exit 0
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -96,4 +96,4 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\target\runner
-          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-runner-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}

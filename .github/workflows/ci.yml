@@ -26,8 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.filter.outputs.code }}
-      docs: ${{ steps.filter.outputs.docs }}
+      code: ${{ steps.dispatch.outputs.code || steps.filter.outputs.code }}
+      docs: ${{ steps.dispatch.outputs.docs || steps.filter.outputs.docs }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -36,47 +36,36 @@ jobs:
 
       - name: Classify changed files
         id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            docs:
+              - 'website/**'
+              - 'docs/**'
+              - '*.md'
+              - 'LICENSE'
+              - '.github/ISSUE_TEMPLATE/**'
+              - '.github/pull_request_template.md'
+              - 'scripts/check-links.mjs'
+            code:
+              - '**'
+              - '!website/**'
+              - '!docs/**'
+              - '!*.md'
+              - '!LICENSE'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/pull_request_template.md'
+              - '!scripts/check-links.mjs'
+
+      - name: Force full checks on manual dispatch
+        id: dispatch
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_AFTER: ${{ github.event.after }}
         run: |
-          set -euo pipefail
-          if [[ "$EVENT" == "workflow_dispatch" ]]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [[ "$EVENT" == "pull_request" ]]; then
-            RANGE="${PR_BASE}...${PR_HEAD}"
-          else
-            if [[ -z "${PUSH_BEFORE}" || "${PUSH_BEFORE}" =~ ^0+$ ]]; then
-              echo "code=true" >> "$GITHUB_OUTPUT"
-              echo "docs=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            RANGE="${PUSH_BEFORE}..${PUSH_AFTER}"
-          fi
-          mapfile -t files < <(git diff --name-only "$RANGE")
-          code=false
-          docs=false
-          for f in "${files[@]}"; do
-            case "$f" in
-              website/*|docs/*|*.md|LICENSE|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|scripts/check-links.mjs)
-                docs=true
-                ;;
-              *)
-                code=true
-                ;;
-            esac
-          done
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "Changed files (${#files[@]}): code=$code docs=$docs"
-          printf '  %s\n' "${files[@]}"
+          echo "code=true" >> "$GITHUB_OUTPUT"
+          echo "docs=true" >> "$GITHUB_OUTPUT"
 
   windows-rust:
     name: windows-rust (fmt, clippy -D warnings, cargo test, strict ConPTY)
@@ -88,20 +77,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Compute dependency cache hash
-        id: deps
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
-          # Strip the workspace crate's own version so release version bumps keep the same cache key.
-          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
-          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
-          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
-          "hash=$hash" >> $env:GITHUB_OUTPUT
-          Write-Output "Cargo dependency hash: $hash"
-          exit 0
 
       - name: Prepare short working path C:\mt
         shell: pwsh
@@ -123,9 +98,27 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\ext\nori-native\target
-          key: nori-rust-v1-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-rust-v2-${{ runner.os }}-${{ hashFiles('ext/nori-native/**') }}
           restore-keys: |
+            nori-rust-v2-${{ runner.os }}-
             nori-rust-v1-${{ runner.os }}-
+
+      - name: Reuse exact cache hit (normalize source timestamps)
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stamp = [datetime]'2000-01-01T00:00:00Z'
+          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
+            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
+          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
+          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
+          exit 0
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Rust format, clippy (-D warnings), unit tests and strict ConPTY smoke tests
         shell: pwsh
@@ -138,7 +131,6 @@ jobs:
           if (Test-Path -LiteralPath "C:\Program Files\LLVM\bin\libclang.dll") {
             $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
           }
-          rustup component add rustfmt clippy
           cargo fmt --manifest-path ext/nori-native/Cargo.toml --all -- --check
           if ($LASTEXITCODE -ne 0) { throw "cargo fmt check failed" }
           cargo clippy --manifest-path ext/nori-native/Cargo.toml --all-targets -- -D warnings
@@ -157,31 +149,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\ext\nori-native\target
-          key: nori-rust-v1-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-rust-v2-${{ runner.os }}-${{ hashFiles('ext/nori-native/**') }}
 
-  windows-nsh:
-    name: windows-nsh (nsh check, nsh build, nsh test on real ConPTY)
+  windows-nsh-check:
+    name: windows-nsh-check (nsh check, nsh build)
     needs: changes
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Compute dependency cache hash
-        id: deps
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
-          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
-          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
-          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
-          "hash=$hash" >> $env:GITHUB_OUTPUT
-          Write-Output "Cargo dependency hash: $hash"
-          exit 0
 
       - name: Prepare short working path C:\mt
         shell: pwsh
@@ -195,7 +174,7 @@ jobs:
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
           exit 0
 
-      - name: Restore NSH cache (Cargo registry, TypeScript 7, debug/describe targets)
+      - name: Restore NSH check cache (Cargo registry, TypeScript 7, .nsh, describe target)
         id: cache
         uses: actions/cache/restore@v6
         with:
@@ -203,11 +182,23 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
-            C:\mt\target\debug
+            C:\mt\.nsh
             C:\mt\target\describe
-          key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
-            nori-nsh-v1-nsh0.12.0-${{ runner.os }}-
+            nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-
+
+      - name: Reuse exact cache hit (normalize source timestamps)
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stamp = [datetime]'2000-01-01T00:00:00Z'
+          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
+            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
+          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
+          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
+          exit 0
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -241,6 +232,75 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "nsh build failed with exit code $LASTEXITCODE" }
           exit 0
 
+      - name: Save NSH check cache
+        if: always() && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\.nsh
+            C:\mt\target\describe
+          key: nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+
+  windows-nsh-test:
+    name: windows-nsh-test (headless UI + ConPTY suite)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare short working path C:\mt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "C:\mt"
+          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
+          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
+
+      - name: Restore NSH test cache (Cargo registry, TypeScript 7, .nsh, debug target)
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\.nsh
+            C:\mt\target\debug
+          key: nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          restore-keys: |
+            nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-
+
+      - name: Reuse exact cache hit (normalize source timestamps)
+        if: steps.cache.outputs.cache-hit == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stamp = [datetime]'2000-01-01T00:00:00Z'
+          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
+            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
+          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
+          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
+          exit 0
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          exit 0
+
       - name: nsh test (headless UI + PTY suite on real ConPTY)
         shell: pwsh
         working-directory: C:\mt
@@ -252,7 +312,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "nsh test failed with exit code $LASTEXITCODE" }
           exit 0
 
-      - name: Save NSH cache
+      - name: Save NSH test cache
         if: always() && github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -260,9 +320,24 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\.nsh
             C:\mt\target\debug
-            C:\mt\target\describe
-          key: nori-nsh-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          key: nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+
+  windows-nsh:
+    name: windows-nsh (nsh check, nsh build, nsh test on real ConPTY)
+    needs: [changes, windows-nsh-check, windows-nsh-test]
+    if: always() && (needs.changes.result != 'success' || (needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require NSH check and test jobs to succeed
+        if: needs.changes.result != 'success' || needs.windows-nsh-check.result != 'success' || needs.windows-nsh-test.result != 'success'
+        shell: bash
+        run: |
+          echo "changes=${{ needs.changes.result }} nsh-check=${{ needs.windows-nsh-check.result }} nsh-test=${{ needs.windows-nsh-test.result }}"
+          exit 1
 
   docs:
     name: docs (website build + link check)
