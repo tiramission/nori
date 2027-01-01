@@ -44,12 +44,20 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Repository docs, website home/guides, `scripts/make-release-notes.mjs` and formal Release Notes are Chinese-first, with English `*.en.md` editions and a collapsed summary block as a clear secondary version; website adds `tablist`/`tab`/`tabpanel` semantics with arrow keys, checksum/certificate links per download card, `:focus-visible` rings and full-width mobile buttons.
 - All 11 real Direct2D screenshots recaptured and synced to the website (6 screenshots + `og-image.png`); App tests cover palette query clearing/reopen and segmented encoding switching; Rust adds palette contrast and paste preview assertions.
 
-## v0.2.0 — Terminal compatibility & input quality (in progress, Issues #3–#9)
+## v0.2.0 — Terminal compatibility & input quality (2026-01-01)
 
-0.2.x moves Nori from "feature-complete" to a daily-driver terminal. All 0.2.x work is tracked in GitHub issues and merged to `main` through branches and PRs; see each milestone and its tracking issue.
+The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3–#9, #25, #30).
 
-- **Landed**: OSC 133 semantic prompts with exit-code indicator and prompt jumping; OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation; DEC 1004 focus reporting and DEC 2026 synchronized output; vector box/block drawing; auto-encoding 512-byte sliding-window scoring; NSH `windowControl` buttons with Windows 11 Snap Layouts; immersive fullscreen with exit button; OSC 52 clipboard write policy and settings toggle.
-- **Manual acceptance**: on real Windows 11 hover the maximize button to confirm Snap Layouts; exit fullscreen via `Esc` or the top-right button; verify the OSC 8 confirmation dialog and blocked protocols.
+- **OSC 133 semantic prompts (#3)**: parse A/B/C/D marks with exit codes/`aid`, preserve marks across scrollback and reflow, isolate alt screen; command palette and `Ctrl+Shift+Up` / `Ctrl+Shift+Down` jump between prompts; the status bar shows the latest exit code.
+- **OSC 8 hyperlinks (#4)**: visible links are underlined, hovering shows a self-drawn full-URL tooltip, and `Ctrl+Click` opens a confirmation dialog before calling `Term.openExternalUrl`; only `http` / `https` / `mailto` are allowed and dangerous or malformed URLs are rejected.
+- **DEC 1004 focus reporting and DEC 2026 synchronized output (#5)**: sessions receive `ESC[I`/`ESC[O` based on effective focus; frames are coalesced during synchronized-output batches with a forced final repaint on `CSI ? 2026 l` or a 150 ms timeout.
+- **Vector box/block drawing (#6)**: new `boxdraw.rs` renders U+2500–U+259F directly as geometry independent of terminal font coverage.
+- **Auto encoding sliding-window scoring (#7)**: 512-byte windows score UTF-8 vs GBK with hysteresis, incomplete tails carry across chunks, and invalid bytes become U+FFFD.
+- **Fullscreen and Windows 11 Snap Layouts (#8)**: title-bar window buttons use NSH `desktop={{ windowControl }}` platform controls so maximize triggers Snap Layouts on hover; fullscreen hides the title and status bars and exits via `Esc` or the “Exit fullscreen” button.
+- **OSC 52 clipboard write policy (#9)**: new `clipboardWrite` config (`allow` default / `deny`) and Settings toggle.
+- **CI pipeline**: #25 split parallel `windows-nsh-check` / `windows-nsh-test` jobs, adopted `dorny/paths-filter@v4`, `dtolnay/rust-toolchain@stable` and `hashFiles`, added source mtime normalization and v3 caches (see ADR-036); an exact-hit CI run takes about 4m54s.
+- **Verification and release**: Rust unit tests 86 passing (1 ignored), `App.test.tsx` 17 passing, `NativeShot.test.tsx` 6 passing and regenerating 12 real Direct2D `0.2.0` screenshots synced to 7 website screenshots plus `og-image.png`; ADR-035/ADR-036 and bilingual docs updated.
+- **Manual checklist**: on real Windows 11 hover maximize to confirm Snap Layouts, exit fullscreen via `Esc`/button, and verify the OSC 8 confirmation dialog and blocked protocols (checklist in ADR-035).
 
 ## v0.2.1 — Workspaces, multi-window & update verification (planned)
 

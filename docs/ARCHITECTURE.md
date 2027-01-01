@@ -116,9 +116,17 @@ ext/nori-native/src/
 - **设置页**：外观与字体页在配色主题后新增「窗口背景材质」三卡单选（实色 / Mica / Mica Alt，含迷你材质预览、选中勾选、禁用态与说明）；系统页删除旧的固定 100% 静态卡片。
 - **测试与截图**：Rust 66 项（新增配置归一化/旧字段兼容与系统阈值 2 项），`App.test.tsx` 17 项（新增背景材质设置持久化与 UI 回归）；`NativeShot.test.tsx` 重新生成 12 张 `0.1.9` 真实 Direct2D 截图并同步官网 7 张截图与 `og-image.png`。
 
+## v0.2.0 终端兼容性与输入质量
+
+- **语义提示符与超链接（`grid.rs`、`engine.rs`、`Term` 桥）**：回滚/主屏行记录 OSC 133 `PromptMark`（A/B/C/D、退出码、`aid`），备用屏隔离，裁剪与 reflow 保留标记；`Term.promptsJson` / `Term.jumpPrompt` 驱动命令面板与 `Ctrl+Shift+Up` / `Ctrl+Shift+Down` 跳转，状态栏展示最近退出码。OSC 8 链接按 URL 去重，快照按行合并可见区间（`RenderFrame.links`），悬停自绘完整 URL，`Ctrl+单击` 经确认框后调用 `Term.openExternalUrl`；`links.rs` 仅允许 `http`/`https`/`mailto`，拒绝控制字符、`file:`、`javascript:`、`ms-*:`、`data:`、UNC/盘符路径与畸形地址。
+- **焦点与同步输出（`keys.rs`、`engine.rs`、`Term.setSessionFocus`）**：DEC 1004 按有效焦点变化发送 `ESC[I`/`ESC[O`；DEC 2026 同步输出批次内合并帧刷新，`CSI ? 2026 l` 或 150ms 超时强制最终重绘并清理状态。
+- **渲染与编码（`boxdraw.rs`、`surface.rs`、`encoding.rs`）**：U+2500–U+259F 由纯 Rust `boxdraw.rs` 转换为单元格内几何图元，`surface.rs` 跳过字体文字直接矢量绘制；Auto 编码在 512 字节滑窗上对 UTF-8/GBK 评分并带滞回，跨块保留不完整前缀，非法字节替换为 U+FFFD。
+- **窗口控件与全屏（`src/TitleBar.tsx`、`src/App.tsx`、`nsh.json`）**：窗口按钮改用 NSH `desktop={{ windowControl }}` 平台控件，最大化按钮悬停可触发 Windows 11 Snap Layouts；全屏隐藏标题栏与状态栏，`Esc` 或右上角“退出全屏”按钮退出（该模式约定占用终端 `Esc`）。
+- **剪贴板策略**：`AppConfig.clipboardWrite`（`allow` 默认 / `deny`）经配置归一化，拒绝时引擎忽略 OSC 52 写入，设置页“允许 OSC 52 写入剪贴板”开关持久化。
+
 ## 验证与测试策略
 
-- **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、窗口背景材质归一化与旧字段兼容、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码（含 Windows `\\?\` verbatim 路径与 `\\?\UNC\` 回归）、粘贴预览格式化。
+- **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、窗口背景材质归一化与旧字段兼容、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码（含 Windows `\\?\` verbatim 路径与 `\\?\UNC\` 回归）、OSC 133 提示符标记与裁剪/reflow、OSC 8 链接与协议校验、DEC 1004/2026、`boxdraw.rs` 几何图元、Auto 编码滑窗评分、OSC 52 策略与粘贴预览格式化。
 - **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化与终端跨行拖拽选区，共 **17 个**端到端用例。
 - **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：

@@ -7,7 +7,7 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-01-01
 
 ### Added
 - **OSC 133 semantic prompts (#3)**: parse A/B/C/D marks with exit codes/`aid`, preserve marks across scrollback and reflow, isolate alt screen; command palette and `Ctrl+Shift+Up` / `Ctrl+Shift+Down` (`previousPrompt` / `nextPrompt`, remappable) jump between prompts; the status bar shows the latest exit code.
@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI pipeline speedup and split (#25)**: `changes` now uses `dorny/paths-filter@v4`, `windows-rust` uses `dtolnay/rust-toolchain@stable`, the four duplicated PowerShell Cargo hash steps are gone, and cache keys use `hashFiles` over Rust sources (`ext/nori-native/**`) plus `nsh.json`/`nsh.lock`; every run normalizes all tracked source mtimes to 2000-01-01 via the local `.github/actions/normalize-source-mtimes` composite action so Cargo reuses compiled artifacts and `.nsh` describe/TypeScript stat caches match restored files (local second `nsh check`: 74s -> <1s), and NSH caches include `.nsh` to restore the TypeScript incremental and describe caches. `windows-nsh` splits into parallel `windows-nsh-check` (`nsh check` + `nsh build`, caching `target\describe`) and `windows-nsh-test` (`nsh test`, caching `target\debug`) jobs, with a gate job keeping the required `windows-nsh (nsh check, nsh build, nsh test on real ConPTY)` context. `release-cache.yml` now triggers on `ext/nori-native/**`/`nsh.json`/`nsh.lock` and caches move to v3 (v2/v1 fallback keys retained) and its runner cache key aligns with the Release restore side. See ADR-036.
 
 ### Tests
-- Rust: `cargo test --lib` **86 passed / 0 failed / 1 ignored**; `cargo clippy --all-targets -- -D warnings` clean; `nsh check` / `nsh build` pass. `nsh test App.test.tsx --reporter default` **17 passed / 0 failed** (4m 23s, local pipe fallback); website `npm run build` and `node scripts/check-links.mjs` pass. Windows 11 Snap Layouts hover flyout requires manual verification on real hardware.
+- Rust: `cargo test --lib` **86 passed / 0 failed / 1 ignored**; `cargo clippy --all-targets -- -D warnings` clean; `nsh check` / `nsh build` pass. `nsh test App.test.tsx --reporter default` **17 passed / 0 failed** (4m 23s, local pipe fallback); `nsh test NativeShot.test.tsx --target windows --headless` **6 passed / 0 failed** (4m 22s), regenerating 12 real Direct2D `0.2.0` screenshots and syncing 7 website screenshots plus `og-image.png`; website `npm run build` and `node scripts/check-links.mjs` (24 pages, 986 attributes, 553 internal targets) pass. Windows 11 Snap Layouts hover flyout requires manual verification on real hardware.
 - Prompt navigation defaults to `Ctrl+Shift+Up` / `Ctrl+Shift+Down` so it does not consume `Ctrl+Up` / `Ctrl+Down` key input needed by terminal programs.
 
 ## [0.1.11] - 2026-12-31
