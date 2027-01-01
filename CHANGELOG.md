@@ -4,6 +4,21 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.3] - 2027-01-01
+
+> 本版本收口 v0.2.3 两个条件调研（#16、#17）并发布调研文档与结论；调研脚本、文档与基础代码已随 v0.2.1 进入仓库，本版本完成里程碑验收、路线图更新与版本发布。
+
+### 调研结论
+- **Sixel / Kitty 图形协议（#16）：暂不可行，后移 0.3.x。** 审查 NSH 0.12.0 源码确认 `Painter::draw_image/draw_image_part` 只接受 URI，`CanvasImage { uri }` 无像素缓冲或纹理句柄；Windows 后端通过异步 `load_images -> image::load_bitmap -> ID2D1DeviceContext::DrawBitmap` 缓存位图，没有同步 RGBA 上传或可失效纹理接口，`Painter::render` 仅支持离屏 PNG（headless 不可用）；`vt.rs` 对 DCS/APC 载荷直接丢弃，网格没有图像占位模型。以每帧重编码 PNG/data URI 的方式模拟在延迟、内存、滚动裁剪与 DPI 同步上均不可接受。完整证据、影响评估与 0.3.x 前置条件见 `docs/spike/16-sixel-kitty-painter-texture.md`。
+- **连字与固定字符网格（#17）：0.2.x 不启用，后移 0.3.x。** 新增 `scripts/spike/ligature-probe.tsx` 在 NSH 0.12.0 真实 Canvas 上实测 Consolas / Cascadia Code / Cascadia Mono（14px）的 `measureText`：单格 7.7px，`==` 15.4、`===` 23.1、`->` 15.4、`==>` 23.1、`!=` 15.4、`&&` 15.4、`:::` 23.1，所有样本 `width / (单格 × 字符数)` 均为 **1.0000**；NSH Canvas 字体 API 没有 `font-feature-settings` / `liga` / `calt` 开关，`surface.rs` 固定按 `start * cell_w` 定位 run，光标/选区/搜索/IME 全部基于格坐标。强行按连字簇重排会破坏这些映射，按颜色/高亮拆 run 还会让同一文本漂移。详细数据表、备选方案与 0.3.x 前置条件见 `docs/spike/17-ligatures-grid-alignment.md`。
+- **不交付半成品**：本版本不修改 VT 解析器与终端绘制路径，不新增受限的实验开关；两个方向均后移到 0.3.x，待上游 NSH 暴露所需能力后再评估。
+
+### 验证与发布
+- 调研探针 `scripts/spike/ligature-probe.test.tsx` 在真实 Windows target 上通过（约 3m7s，输出实测 JSON 并转写到 `docs/spike/17-ligatures-grid-alignment.md`）。
+- 回归基线保持：Rust 单测 89 passed / 1 ignored；`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 3 passed。
+- 官网路线图、README 与 STATUS 更新到 v0.2.3 里程碑；真实 Windows 11 截图按新版本刷新（`NativeShot.test.tsx` 6 passed）并同步到官网。
+- ADR-039 记录两个条件项结论；手工验收边界沿用 0.2.2（真实微软拼音 `WM_IME_COMPOSITION`/候选框视觉位置、多显示器与真实键盘冲突、失焦隐藏桌面交互保留手工清单）。
+
 ## [0.2.2] - 2027-01-01
 
 > 本版本正式交付并记录 IME 候选框锚点修正（#14）与 Quake 下拉终端（#15）；相关代码基础已随 v0.2.1 进入稳定通道（Quake 默认关闭），本版本补齐功能文档、验收记录与版本说明。

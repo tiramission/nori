@@ -1177,7 +1177,9 @@ fn run_download_and_apply() -> Result<(), String> {
             apply_msix_package_update(&dest)?;
             // Deployment normally terminates this process before returning; if it completed
             // without shutdown, exit cleanly so the registered restart relaunches the new build.
+            log::info!("MSIX 自更新部署返回成功，等待 700ms 后退出当前进程以触发重启");
             std::thread::sleep(Duration::from_millis(700));
+            log::info!("MSIX 自更新进程主动退出 (pid={})", std::process::id());
             run_registered_exit_cleanup();
             std::process::exit(0);
         }
@@ -1283,15 +1285,18 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
     // For non-UWP MSIX apps, RegisterApplicationRestart must be called before deployment starts
     // so Windows relaunches the app after the forced shutdown + package update.
     unsafe {
-        if let Err(e) =
-            RegisterApplicationRestart(PCWSTR::null(), REGISTER_APPLICATION_RESTART_FLAGS(0))
-        {
-            log::warn!("注册 MSIX 更新后自动重启失败: {}", msix_error_text(&e));
+        match RegisterApplicationRestart(PCWSTR::null(), REGISTER_APPLICATION_RESTART_FLAGS(0)) {
+            Ok(()) => log::info!("已注册 MSIX 更新后自动重启 (RegisterApplicationRestart=Ok)"),
+            Err(e) => log::warn!("注册 MSIX 更新后自动重启失败: {}", msix_error_text(&e)),
         }
     }
 
     let uri = Uri::CreateUri(&HSTRING::from(uri_text.as_str()))
         .map_err(|e| format!("MSIX 更新包地址无效: {}", msix_error_text(&e)))?;
+    log::info!(
+        "开始 MSIX 自更新部署: uri={uri_text} currentPid={}",
+        std::process::id()
+    );
     let pm = PackageManager::new()
         .map_err(|e| format!("无法连接 Windows 包管理器: {}", msix_error_text(&e)))?;
     let opts = AddPackageOptions::new()
@@ -1337,6 +1342,12 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
         .map(|s| s.to_string())
         .unwrap_or_default();
     let ext = result.ExtendedErrorCode().map(|hr| hr.0).unwrap_or(0);
+    log::info!(
+        "MSIX 自更新部署操作完成: elapsedMs={} ext=0x{:08X} err={:?}",
+        started.elapsed().as_millis(),
+        ext as u32,
+        err_text
+    );
     if ext < 0 || !err_text.trim().is_empty() {
         return Err(if !err_text.trim().is_empty() {
             format!("MSIX 更新失败: {}", err_text.trim())

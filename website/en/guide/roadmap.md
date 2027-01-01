@@ -73,10 +73,11 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Quake drop-down hotkey window (#15)**: off by default; opens a `kind: "panel"` borderless panel via NSH `Window.open`, top-anchored full-width or 70%-wide centered on the focused display's `visibleBounds`; `GlobalShortcut.register` has a 2.5 s timeout and an `off/registering/registered/failed/unsupported` state machine; `Esc`, the hotkey again or blur hides it; excluded from normal workspaces and window quota, with Settings options, status badge and test button.
 - **Verification**: `WorkspaceFeatures.test.tsx` 3 passed (split IME anchor and Quake state machine), `DesktopFeatures.test.tsx` on the real Windows target 3 passed (strict `registered` `Ctrl+Alt+Q`, top-anchored bounds, show/hide, normal-workspace exclusion and cleanup); real Microsoft Pinyin `WM_IME_COMPOSITION`/visual candidate placement and multi-monitor/keyboard conflicts remain manual acceptance items and are not claimed as automatically verified.
 
-## v0.2.3 — Conditional items (only if spikes pass)
+## v0.2.3 — Conditional spike conclusions (2027-01-01)
 
-- **Sixel / Kitty graphics**: time-boxed spike of NSH Painter texture drawing; implement only if clearly viable, otherwise defer to 0.3.x.
-- **Ligatures**: evaluate compatibility with the fixed character grid, cursor and selection mapping; if grid alignment cannot be preserved, omit it or keep it behind an experimental flag.
+- **Sixel / Kitty graphics (#16, deferred to 0.3.x)**: NSH 0.12.0 `Painter` image APIs accept only URIs, with no pixel buffer/texture handle or synchronous RGBA upload; the Windows backend asynchronously decodes URI-keyed bitmaps, `vt.rs` discards DCS/APC payloads and the grid has no image-placement model. Per-frame re-encoding is unacceptable in latency, memory, scroll/crop and DPI sync. Evidence and 0.3.x prerequisites are in `docs/spike/16-sixel-kitty-painter-texture.md`.
+- **Ligatures (#17, not enabled in 0.2.x, deferred to 0.3.x)**: `scripts/spike/ligature-probe.tsx` measured on real Canvas at 14px with Consolas / Cascadia Code / Cascadia Mono: cell 7.7px, `==`/`->`/`!=`/`&&` 15.4, `===`/`==>`/`:::` 23.1 — every sample has width ratio 1.0000. NSH has no `font-feature-settings` switch, `surface.rs` positions runs at fixed `start * cell_w`, and cursor/selection/search/IME all use cell coordinates; forcing ligatures would break alignment. Evidence is in `docs/spike/17-ligatures-grid-alignment.md`.
+- **No half-finished delivery**: the VT parser and terminal painting path are untouched and no constrained experimental switch is added; both directions are re-evaluated in 0.3.x once upstream NSH exposes the required capabilities.
 
 ## 0.2.x issue & PR workflow
 

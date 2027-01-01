@@ -7,6 +7,21 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2027-01-01
+
+> This release closes the two v0.2.3 conditional investigations (#16, #17) and publishes their spike documents and conclusions; the probe scripts, docs and underlying code entered the repository with v0.2.1, and this release completes milestone acceptance, roadmap updates and version publication.
+
+### Spike conclusions
+- **Sixel / Kitty graphics (#16): not viable yet, deferred to 0.3.x.** Reviewing NSH 0.12.0 source confirms `Painter::draw_image/draw_image_part` accept only URIs and `CanvasImage { uri }` has no pixel buffer or texture handle; the Windows backend asynchronously decodes through `load_images -> image::load_bitmap -> ID2D1DeviceContext::DrawBitmap` with a URI-keyed cache, with no synchronous RGBA upload or invalidatable texture, and `Painter::render` only exports PNG (unusable headless). `vt.rs` discards DCS/APC payloads and the grid has no image-placement model. Emulating frames by re-encoding PNG/data URIs per frame is unacceptable in latency, memory, scroll/crop and DPI sync. Evidence, impact assessment and 0.3.x prerequisites are in `docs/spike/16-sixel-kitty-painter-texture.md`.
+- **Ligatures and the fixed character grid (#17): not enabled in 0.2.x, deferred to 0.3.x.** The new `scripts/spike/ligature-probe.tsx` measured `measureText` on NSH 0.12.0's real Canvas for Consolas, Cascadia Code and Cascadia Mono at 14px: cell 7.7px; `==` 15.4, `===` 23.1, `->` 15.4, `==>` 23.1, `!=` 15.4, `&&` 15.4, `:::` 23.1 — every sample has `width / (cell * chars) = 1.0000`. NSH's Canvas font API has no `font-feature-settings` / `liga` / `calt` switch, `surface.rs` positions runs at fixed `start * cell_w`, and cursor/selection/search/IME all use cell coordinates. Re-laying out ligature clusters breaks those mappings, and splitting runs by color/highlight makes identical text drift. Data tables, alternatives and 0.3.x prerequisites are in `docs/spike/17-ligatures-grid-alignment.md`.
+- **No half-finished delivery**: this release does not modify the VT parser or terminal painting path and adds no constrained experimental switch; both directions move to 0.3.x pending upstream NSH capabilities.
+
+### Verification and publication
+- The probe `scripts/spike/ligature-probe.test.tsx` passed on the real Windows target (~3m7s, produced the measurement JSON transcribed into `docs/spike/17-ligatures-grid-alignment.md`).
+- Regression baseline holds: Rust unit tests 89 passed / 1 ignored; `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target 3 passed.
+- Website roadmap, README and STATUS updated to the v0.2.3 milestone; real Windows 11 screenshots refreshed for the new version (`NativeShot.test.tsx` 6 passed) and synced to the website.
+- ADR-039 records both conditional conclusions; manual acceptance limits remain as in 0.2.2 (real Microsoft Pinyin `WM_IME_COMPOSITION`/visual candidate placement, multi-monitor/real keyboard conflicts and blur-hide desktop interactions stay on the manual checklist).
+
 ## [0.2.2] - 2027-01-01
 
 > This release formally delivers and documents IME candidate-anchor fixes (#14) and the Quake drop-down terminal (#15); the underlying code shipped in the v0.2.1 stable build (Quake is off by default), and this release adds feature documentation, acceptance records and release notes.

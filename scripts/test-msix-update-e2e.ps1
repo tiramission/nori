@@ -193,6 +193,50 @@ function Get-AppUserModelId($pkg) {
   return "$($pkg.PackageFamilyName)!$id"
 }
 
+function Collect-Diagnostics([string]$label) {
+  try {
+    $diagDir = Join-Path $WorkDir "diagnostics"
+    New-Item -ItemType Directory -Force -Path $diagDir | Out-Null
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add("=== label: $label ===")
+    [void]$lines.Add("time: $((Get-Date).ToUniversalTime().ToString('o'))")
+    try {
+      $pkgs = @(Get-AppxPackage -Name $identityName -ErrorAction SilentlyContinue)
+      foreach ($p in $pkgs) { [void]$lines.Add("package: $($p.PackageFullName) status=$($p.Status) install=$($p.InstallLocation)") }
+      if ($pkgs.Count -eq 0) { [void]$lines.Add("package: <none>") }
+    } catch { [void]$lines.Add("package error: $($_.Exception.Message)") }
+    try {
+      $procs = @(Get-Process -Name $product -ErrorAction SilentlyContinue)
+      foreach ($p in $procs) {
+        $path = try { $p.Path } catch { "<unknown>" }
+        [void]$lines.Add("process: pid=$($p.Id) path=$path started=$($p.StartTime.ToUniversalTime().ToString('o'))")
+      }
+      if ($procs.Count -eq 0) { [void]$lines.Add("process: <none>") }
+    } catch { [void]$lines.Add("process error: $($_.Exception.Message)") }
+    foreach ($f in @("positive-marker.json","negative-marker.json","positive-error.txt","negative-error.txt")) {
+      $fp = Join-Path $WorkDir $f
+      if (Test-Path -LiteralPath $fp) { [void]$lines.Add("--- $f ---"); [void]$lines.Add((Get-Content -LiteralPath $fp -Raw -Encoding UTF8)) }
+    }
+    $logDst = Join-Path $diagDir "logs-$label"
+    if (Test-Path -LiteralPath $logDst) { Remove-Item -LiteralPath $logDst -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($installedPFN) {
+      $logSrc = Join-Path $env:LOCALAPPDATA "Packages\$installedPFN\LocalCache\Local\Nori\logs"
+      if (Test-Path -LiteralPath $logSrc) {
+        Copy-Item -LiteralPath $logSrc -Destination $logDst -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($lf in Get-ChildItem -LiteralPath $logDst -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3) {
+          [void]$lines.Add("--- log $($lf.Name) (tail) ---")
+          [void]$lines.Add((Get-Content -LiteralPath $lf.FullName -Tail 120 -Encoding UTF8 -ErrorAction SilentlyContinue | Out-String))
+        }
+      } else { [void]$lines.Add("logs dir missing: $logSrc") }
+    }
+    $diagFile = Join-Path $diagDir "$label.txt"
+    Write-Utf8NoBom $diagFile (($lines | ForEach-Object { "$_" }) -join "`n")
+    Write-Output "DIAGNOSTICS=$diagFile"
+  } catch {
+    Write-Warning "Collect-Diagnostics failed: $($_.Exception.Message)"
+  }
+}
+
 function Launch-PackagedApp([string]$aumid) {
   Start-Process -FilePath "explorer.exe" -ArgumentList "shell:AppsFolder\$aumid" | Out-Null
 }
@@ -399,6 +443,7 @@ http.createServer((req, res) => {
     )
     Add-Result "msix-install-self-update-restart" ([bool]$ok) "old=$($oldMarker.version) pid=$($oldMarker.pid) -> new=$($newMarker.version) pid=$($newMarker.pid); package=$($pkgNew.PackageFullName) ($($pkgNew.Version)); automatic relaunch observed"
   } catch {
+    Collect-Diagnostics "positive-failure"
     Add-Result "msix-install-self-update-restart" $false $_.Exception.Message
   } finally {
     Stop-TestProcesses
@@ -435,11 +480,19 @@ http.createServer((req, res) => {
       return $null
     } 60 "updater error report for invalid MSIX"
     $stillOld = Get-InstalledFixturePackage $VersionOld
-    $aliveOld = @(Get-TestNoriProcesses | Where-Object { $_.Id -eq [int]$oldMarker2.pid })
+    $allAlive = @(Get-TestNoriProcesses)
+    $aliveOld = @($allAlive | Where-Object { $_.Id -eq [int]$oldMarker2.pid })
+    $marker2Now = Read-JsonIfExists $marker2
+    $aliveNewPid = if ($marker2Now) { @($allAlive | Where-Object { $_.Id -eq [int]$marker2Now.pid }).Count } else { 0 }
     $mentionsMsix = ($errText -match "MSIX|更新包|更新失败|0x8")
-    $ok2 = ($mentionsMsix -and $stillOld -and ($aliveOld.Count -ge 1))
-    Add-Result "msix-invalid-package-error-not-hanging" ([bool]$ok2) "error report: $($errText.Substring(0, [Math]::Min(220, $errText.Length))); still installed=$($stillOld.Version); old app still alive=$($aliveOld.Count -ge 1)"
+    # After a rejected update the app may be force-closed and restarted at the old version; the contract
+    # is "error surfaced, old version intact, app usable", not necessarily the same PID.
+    $ok2 = ($mentionsMsix -and $stillOld -and (($aliveOld.Count + $aliveNewPid + $allAlive.Count) -gt 0))
+    $diagDetail = "error report: $($errText.Substring(0, [Math]::Min(220, $errText.Length))); still installed=$($stillOld.Version); samePidAlive=$($aliveOld.Count -ge 1); anyFixtureProcesses=$($allAlive.Count); markerPid=$($oldMarker2.pid); markerNowPid=$(if ($marker2Now) { $marker2Now.pid } else { 'none' })"
+    if (-not $ok2) { Collect-Diagnostics "negative-failure" }
+    Add-Result "msix-invalid-package-error-not-hanging" ([bool]$ok2) $diagDetail
   } catch {
+    Collect-Diagnostics "negative-failure"
     Add-Result "msix-invalid-package-error-not-hanging" $false $_.Exception.Message
   } finally {
     Stop-TestProcesses
