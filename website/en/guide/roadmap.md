@@ -44,26 +44,35 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Repository docs, website home/guides, `scripts/make-release-notes.mjs` and formal Release Notes are Chinese-first, with English `*.en.md` editions and a collapsed summary block as a clear secondary version; website adds `tablist`/`tab`/`tabpanel` semantics with arrow keys, checksum/certificate links per download card, `:focus-visible` rings and full-width mobile buttons.
 - All 11 real Direct2D screenshots recaptured and synced to the website (6 screenshots + `og-image.png`); App tests cover palette query clearing/reopen and segmented encoding switching; Rust adds palette contrast and paste preview assertions.
 
-## v0.2.0 — P0 terminal compatibility and interaction enhancements (in progress, Issues #3–#9)
+## v0.2.0 — Terminal compatibility & input quality (in progress, Issues #3–#9)
+
+0.2.x moves Nori from "feature-complete" to a daily-driver terminal. All 0.2.x work is tracked in GitHub issues and merged to `main` through branches and PRs; see each milestone and its tracking issue.
 
 - **Landed**: OSC 133 semantic prompts with exit-code indicator and prompt jumping; OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation; DEC 1004 focus reporting and DEC 2026 synchronized output; vector box/block drawing; auto-encoding 512-byte sliding-window scoring; NSH `windowControl` buttons with Windows 11 Snap Layouts; immersive fullscreen with exit button; OSC 52 clipboard write policy and settings toggle.
 - **Manual acceptance**: on real Windows 11 hover the maximize button to confirm Snap Layouts; exit fullscreen via `Esc` or the top-right button; verify the OSC 8 confirmation dialog and blocked protocols.
 
-## Near-term — v0.2.x
+## v0.2.1 — Workspaces, multi-window & update verification (planned)
 
-- **ConPTY reliability & input polish:**
-  - Refine `Alt+Enter` / fullscreen behavior and native window snap layouts (Win11 snap flyout hover on maximize button).
-  - Improve GBK→UTF-8 detection heuristics on mixed-encoding pipe output (rate-based heuristic instead of only per-chunk fallback).
-  - Extend IME testing to simulate native Win32 `WM_IME_COMPOSITION` events inside a virtual desktop test harness, validating real Microsoft Pinyin / Sogou candidate-window anchoring automatically.
-- **Terminal rendering enhancements:**
-  - Unicode box-drawing crispness (`┌─┐│` custom geometry rendering instead of glyph outlines to eliminate hairline seams).
-  - Ligature support for fonts like Cascadia Code / JetBrains Mono if compatible with cell grid layout, plus font-kerning override option.
-  - Sixel or Kitty graphics protocol investigation (evaluating compatibility with NSH Painter texture drawing).
-  - Hyperlink hover detection (OSC 8 explicit links first, implicit URL regex highlighting with `Ctrl+Click` gated by confirmation for safety).
-- **Workspace & tabs:**
-  - Drag-and-drop tab reordering and dragging a tab out to a new window (within `max: 4` window capability or relaxing to 8).
-  - Saved named workspaces (project layout presets with multiple splits, custom profiles, startup commands and working directories).
-  - Quake-style drop-down hotkey window (optional global hotkey with explicit user opt-in and `RegisterHotKey` conflict handling).
+- **Per-window workspace state & session v2**: split window-level state out of the single global signal into per-window instances; upgrade session JSON to v2 with v1 migration; define multi-window close/quit semantics.
+- **Tab drag & tear-out**: drag to reorder tabs and tear a tab out into a new window without recreating PTY sessions; show a clear Chinese message at the `windows.max` quota.
+- **Named workspace templates**: save multi-tab/split layouts with profiles and starting directories and reopen them in one action, with config validation, migration and tolerance for malformed entries.
+- **Real MSIX update E2E**: on a temporary Windows runner, install an old MSIX, run the in-app update to a new MSIX and verify automatic restart — closing the largest remaining update blind spot.
+
+## v0.2.2 — Input details & Quake (planned)
+
+- **IME automation & anchoring**: validate real `WM_IME_COMPOSITION` and Microsoft Pinyin candidate-window anchoring in an interactive/virtual desktop, fix multi-split and high-DPI offsets; if automation is impossible, provide scripted hook tests and a manual checklist.
+- **Quake drop-down hotkey window**: off by default; when enabled, toggle via NSH `GlobalShortcut.register` (`RegisterHotKey`) with conflict feedback, top-center placement on the active display and hide-on-blur.
+
+## v0.2.3 — Conditional items (only if spikes pass)
+
+- **Sixel / Kitty graphics**: time-boxed spike of NSH Painter texture drawing; implement only if clearly viable, otherwise defer to 0.3.x.
+- **Ligatures**: evaluate compatibility with the fixed character grid, cursor and selection mapping; if grid alignment cannot be preserved, omit it or keep it behind an experimental flag.
+
+## 0.2.x issue & PR workflow
+
+- Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.
+- Branches use `feat/`, `fix/`, `docs/` or `chore/` prefixes; PRs link issues with `Closes #N`, merge after required `windows-rust` and `windows-nsh` checks pass, and delete the head branch on merge.
+- Version numbers are bumped together only in the release PR; releases keep the existing discipline: tests → three packages → local package checks & update E2E → Release → Pages → online verification.
 
 ## Mid-term — v0.3.x
 

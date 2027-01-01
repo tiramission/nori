@@ -1,0 +1,70 @@
+name: 缺陷报告
+description: 报告 Nori 的可复现问题、崩溃、渲染或交互异常
+title: "[bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先搜索已有 issue，避免重复；安全漏洞请走 SECURITY 流程而不要公开披露细节。
+  - type: input
+    id: version
+    attributes:
+      label: Nori 版本
+      description: 设置 → 关于页显示的版本号与构建号，或 release 标签。
+      placeholder: 例如 0.1.11 (build 1)
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 安装形态
+      options:
+        - Inno 安装版
+        - 绿色便携版
+        - MSIX
+        - 源码构建 / 开发宿主
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows 版本与缩放
+      placeholder: 例如 Windows 11 24H2 (26100), 150% DPI
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题现象
+      description: 实际发生了什么？如果有报错、截图或日志片段请一并附上。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 1. 打开…… 2. 输入…… 3. 观察到……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Shell / 配置 / 其他上下文
+      description: 例如 PowerShell 7、WSL、编码模式、profile、是否开启材质、是否涉及多窗口或分屏；请勿粘贴 token 或私钥。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 issue，并确认这不是已记录的限制（或说明为何仍应修复）。
+          required: true
+        - label: 我已移除日志和截图中的敏感信息（用户名、token、私钥、内部地址等）。
+          required: true

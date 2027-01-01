@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用文档 / Documentation
+    url: https://tiramission.github.io/nori/guide/faq
+    about: 先查看常见问题、配置参考与更新说明，确认是否为已知行为。
+  - name: 安全漏洞报告 / Security policy
+    url: https://github.com/tiramission/nori/security/policy
+    about: 请勿在公开 issue 中披露未修复的安全漏洞细节。
