@@ -59,12 +59,13 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **验证与发布**：Rust 单测 86 项通过（1 ignored）、`App.test.tsx` 17 项通过、`NativeShot.test.tsx` 6 项通过并重新生成 12 张带 `0.2.0` 的真实 Direct2D 截图，同步官网 7 张截图与 `og-image.png`；ADR-035、ADR-036 与中英文文档同步。
 - **手工检查项**：Windows 11 真机悬停最大化按钮确认 Snap Layouts 弹出、全屏 `Esc` / 按钮退出、OSC 8 确认框与危险协议拒绝（清单见 ADR-035）。
 
-## v0.2.1 — 工作区、多窗口与更新验证（计划）
+## v0.2.1 — 工作区、多窗口与更新验证（2027-01-01）
 
-- **per-window 工作区与 session v2**：把窗口级状态从单窗口全局 signal 拆为 per-window 实例，session 升级 v2（兼容迁移 v1），明确多窗口关闭与退出语义。
-- **标签拖拽与拖出**：标签拖拽排序、拖出为新窗口（复用现有会话不重建 PTY），达到 `windows.max` 配额时给出中文提示。
-- **命名工作区模板**：保存多组标签/分屏布局、Profile 与启动目录，一键打开；配置校验、迁移与容错。
-- **真实 MSIX 更新 E2E**：在临时 Windows runner 上验证安装旧版 MSIX → 应用内自更新 → 自动重启，补齐更新链路最大盲区。
+- **per-window 工作区与 session v2（#10）**：窗口级状态拆为 per-window `Workspace`，session 升级为 `{ version: 2, windows: [...] }` 并自动迁移 v1；`maxWindows` 默认 8（2–12），关闭单个窗口只清理自身会话，MSIX `applying` 时关窗直接退出打破等待。
+- **标签拖拽与拖出（#11）**：NSH 原生拖拽排序 + 插入指示线，右键菜单与命令面板支持在新窗口打开/移动标签，复用会话不重建 PTY，配额或开窗失败自动回滚；`SplitTreeView` 空节点安全渲染。
+- **命名工作区模板（#12）**：设置 → 窗口与工作区 保存/重命名/删除/启动模板（上限 32 模板、16 标签、每标签 16 窗格），Rust 配置清洗与损坏容错，启动前子进程确认。
+- **MSIX 自更新防卡死与真实 E2E（#13）**：更新部署等待改为 150ms 有界轮询（默认 120s 超时、中文错误回显）；新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅 tag `v*` / 手动触发，需要管理员将临时 `CN=Nori` 证书导入 `LocalMachine\TrustedPeople` 并清理），覆盖安装旧 MSIX → 应用内更新 → 自动重启正例与非法包负例。
+- **验证**：Rust 单测 89 passed / 1 ignored；`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 覆盖多窗口/标签移出/v2 恢复/Quake 面板；详见 ADR-037。
 
 ## v0.2.2 — 输入细节与 Quake（计划）
 

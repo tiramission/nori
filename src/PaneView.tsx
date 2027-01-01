@@ -144,14 +144,28 @@ export function PaneView(props: PaneProps) {
     }
   };
 
+  const isImeOwner = (): boolean =>
+    props.isFocused &&
+    props.isActiveTab &&
+    viewMode() === "terminal" &&
+    !commandOpen() &&
+    !searchOpen() &&
+    !confirmClose() &&
+    !linkConfirm();
+
   const updateImePosition = () => {
     if (!innerRef) return;
+    if (!isImeOwner()) return;
     innerRef.measure().then((m) => {
       if (!m) return;
+      if (!isImeOwner()) return;
       const meta = readMeta();
       const { cw, lh } = cellSize();
-      const col = Math.min(meta.cols ?? 100, meta.cursorCol ?? 0);
-      const row = Math.min(meta.rows ?? 24, meta.cursorRow ?? 0);
+      const col = Math.min(meta.cols ?? 100, Math.max(0, meta.cursorCol ?? 0));
+      const row = Math.min(meta.rows ?? 24, Math.max(0, meta.cursorRow ?? 0));
+      // innerRef is the padded terminal host; its page origin is the border-box origin, so the
+      // first cell sits one terminal padding inside it. NSH reports root-view layout points;
+      // the native side converts them to physical client pixels for the foreground window's DPI.
       const cx = m.pagePosition.x + TERM_PAD_L + col * cw;
       const cy = m.pagePosition.y + TERM_PAD_T + row * lh;
       Term.setImeCursorPos(cx, cy, cw, lh);
@@ -204,6 +218,15 @@ export function PaneView(props: PaneProps) {
       void m.cursorRow;
       scheduleImeUpdate();
     }
+  });
+
+  // Re-anchor when font metrics, fullscreen/mode or layout changes move the cell grid.
+  effect(() => {
+    void config().fontSize;
+    void config().lineHeight;
+    void config().fontFamily;
+    void windowFullScreen();
+    if (props.isFocused && props.isActiveTab) scheduleImeUpdate();
   });
 
   // Re-fit after initial font metrics settle.
@@ -666,6 +689,7 @@ export function PaneView(props: PaneProps) {
         onLayout={(e) => {
           fitGrid(e.bounds.size.width, e.bounds.size.height);
           refreshPageOrigin();
+          if (props.isFocused && props.isActiveTab) scheduleImeUpdate();
         }}
         onKeyDown={handleKeyDown}
         onTextInput={(e) => {

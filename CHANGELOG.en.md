@@ -7,6 +7,23 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2027-01-01
+
+### Added
+- **Per-window workspaces and session v2 (#10)**: window-level state is isolated per-window as `Workspace` (tabs / active tab / split tree) while global config/theme/fonts/session registry stay shared; sessions upgrade to `{ version: 2, windows: [...] }` with automatic v1 migration; the `maxWindows` quota (default 8, range 2–12) aligns with `nsh.json` window capabilities; closing one window only disposes its own sessions, the last normal window keeps `lastWindowClosed`, and closing during MSIX `applying` cleans up directly to break update waits.
+- **Tab drag reorder and detach (#11)**: the tab bar uses NSH native drag-and-drop with a drop indicator; the command palette adds move-tab-left/right, open in new window and new window; `moveTabToNewWindow` reuses the same session id and running PTY/scrollback, rolls back with a Chinese message on quota or `Window.open` failure; `SplitTreeView` is null-safe so callbacks from a moved tab cannot crash the window.
+- **Named workspace templates (#12)**: `config.json` adds `workspaceTemplates` (at most 32 templates, 16 tabs/template, 1–16 panes/tab), validated/deduplicated/sanitized by Rust with corrupt-config recovery; Settings -> Windows & Workspaces saves, renames, deletes and launches templates and the command palette lists them; missing profiles fall back to the default with a non-blocking notice and foreground children trigger confirmation first.
+- **Quake drop-down groundwork and IME anchor fixes (#14/#15, detailed in 0.2.2 and ADR-038)**: Quake is off by default and its config/window/shortcut state machine and settings ship in this stable build; IME anchor fixes and diagnostics are included.
+- **Windows & Workspaces settings tab**: manages max windows, new window, moving the current tab, workspace templates and Quake settings in one place.
+
+### Fixed
+- **MSIX self-update could stay in "applying" indefinitely**: `updater.rs` now polls `IAsyncOperationWithProgress` with bounded 150 ms intervals; timeout (default 120 s, env override) or failure writes a clear Chinese error surfaced on the About page.
+- **Cross-window state leaks and detach crashes**: `moveTabToNewWindow` resolves tabs in their source workspace and rolls back on failure; `SplitTreeView` renders null nodes safely.
+
+### Tests and CI
+- **Rust**: `cargo test --lib` **89 passed / 0 failed / 1 ignored** (new workspace-template sanitize/limits/roundtrip/corrupt recovery and IME DPI anchor tests); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `nsh check` (0 errors / 0 warnings) pass.
+- **TSX / Windows target**: `App.test.tsx` **17 passed**; `WorkspaceFeatures.test.tsx` **3 passed** (tab reorder/isolation/quota/templates, Quake layout and shortcut state, split IME anchor); `DesktopFeatures.test.tsx` on the real Windows target covers native secondary windows, moving tabs across workspaces, v2 multi-window restoration and the Quake panel.
+- **Real MSIX self-update E2E (#13)**: adds `scripts/test-msix-update-e2e.ps1` and `.github/workflows/msix-update-e2e.yml` (runs only on `v*` tags and manual dispatch, adding no PR time): generates an ephemeral `CN=Nori` test signing certificate, trusts it only in `LocalMachine\TrustedPeople` and removes it afterwards, builds 0.2.101 / 0.2.102 MSIX fixtures, serves an Ed25519-signed `latest.json` on 127.0.0.1, and verifies both the positive "install old package -> in-app self-update -> automatic restart" case and the negative "validly signed manifest with an invalid MSIX surfaces an error instead of hanging" case. The script requires administrator rights (Windows App Installer only checks the machine certificate store); in the local non-elevated session the real `Add-AppxPackage` trust step cannot complete and the script reports that requirement explicitly; on GitHub `windows-latest` the tag workflow runs it and uploads result JSON/error/marker artifacts.
 ## [0.2.0] - 2026-01-01
 
 ### Added

@@ -66,6 +66,52 @@ fn default_window_backdrop() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct TemplateTab {
+    #[serde(default)]
+    pub profile_id: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// Number of panes laid out in this tab's split (1 = single pane).
+    #[serde(default = "default_template_panes")]
+    pub panes: usize,
+    /// "row" | "column"
+    #[serde(default = "default_template_direction")]
+    pub direction: String,
+}
+
+fn default_template_panes() -> usize {
+    1
+}
+fn default_template_direction() -> String {
+    "row".into()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceTemplate {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub tabs: Vec<TemplateTab>,
+}
+
+fn default_max_windows() -> usize {
+    8
+}
+fn default_quake_hotkey() -> String {
+    "Ctrl+`".into()
+}
+fn default_quake_height_percent() -> f32 {
+    45.0
+}
+fn default_true_for_quake_width() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     #[serde(default = "default_font_family")]
     pub font_family: String,
@@ -121,6 +167,26 @@ pub struct AppConfig {
     pub clipboard_write: String,
     #[serde(default = "default_keybindings")]
     pub keybindings: BTreeMap<String, String>,
+    /// Maximum number of simultaneous Nori windows, main window included (clamped to 2..=12).
+    #[serde(default = "default_max_windows")]
+    pub max_windows: usize,
+    /// Named workspace templates: each stores tabs and a split layout that can be launched later.
+    #[serde(default)]
+    pub workspace_templates: Vec<WorkspaceTemplate>,
+    /// Quake-style dropdown window, opt-in (default off).
+    #[serde(default)]
+    pub quake_enabled: bool,
+    #[serde(default = "default_quake_hotkey")]
+    pub quake_hotkey: String,
+    /// Dropdown height as a percentage of the display work area (25..=90).
+    #[serde(default = "default_quake_height_percent")]
+    pub quake_height_percent: f32,
+    /// Span the full display width (default true); otherwise use 70% centered.
+    #[serde(default = "default_true_for_quake_width")]
+    pub quake_full_width: bool,
+    /// Hide the dropdown when it loses focus.
+    #[serde(default = "default_true")]
+    pub quake_hide_on_blur: bool,
 }
 
 fn default_clipboard_write() -> String {
@@ -188,6 +254,13 @@ impl AppConfig {
             window_backdrop: default_window_backdrop(),
             clipboard_write: default_clipboard_write(),
             keybindings: default_keybindings(),
+            max_windows: default_max_windows(),
+            workspace_templates: Vec::new(),
+            quake_enabled: false,
+            quake_hotkey: default_quake_hotkey(),
+            quake_height_percent: default_quake_height_percent(),
+            quake_full_width: true,
+            quake_hide_on_blur: true,
         }
     }
 
@@ -276,6 +349,53 @@ impl AppConfig {
         for (k, def) in default_keybindings() {
             self.keybindings.entry(k).or_insert(def);
         }
+        self.max_windows = self.max_windows.clamp(2, 12);
+        if !self.quake_height_percent.is_finite() {
+            self.quake_height_percent = default_quake_height_percent();
+        }
+        self.quake_height_percent = self.quake_height_percent.clamp(25.0, 90.0);
+        self.quake_hotkey = self.quake_hotkey.trim().to_string();
+        if self.quake_hotkey.is_empty()
+            || self.quake_hotkey.len() > 64
+            || self.quake_hotkey.chars().any(|c| c.is_control())
+        {
+            self.quake_hotkey = default_quake_hotkey();
+        }
+        let mut tpls: Vec<WorkspaceTemplate> = Vec::new();
+        for mut tpl in self.workspace_templates.drain(..).take(32) {
+            tpl.id = tpl.id.trim().to_string();
+            tpl.name = tpl.name.trim().to_string();
+            if tpl.name.is_empty() || tpl.name.chars().count() > 64 {
+                continue;
+            }
+            if tpl.id.is_empty() || tpls.iter().any(|x| x.id == tpl.id) {
+                let mut n = tpls.len() + 1;
+                while tpls.iter().any(|x| x.id == format!("wt-{n}")) {
+                    n += 1;
+                }
+                tpl.id = format!("wt-{n}");
+            }
+            let mut tabs: Vec<TemplateTab> = Vec::new();
+            for mut tab in tpl.tabs.into_iter().take(16) {
+                tab.panes = tab.panes.clamp(1, 16);
+                tab.direction = match tab.direction.trim().to_ascii_lowercase().as_str() {
+                    "column" | "col" | "vertical" => "column",
+                    _ => "row",
+                }
+                .into();
+                tab.cwd = tab.cwd.and_then(|c| {
+                    let c = c.trim().to_string();
+                    if c.is_empty() { None } else { Some(c) }
+                });
+                tabs.push(tab);
+            }
+            if tabs.is_empty() {
+                continue;
+            }
+            tpl.tabs = tabs;
+            tpls.push(tpl);
+        }
+        self.workspace_templates = tpls;
     }
 
     pub fn default_profile(&self) -> Profile {
@@ -650,6 +770,154 @@ mod tests {
             cfg.sanitize();
             assert_eq!(cfg.window_backdrop, want, "input {raw:?}");
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn sample_template(id: &str, name: &str, tabs: Vec<TemplateTab>) -> WorkspaceTemplate {
+        WorkspaceTemplate {
+            id: id.into(),
+            name: name.into(),
+            tabs,
+        }
+    }
+
+    fn sample_template_tab(profile: &str) -> TemplateTab {
+        TemplateTab {
+            profile_id: profile.into(),
+            cwd: Some("  C:\\work  ".into()),
+            panes: 9,
+            direction: "vertical".into(),
+        }
+    }
+
+    #[test]
+    fn workspace_templates_sanitize_limits_dedupe_and_tolerate_bad_entries() {
+        let mut cfg = AppConfig::with_profiles(sample_profiles());
+        cfg.max_windows = 99;
+        cfg.quake_height_percent = f32::NAN;
+        cfg.quake_hotkey = "   ".into();
+        cfg.sanitize();
+        assert_eq!(cfg.max_windows, 12);
+        assert_eq!(cfg.quake_height_percent, 45.0);
+        assert_eq!(cfg.quake_hotkey, "Ctrl+`");
+
+        // Invalid templates are dropped; the valid one is normalized and clamped.
+        let mut big_tabs = Vec::new();
+        for i in 0..20 {
+            let mut t = sample_template_tab("powershell7");
+            t.panes = if i == 0 { 0 } else { 99 };
+            t.direction = if i == 0 {
+                "weird".into()
+            } else {
+                " COL ".into()
+            };
+            t.cwd = Some("   ".into());
+            big_tabs.push(t);
+        }
+        cfg.workspace_templates = vec![
+            sample_template("blank", "   ", vec![sample_template_tab("cmd")]),
+            sample_template("empty", "Empty", vec![]),
+            sample_template("long", &"长".repeat(65), vec![sample_template_tab("cmd")]),
+            sample_template("many-tabs", "Many", big_tabs),
+        ];
+        cfg.sanitize();
+        assert_eq!(cfg.workspace_templates.len(), 1);
+        let many = &cfg.workspace_templates[0];
+        assert_eq!(many.id, "many-tabs");
+        assert_eq!(many.tabs.len(), 16, "tab count capped at 16");
+        assert_eq!(many.tabs[0].panes, 1);
+        assert_eq!(many.tabs[0].direction, "row");
+        assert_eq!(many.tabs[0].cwd, None);
+        assert_eq!(many.tabs[1].panes, 16);
+        assert_eq!(many.tabs[1].direction, "column");
+        assert_eq!(many.tabs[1].cwd, None);
+
+        // More than 32 templates: the list is capped and duplicate/blank ids are regenerated uniquely.
+        let mut tpls = Vec::new();
+        for i in 0..34 {
+            tpls.push(sample_template(
+                if i == 0 { "" } else { "dup" },
+                &format!("T{i}"),
+                vec![sample_template_tab("powershell7")],
+            ));
+        }
+        cfg.workspace_templates = tpls;
+        cfg.sanitize();
+        assert_eq!(cfg.workspace_templates.len(), 32);
+        let ids: Vec<&str> = cfg
+            .workspace_templates
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        let mut unique = ids.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), ids.len(), "template ids stay unique: {ids:?}");
+        assert!(ids.iter().all(|id| !id.trim().is_empty()));
+    }
+
+    #[test]
+    fn workspace_templates_roundtrip_partial_and_corrupt_json() {
+        let dir = std::env::temp_dir().join(format!("nori-cfg-tpl-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+
+        let mut cfg = AppConfig::with_profiles(sample_profiles());
+        cfg.max_windows = 10;
+        cfg.quake_enabled = true;
+        cfg.quake_hotkey = "Alt+Space".into();
+        cfg.quake_height_percent = 60.0;
+        cfg.workspace_templates = vec![sample_template(
+            "wt-dev",
+            "开发环境",
+            vec![sample_template_tab("powershell7")],
+        )];
+        save_to_file(&p, &cfg).unwrap();
+        let loaded = load_from_file(&p, sample_profiles());
+        assert_eq!(loaded.warning, None);
+        assert!(loaded.loaded_from_disk);
+        assert_eq!(loaded.config.max_windows, 10);
+        assert!(loaded.config.quake_enabled);
+        assert_eq!(loaded.config.quake_hotkey, "Alt+Space");
+        assert_eq!(loaded.config.quake_height_percent, 60.0);
+        assert_eq!(loaded.config.workspace_templates.len(), 1);
+        assert_eq!(loaded.config.workspace_templates[0].name, "开发环境");
+        assert_eq!(loaded.config.workspace_templates[0].tabs[0].panes, 9);
+        assert_eq!(
+            loaded.config.workspace_templates[0].tabs[0].direction,
+            "column"
+        );
+
+        // Missing template/tab fields fall back to defaults; out-of-range numbers clamp.
+        fs::write(
+            &p,
+            r#"{"maxWindows": 99, "quakeHeightPercent": 2, "workspaceTemplates": [{"name": " Bare "}, {"name": "One", "tabs": [{}]}]}"#,
+        )
+        .unwrap();
+        let partial = load_from_file(&p, sample_profiles());
+        assert_eq!(partial.warning, None);
+        assert_eq!(partial.config.max_windows, 12);
+        assert_eq!(partial.config.quake_height_percent, 25.0);
+        assert_eq!(partial.config.workspace_templates.len(), 1);
+        assert_eq!(partial.config.workspace_templates[0].name, "One");
+        assert_eq!(partial.config.workspace_templates[0].id, "wt-1");
+        assert_eq!(partial.config.workspace_templates[0].tabs.len(), 1);
+        assert_eq!(partial.config.workspace_templates[0].tabs[0].panes, 1);
+        assert_eq!(
+            partial.config.workspace_templates[0].tabs[0].direction,
+            "row"
+        );
+        assert_eq!(partial.config.workspace_templates[0].tabs[0].cwd, None);
+        assert_eq!(partial.config.workspace_templates[0].tabs[0].profile_id, "");
+
+        // Corrupt JSON does not brick startup: defaults are returned and the bad file is backed up.
+        fs::write(&p, r#"{"workspaceTemplates": {"not": "an array"}"#).unwrap();
+        let corrupt = load_from_file(&p, sample_profiles());
+        assert!(corrupt.warning.is_some());
+        assert!(!corrupt.loaded_from_disk);
+        assert!(corrupt.config.workspace_templates.is_empty());
+        assert!(dir.join("config.json.corrupt").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -46,6 +46,8 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `updateMirrorUrl` | string | `""` | Optional custom GitHub mirror: `https://` prefix (e.g. `https://ghproxy.net/`), a template containing `{url}`, or a full `latest.json` URL; empty uses official sources only. Editable on the About page; invalid values are rejected on save |
 | `windowBackdrop` | string | `"solid"` | Window backdrop material: `"solid"` (default), `"mica"` (Windows 11 Mica) or `"mica-alt"` (Mica Alt). NSH 0.12.0 has no numeric whole-window alpha, only system materials; a material applies globally across the whole window including the terminal body (cards, menus and dialogs stay solid); requires Windows 11 build 22621+ and falls back to `solid` on older builds. Switchable in Settings → Appearance & Fonts |
 | `windowOpacity` | number | `1` | Legacy compatibility field; NSH 0.12.0 has no numeric whole-window alpha dimming API and Nori no longer uses it to control the window |
+| `maxWindows` | number | `8` | Maximum number of normal windows (2–12, matching `windows.max: 12` in `nsh.json`); the Quake window does not count toward this quota |
+| `workspaceTemplates` | object[] | `[]` | Named workspace templates: at most 32 templates, 16 tabs per template, 1–16 panes per tab; entries include `id`, `name`, `tabs` (`profileId`/`cwd`/`panes`/`direction` `"column"` or `"row"`), also editable in Settings -> Windows & Workspaces |
 | `keybindings` | object | 22 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
 ## Profile object fields

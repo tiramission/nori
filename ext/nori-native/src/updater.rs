@@ -21,7 +21,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const RELEASE_PUBLIC_KEY_B64: &str = include_str!("../../../keys/release.pub");
 pub const PRIMARY_MANIFEST_URL: &str =
@@ -29,6 +29,58 @@ pub const PRIMARY_MANIFEST_URL: &str =
 pub const MIRROR_MANIFEST_URL: &str = "https://tiramission.github.io/nori/latest.json";
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Optional file-based update E2E hook (`<dataDir>/e2e-update.json`). MSIX apps are launched
+/// through the shell AppsFolder with a clean environment, so the installed real-update E2E
+/// writes this file into the package's LocalCache data directory instead of relying on env.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct E2eUpdateSpec {
+    manifest_url: Option<String>,
+    mirror_url: Option<String>,
+    sig_url: Option<String>,
+    auto_apply: Option<bool>,
+    marker_path: Option<String>,
+    error_report_path: Option<String>,
+    exit_after_marker: Option<bool>,
+}
+
+fn parse_e2e_update_spec(text: &str) -> E2eUpdateSpec {
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+fn e2e_update_spec() -> &'static E2eUpdateSpec {
+    static SPEC: OnceLock<E2eUpdateSpec> = OnceLock::new();
+    SPEC.get_or_init(|| {
+        let path = crate::paths::global().data_dir.join("e2e-update.json");
+        match fs::read_to_string(&path) {
+            Ok(text) => parse_e2e_update_spec(&text),
+            Err(_) => E2eUpdateSpec::default(),
+        }
+    })
+}
+
+/// Reads an updater/E2E setting from the environment first, then from `e2e-update.json`.
+pub fn e2e_var(key: &str) -> Option<String> {
+    if let Ok(v) = std::env::var(key) {
+        return Some(v);
+    }
+    let spec = e2e_update_spec();
+    match key {
+        "NORI_UPDATE_MANIFEST_URL" => spec.manifest_url.clone(),
+        "NORI_UPDATE_MIRROR_URL" => spec.mirror_url.clone(),
+        "NORI_UPDATE_SIG_URL" => spec.sig_url.clone(),
+        "NORI_UPDATE_AUTO_APPLY" => spec
+            .auto_apply
+            .map(|b| if b { "1" } else { "0" }.to_string()),
+        "NORI_E2E_MARKER_PATH" => spec.marker_path.clone(),
+        "NORI_E2E_ERROR_REPORT_PATH" => spec.error_report_path.clone(),
+        "NORI_E2E_EXIT_AFTER_MARKER" => spec
+            .exit_after_marker
+            .map(|b| if b { "1" } else { "0" }.to_string()),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -362,7 +414,7 @@ fn url_encode_component(input: &str) -> String {
 
 /// Effective mirror from `NORI_UPDATE_MIRROR_URL` (tests/override) or persisted config.
 fn configured_mirror() -> Result<Option<UpdateMirror>, String> {
-    if let Ok(env_mirror) = std::env::var("NORI_UPDATE_MIRROR_URL") {
+    if let Some(env_mirror) = e2e_var("NORI_UPDATE_MIRROR_URL") {
         let trimmed = env_mirror.trim();
         if !trimmed.is_empty() {
             validate_manifest_url(trimmed)?;
@@ -409,14 +461,13 @@ fn build_asset_urls(asset_url: &str, mirror: Option<&UpdateMirror>) -> Vec<Strin
 }
 
 pub fn manifest_urls() -> Result<Vec<String>, String> {
-    if let Ok(custom) = std::env::var("NORI_UPDATE_MANIFEST_URL") {
+    if let Some(custom) = e2e_var("NORI_UPDATE_MANIFEST_URL") {
         let u = custom.trim().to_string();
         if u.is_empty() {
             return Err("NORI_UPDATE_MANIFEST_URL 为空".into());
         }
         validate_manifest_url(&u)?;
-        let mirror_override = std::env::var("NORI_UPDATE_MIRROR_URL")
-            .ok()
+        let mirror_override = e2e_var("NORI_UPDATE_MIRROR_URL")
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         let mut urls = vec![u];
@@ -454,7 +505,7 @@ pub fn validate_manifest_url(url: &str) -> Result<(), String> {
 }
 
 fn sig_url_for(manifest_url: &str) -> String {
-    if let Ok(explicit) = std::env::var("NORI_UPDATE_SIG_URL")
+    if let Some(explicit) = e2e_var("NORI_UPDATE_SIG_URL")
         && !explicit.trim().is_empty()
     {
         return explicit.trim().to_string();
@@ -956,10 +1007,11 @@ fn set_error(msg: &str) {
         s.error = msg.to_string();
         s.progress = 0.0;
     });
-    if let Ok(p) = std::env::var("NORI_E2E_ERROR_REPORT_PATH")
+    let report_path = e2e_var("NORI_E2E_ERROR_REPORT_PATH");
+    if let Some(p) = report_path.as_deref()
         && !p.trim().is_empty()
     {
-        let _ = fs::write(&p, msg.as_bytes());
+        let _ = fs::write(p, msg.as_bytes());
     }
 }
 
@@ -1006,8 +1058,7 @@ pub fn check_for_updates_async(manual: bool) {
                             "upToDate".into()
                         };
                     });
-                    if newer && std::env::var("NORI_UPDATE_AUTO_APPLY").ok().as_deref() == Some("1")
-                    {
+                    if newer && e2e_var("NORI_UPDATE_AUTO_APPLY").as_deref() == Some("1") {
                         apply_update_async();
                     }
                 }
@@ -1217,6 +1268,7 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
         REGISTER_APPLICATION_RESTART_FLAGS, RegisterApplicationRestart,
     };
     use windows::core::{HSTRING, PCWSTR};
+    use windows_future::AsyncStatus;
 
     let meta = fs::metadata(msix_path).map_err(|e| format!("更新包不存在或不可读: {e}"))?;
     if meta.len() == 0 {
@@ -1252,8 +1304,33 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
     let op = pm
         .AddPackageByUriAsync(&uri, &opts)
         .map_err(|e| format!("启动 MSIX 更新失败: {}", msix_error_text(&e)))?;
+    // ForceTargetAppShutdown asks Windows to close this very process before deployment can
+    // finish. Wait with a bounded poll instead of an unbounded join: during a successful
+    // update the deployment service terminates us and this loop never returns, while a
+    // rejected or wedged deployment surfaces as an error instead of a forever-"applying" UI.
+    let timeout_ms = std::env::var("NORI_UPDATE_APPLY_TIMEOUT_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(120_000)
+        .clamp(5_000, 600_000);
+    let started = Instant::now();
+    loop {
+        let status = op
+            .Status()
+            .map_err(|e| format!("查询 MSIX 更新状态失败: {}", msix_error_text(&e)))?;
+        if status != AsyncStatus::Started {
+            break;
+        }
+        if started.elapsed() >= Duration::from_millis(timeout_ms) {
+            return Err(format!(
+                "MSIX 更新超时（{} 秒内 Windows 未完成部署）。请确认已退出其他 Nori 窗口后重试，或手动安装下载的更新包。",
+                timeout_ms / 1000
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
     let result = op
-        .join()
+        .GetResults()
         .map_err(|e| format!("MSIX 更新被 Windows 拒绝: {}", msix_error_text(&e)))?;
     let err_text = result
         .ErrorText()

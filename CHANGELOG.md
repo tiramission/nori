@@ -4,6 +4,23 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.1] - 2027-01-01
+
+### 新增
+- **per-window 工作区与 session v2（#10）**：窗口级状态改为按窗口隔离的 `Workspace`（tabs / activeTab / 分屏树），全局配置/主题/字体/会话注册表保持共享；session 升级为 `{ version: 2, windows: [...] }` 并兼容迁移 v1；多窗口配额 `maxWindows`（默认 8，范围 2–12）与 `nsh.json` 窗口能力声明同步；关闭单个窗口只清理该窗口的会话，主窗口关闭仍遵循 `lastWindowClosed` 退出语义，MSIX `applying` 状态关窗直接收尾以打破更新等待。
+- **标签拖拽排序与拖出（#11）**：标签栏改用 NSH 原生拖拽协议并显示插入指示线；命令面板新增左移/右移当前标签、在新窗口打开、新建窗口；`moveTabToNewWindow` 复用同一会话 id 与运行中的 PTY/滚动缓冲，达到窗口配额或 `Window.open` 失败时回滚并给出中文提示；`SplitTreeView` 改为 null-safe，修复标签移出时旧窗格回调导致的空节点崩溃。
+- **命名工作区模板（#12）**：`config.json` 新增 `workspaceTemplates`（最多 32 个模板、每模板 16 个标签、每标签 1–16 个窗格），Rust 校验/去重/清洗并容错损坏配置；设置 → 窗口与工作区支持保存、重命名、删除与一键打开模板，命令面板列出模板项；缺失 Profile 回退默认并给出非阻断提示，存在前台子进程时先确认。
+- **Quake 下拉终端与 IME 锚点基础（#14/#15，详见 0.2.2 说明与 ADR-038）**：Quake 默认关闭，配置/窗口/快捷键状态机与设置项随本版本进入稳定通道；IME 锚点修正与诊断接口一并纳入。
+- **Windows 与工作区设置页签**：新增“窗口与工作区”页签，集中管理最大窗口数、新建窗口、移动当前标签、工作区模板与 Quake 设置。
+
+### 修复
+- **MSIX 自更新可能长期停在“更新中”**：`updater.rs` 对 `IAsyncOperationWithProgress` 的等待改为 150ms 有界轮询，超时（默认 120s，环境变量可调）或失败会写入明确中文错误并回显到关于页。
+- **多窗口下共享状态串扰与标签移出崩溃**：`moveTabToNewWindow` 按来源工作区查找标签，失败时回滚状态并持久化；`SplitTreeView` 空节点安全渲染。
+
+### 测试与 CI
+- **Rust**：`cargo test --lib` **89 passed / 0 failed / 1 ignored**（新增工作区模板清洗/上限/往返/损坏容错、IME DPI 锚点等单测）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check`（0 error / 0 warning）通过。
+- **TSX / Windows target**：`App.test.tsx` **17 passed**；`WorkspaceFeatures.test.tsx` **3 passed**（标签重排/隔离/配额/模板、Quake 布局与快捷键状态、分屏 IME 锚点）；`DesktopFeatures.test.tsx` 在真实 Windows target 覆盖原生次级窗口、跨窗口移标签、v2 多窗口恢复与 Quake 面板。
+- **真实 MSIX 自更新 E2E（#13）**：新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅在 `v*` tag 与手动触发运行，不占 PR 时间）：生成临时 `CN=Nori` 测试签名证书并仅在 `LocalMachine\TrustedPeople` 信任后清理，构建 0.2.101/0.2.102 MSIX fixture，在 127.0.0.1 提供 Ed25519 签名的 `latest.json`，验证“安装旧包 → 应用内自更新 → 自动重启”正例与“签名正确但包非法时回显错误、不卡更新中”的负例。该脚本需要管理员权限（Windows App Installer 只检查 LocalMachine 证书存储），本机非管理员会话无法完成真实 `Add-AppxPackage` 信任步骤，脚本会明确报出管理员权限要求；GitHub `windows-latest` 上由 tag workflow 执行，结果 JSON/错误/marker 作为构建产物上传。
 ## [0.2.0] - 2026-01-01
 
 ### 新增

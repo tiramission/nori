@@ -1,14 +1,14 @@
 {
   "name": "Nori",
   "id": "io.github.tiramission.nori",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "build": 1,
   "entry": "App.tsx",
   "icon": "assets/icon.svg",
   "application": { "quitMode": "lastWindowClosed" },
   "capabilities": {
     "application": true,
-    "windows": { "kinds": ["normal"], "max": 4 },
+    "windows": { "kinds": ["normal", "panel"], "max": 12 },
     "clipboard": true,
     "homeDir": true,
     "fs": { "read": ["${homeDir}/.nori-test-bridge"], "write": ["${homeDir}/.nori-test-bridge"] },

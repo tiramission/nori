@@ -50,8 +50,30 @@ import {
   closePaneNow,
   closeTabNow,
   restoreWorkspaceFromSaved,
+  restoreSecondaryWindows,
   resetWorkspaceSequencesForTest,
   validateKeybindings,
+  withWindow,
+  workspaceIds,
+  resolveWorkspaceId,
+  openWindow,
+  closeWorkspaceWindow,
+  createDetachedWorkspaceForTest,
+  newWindow,
+  moveTabToNewWindow,
+  reorderTab,
+  saveCurrentAsTemplate,
+  launchWorkspaceTemplate,
+  deleteWorkspaceTemplate,
+  windowQuota,
+  quakeVisible,
+  quakeStatus,
+  quakeStatusDetail,
+  quakeTargetBounds,
+  toggleQuakeWindow,
+  showQuakeWindow,
+  hideQuakeWindow,
+  positionQuakeWindow,
 } from "./store";
 import { normalizeEncodingInput, splitArgs } from "./types";
 
@@ -65,8 +87,20 @@ let installed = false;
 
 function snapshot() {
   refreshMetas();
+  const wins = workspaceIds().map((id) =>
+    withWindow(id, () => ({
+      id,
+      activeTabKey: activeTabKey(),
+      activeSessionId: activeSessionId(),
+      tabs: tabs(),
+      viewMode: viewMode(),
+      confirmClose: confirmClose(),
+    }))
+  );
   return {
     ok: true,
+    windowId: resolveWorkspaceId(),
+    windows: wins,
     version: Term.appVersion(),
     build: Term.buildNumber(),
     portable: Term.isPortable(),
@@ -97,6 +131,12 @@ function snapshot() {
 function handle(msg: BridgeMsg): unknown {
   const a = msg.action ?? "";
   const p = msg.args ?? {};
+  const scopedWin = p.windowId !== undefined && p.windowId !== null ? String(p.windowId) : "";
+  if (scopedWin) {
+    const rest: Record<string, unknown> = {};
+    for (const k of Object.keys(p)) if (k !== "windowId") rest[k] = p[k];
+    return withWindow(scopedWin, () => handle({ id: msg.id, action: a, args: rest }));
+  }
   const num = (k: string, def = 0) => (p[k] !== undefined && p[k] !== null ? Number(p[k]) : def);
   const str = (k: string, def = "") => (p[k] !== undefined && p[k] !== null ? String(p[k]) : def);
 
@@ -252,6 +292,8 @@ function handle(msg: BridgeMsg): unknown {
     case "setPaletteQuery":
       commandQuery.set(str("query"));
       return snapshot();
+    case "imePositions":
+      return { positions: Term.imePositionsJson() };
     case "imePosition": {
       const okPos = Term.setImeCursorPos(num("x", 120), num("y", 200), num("w", 8.4), num("h", 18));
       return { positioned: okPos, positions: Term.imePositionsJson() };
@@ -270,16 +312,79 @@ function handle(msg: BridgeMsg): unknown {
     case "restoreSavedWorkspace": {
       const raw = p.raw !== undefined ? str("raw") : Term.loadSession();
       Term.closeAllSessions();
-      tabs.set([]);
-      activeTabKey.set("");
-      resetWorkspaceSequencesForTest();
-      const ok = restoreWorkspaceFromSaved(raw);
-      if (!ok) {
+      let ok = false;
+      withWindow("main", () => {
         tabs.set([]);
         activeTabKey.set("");
-      }
+        resetWorkspaceSequencesForTest();
+        ok = restoreWorkspaceFromSaved(raw);
+        if (!ok) {
+          tabs.set([]);
+          activeTabKey.set("");
+        }
+      });
       return { ok, snapshot: snapshot() };
     }
+    case "restoreSecondary": {
+      restoreSecondaryWindows();
+      return { windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "openWindow": {
+      const id = openWindow({
+        id: p.id ? str("id") : undefined,
+        profileId: p.profileId ? str("profileId") : undefined,
+        cwd: p.cwd ? str("cwd") : undefined,
+      });
+      return { windowId: id, quota: windowQuota(), windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "newWindow": {
+      const id = newWindow(p.profileId ? str("profileId") : undefined, p.cwd ? str("cwd") : undefined);
+      return { windowId: id, windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "closeWindow": {
+      const id = str("id");
+      if (id && id !== "main") closeWorkspaceWindow(id);
+      return { windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "createDetachedWorkspace": {
+      const ok = createDetachedWorkspaceForTest(str("id", "w99"), str("sourceWinId", "main"), str("tabKey"));
+      return { ok, windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "moveTabToNewWindow": {
+      const source = p.windowId ? str("windowId") : resolveWorkspaceId();
+      const id = withWindow(source, () => moveTabToNewWindow(p.tabKey ? str("tabKey") : undefined, source));
+      return { windowId: id, windows: workspaceIds(), snapshot: snapshot() };
+    }
+    case "reorderTab": {
+      const ok = reorderTab(str("from"), str("to"));
+      return { ok, tabs: tabs().map((t) => t.key), snapshot: snapshot() };
+    }
+    case "saveTemplate": {
+      const tpl = saveCurrentAsTemplate(str("name"));
+      return { template: tpl, templates: config().workspaceTemplates || [], snapshot: snapshot() };
+    }
+    case "launchTemplate": {
+      const ok = launchWorkspaceTemplate(str("id"), Boolean(p.confirmed));
+      return { ok, tabs: tabs().map((t) => t.key), confirmClose: confirmClose(), snapshot: snapshot() };
+    }
+    case "deleteTemplate": {
+      const ok = deleteWorkspaceTemplate(str("id"));
+      return { ok, templates: config().workspaceTemplates || [] };
+    }
+    case "toggleQuake":
+      toggleQuakeWindow();
+      return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
+    case "showQuake":
+      showQuakeWindow();
+      return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
+    case "hideQuake":
+      hideQuakeWindow();
+      return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail() };
+    case "quakeState":
+      return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
+    case "positionQuake":
+      positionQuakeWindow();
+      return { bounds: quakeTargetBounds() };
     case "parseArgs":
       return { args: splitArgs(str("text")) };
     case "normalizeEncoding":
