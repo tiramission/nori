@@ -35,15 +35,20 @@ This file tracks verified milestone and acceptance evidence for **Nori 0.2.x** (
 - **#38 global Mica material**: runtime material changes explicitly call `WindowRef.set({ backdrop })` on the main window, Quake and all secondary windows, and new windows receive the current material on registration; the `TerminalSurface` canvas subscribes to `transparentBackground` and repaints so the terminal body reveals global material without stale frames when switching back to solid.
 - **#39 tray menu and single instance**: `nsh.json` enables `singleInstance`; `reopen`/`secondInstance` focus the existing main window; `src/tray.ts` provides a Lucide-icon tray menu (Show main window / Hide main window / New window / Settings / Quit Nori); closing the main window still quits via `lastWindowClosed`, hiding to tray is explicit and keeps Quake hotkeys active.
 - **#40 Markdown release notes**: About renders Release Notes with NSH `TextView` Markdown mode (headings, lists, bold, code, links, tables), selectable/copyable with a bounded scroll height.
-## Local verification (0.2.1–0.2.4)
+## Milestone: v0.2.5 rounded box-drawing fix (pending release)
 
-- Rust (`ext/nori-native`): `cargo test --lib` **89 passed / 0 failed / 1 ignored**; `cargo fmt --all -- --check` passed; `cargo clippy --all-targets -- -D warnings` passed with 0 warnings.
+- Tracked via GitHub Issue #44 and a PR; ADR-041 records the centerline rules for self-drawn box characters.
+- **#44 rounded box geometry fix**: `arc_prims()` in `ext/nori-native/src/boxdraw.rs` now shares the `cx = w/2`, `cy = h/2` cell centerlines with `box_line_prims()`, clamping the corner radius inside `min(w,h)/2 - t/2`; horizontal/vertical arms of `╭ ╮ ╯ ╰` connect to cell edges on the centerlines, and denser overlapping arc samples fix broken Rich rounded panels and table borders.
+- New `rounded_corners_align_with_cell_centerlines` unit test checks arms sit on centerlines, arcs overlap both arms and consecutive arc samples leave no gaps.
+## Local verification (0.2.1–0.2.5)
+
+- Rust (`ext/nori-native`): `cargo test --lib` **90 passed / 0 failed / 1 ignored** (including the v0.2.5 rounded-corner centerline test); `cargo fmt --all -- --check` passed; `cargo clippy --all-targets -- -D warnings` passed with 0 warnings.
 - `nsh check --format json`: `ok=true`, `errors=0`, `warnings=0`.
 - `nsh test App.test.tsx --headless`: **17 passed**; `WorkspaceFeatures.test.tsx`: **3 passed**; `DesktopFeatures.test.tsx --target windows --headless`: **3 passed** (secondary window/cross-window tab move, Quake panel with v0.2.4 unfocused-hide and `exit` close/recreate assertions, v2 multi-window restore and close isolation).
 - Probe `scripts/spike/ligature-probe.test.tsx`: passed on the real Windows target and emitted measured JSON (about 3m7s).
-- Screenshots: website screenshots and `og-image.png` remain the v0.2.2 assets (not regenerated for v0.2.4).
-- Website: `npm --prefix website run build` passed (17.59s for v0.2.4); `node scripts/check-links.mjs` passed — **24 HTML pages, 996 href/src attributes (553 internal targets)**, canonical/hreflang/asset/anchor/version assertions green.
-- Version numbers in the release PR are bumped together to `0.2.4`: `nsh.json`, `ext/nori-native/Cargo.toml`, `ext/nori-native/Cargo.lock`, `nsh.lock`, `website/package.json`, `website/package-lock.json`, `src/store.ts`, `scripts/verify-local-packages.ps1` and screenshot fixtures.
+- Screenshots: website screenshots and `og-image.png` remain the v0.2.2 assets (not regenerated for v0.2.5).
+- Website: `npm --prefix website run build` passed (8.04s for v0.2.5); `node scripts/check-links.mjs` passed — **24 HTML pages, 1000 href/src attributes (553 internal targets)**, canonical/hreflang/asset/anchor/version assertions green.
+- Version numbers in the release PR are bumped together to `0.2.5`: `nsh.json`, `ext/nori-native/Cargo.toml`, `ext/nori-native/Cargo.lock`, `nsh.lock`, `website/package.json`, `website/package-lock.json`, `src/store.ts`, `scripts/verify-local-packages.ps1` and screenshot fixtures.
 
 ## CI & release acceptance
 

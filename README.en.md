@@ -52,6 +52,7 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 - **v0.2.0 P0 terminal protocols**: OSC 133 semantic prompts with exit-code indicator and prompt jumping, OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation, DEC 1004 focus reporting and DEC 2026 synchronized output, vector box/block drawing, auto-encoding sliding-window scoring, NSH `windowControl` buttons with Windows 11 Snap Layouts, immersive fullscreen, and OSC 52 clipboard write policy (see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-035).
 - **v0.2.1 multi-window workspaces and templates**: per-window workspaces with session v2 (automatic v1 migration), native tab drag reorder/detach and window quota, named workspace templates, the Settings -> Windows & Workspaces tab, plus bounded MSIX self-update waiting and relaunch fixes (see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-037).
 - **v0.2.2 IME candidate anchoring and Quake drop-down terminal**: focused-pane IME cursor anchoring (padding/DPI/foreground-window matching across multiple windows) with native diagnostics verified on the real Windows target; a default-off Quake borderless drop-down terminal (Ctrl + backtick global hotkey, top-anchored full-width or centered layout, hide-on-blur, excluded from the normal window quota, settings status badge and test button), see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-038.
+- **v0.2.5 rounded box-drawing fix**: `boxdraw::arc_prims()` now uses the same cell-centerline baseline as straight lines and square corners with denser arc sampling, so `╭ ╮ ╯ ╰` join adjacent `─` / `│` seamlessly and Rich's default rounded panels/table borders no longer break (#44); adds centerline/arc-connection unit tests.
 - **v0.2.4 Quake and global material fixes, tray and release notes**: the Quake hide button toggles by visibility (works even unfocused, #36) and `exit` inside Quake closes the panel and resets the workspace for a clean next summon (#37); material switches explicitly sync to the main window, Quake and all secondary windows while the terminal canvas repaints on `transparentBackground`, so the terminal body reveals global Mica (#38); `singleInstance` plus a tray menu (show/hide main window, new window, settings, quit) stops duplicate processes from stealing Quake hotkeys (#39); About release notes render as Markdown (#40); MSIX Update E2E removed (#41); see [CHANGELOG](CHANGELOG.en.md) and ADR-040.
 - **v0.2.3 conditional spikes (Sixel/Kitty and ligatures)**: NSH 0.12.0 Painter supports only URI images and has no synchronous texture upload, so Sixel/Kitty graphics are deferred to 0.3.x; real Canvas measureText measured every ligature sample at a 1.0000 width ratio for Consolas/Cascadia Code at 14px with no font-feature switch, so ligatures stay disabled on the fixed grid and move to 0.3.x; evidence and prerequisites are in docs/spike/ and ADR-039.
 
@@ -73,13 +74,13 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 
 ## Download & Install (Windows x64)
 
-Get the latest packages (currently v0.2.4) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+Get the latest packages (currently v0.2.5) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.2.4-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.2.4-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.2.4-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.2.5-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.2.5-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.2.5-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -90,13 +91,13 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.2.4-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.2.5-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.2.4-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.2.5-windows-x86_64.msix
   ```
 
 > **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.2.0`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
@@ -169,7 +170,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.2.4 -Build 1 `
+  -Version 0.2.5 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -179,10 +180,10 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.2.4 packages (-Version010 0.1.11 -Version011 0.2.4) and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.2.5 packages (-Version010 0.1.11 -Version011 0.2.5) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.4
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.5
 ```
 
 ## Repository layout
@@ -229,7 +230,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`): PRs (only those targeting `main`, non-draft; new pushes cancel superseded runs) and pushes to `main` first run a lightweight `changes` job that classifies changed paths. Documentation/website-only changes (`*.md`, `docs/`, `website/`, issue/PR templates, etc.) skip Windows builds and only run the Ubuntu `docs` job (VitePress build + link check); code or workflow changes run `windows-rust` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests with `NORI_REQUIRE_REAL_CONPTY=1`) and `windows-nsh` (installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification — never `install.ps1` or `nsh upgrade` — runs `nsh check` with 0 errors / 0 warnings, `nsh build`, and `nsh test App.test.tsx` on real ConPTY) in parallel. Each Windows job copies the tree to short path `C:\mt` before restoring layered caches keyed by a version-normalized dependency hash (`actions/cache` v6 on the Node 24 runtime); PRs only restore caches and never save them, so caches are written only by code runs on `main`, while `workflow_dispatch` forces all jobs. `release-cache.yml` separately warms the release runner cache on `main` pushes touching dependency/packaging/release workflow files or manual dispatch, removing the skipped job from PRs while tag-triggered Release runs still restore the `main` caches with identical keys. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*` or manual dispatch with a tag and optional `dry_run`): restores the NSH and release-runner caches from `main`, validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.2.4
+## Honest limitations in v0.2.5
 
 - **Code signing**: no commercial EV/OV certificate; expect SmartScreen prompts on `.exe` and manual `TrustedPeople` trust for self-signed `.msix`.
 - **MSIX self-update and config path**: `0.1.8` switches MSIX self-update to the in-process Windows deployment API and resolves config paths to explicit `LocalCache` physical locations; `0.1.11` fixes `0.1.9` encoding the `\\?\` verbatim path returned by `fs::canonicalize` as an invalid `file://%3F/...` URI during self-update (`MSIX 更新包地址无效 ... HRESULT 0x80070057`). Because the defect lives inside the `0.1.9` updater itself, **MSIX 0.1.9 users must manually install `0.2.0` once (setup or MSIX)**; in-app self-update works normally afterwards. Deployment waiting keeps 150 ms bounded polling with localized timeout errors; if the system does not bring up the updated package automatically, the updater explicitly relaunches it. The former MSIX Update E2E workflow and script were removed in v0.2.3 and no longer run on releases.

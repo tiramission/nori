@@ -4,6 +4,17 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.5] - 2027-01-01
+
+> 本版本修复自绘圆角框线字符的中心线坐标错误，恢复 Rich 等工具默认圆角面板与表格边框的完整显示。
+
+### 修复
+- **圆角框线字符几何（#44）**：`ext/nori-native/src/boxdraw.rs` 的 `arc_prims()` 改为与 `box_line_prims()` 共享单元格中心线基准（`cx = w/2`、`cy = h/2`），圆角半径钳制在 `min(w,h)/2 - t/2` 内；`╭ ╮ ╯ ╰` 的横/竖线臂在中心线上与单元格边缘衔接，弧线端点精确落在两臂端点并加密采样、相邻图元重叠，消除与相邻 `─` / `│` 之间的断点与缺口。
+
+### 验证
+- `cargo test --lib`：**90 passed / 1 ignored**，新增 `rounded_corners_align_with_cell_centerlines` 校验四角线臂位于单元格中心线、弧线与两臂重叠且相邻弧线采样无间隙；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过。
+- 原有框线/块元素覆盖测试保持通过，非圆角字符行为不变；截图沿用 v0.2.2 资源（本版本未重新生成截图）。
+
 ## [0.2.4] - 2027-01-01
 
 > 本版本修复 Quake 下拉终端与窗口材质的交互问题，补齐托盘与单实例进程管理，并将关于页更新说明改为 Markdown 渲染。
