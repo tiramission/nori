@@ -1,0 +1,99 @@
+name: Release runner cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ext/nori-native/Cargo.toml'
+      - 'ext/nori-native/Cargo.lock'
+      - 'scripts/install-nsh.ps1'
+      - '.github/workflows/release-cache.yml'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-runner-cache
+  cancel-in-progress: true
+
+env:
+  NSH_RUSTC_CACHE: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  warm-release-runner-cache:
+    name: warm release runner cache (nsh package --target windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Compute dependency cache hash
+        id: deps
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lock = Get-Content -LiteralPath "ext/nori-native/Cargo.lock" -Raw
+          # Must match the normalization in ci.yml / release.yml so tag releases restore this cache.
+          $normalized = [regex]::Replace($lock, '(?m)^(name = "nori-native"\r?\nversion = ")[^"]+(")', '$1*$2')
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($normalized)
+          $hash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant().Substring(0, 24)
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output "Cargo dependency hash: $hash"
+          exit 0
+
+      - name: Prepare short working path C:\mt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "C:\mt"
+          if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -Confirm:$false }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          robocopy $env:GITHUB_WORKSPACE $dest /E /XD .git target node_modules dist .nsh /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy to C:\mt failed ($LASTEXITCODE)" }
+          Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
+          exit 0
+
+      - name: Restore release runner cache (Cargo registry + runner target)
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\target\runner
+          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}
+          restore-keys: |
+            nori-runner-v1-nsh0.12.0-${{ runner.os }}-
+
+      - name: Install pinned NSH 0.12.0 + windows-linker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          pwsh -NoProfile -File .\scripts\install-nsh.ps1 -Version "0.12.0" -Commit "7b4d3a7"
+          if ($LASTEXITCODE -ne 0) { throw "install-nsh.ps1 failed ($LASTEXITCODE)" }
+          exit 0
+
+      - name: Build Windows release runner (nsh package --target windows)
+        shell: pwsh
+        working-directory: C:\mt
+        run: |
+          $ErrorActionPreference = "Stop"
+          $meta = Get-Content -LiteralPath "nsh.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          & nsh package --target windows --app-version ([string]$meta.version) --build ([int]$meta.build) --id ([string]$meta.id) --icon (Join-Path (Get-Location) "assets\icon.svg") -o "C:\mt\dist\release-runner-warm"
+          if ($LASTEXITCODE -ne 0) { throw "nsh package --target windows failed with exit code $LASTEXITCODE" }
+          exit 0
+
+      - name: Save release runner cache
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\target\runner
+          key: nori-runner-v1-nsh0.12.0-${{ runner.os }}-${{ steps.deps.outputs.hash }}

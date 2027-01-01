@@ -4,6 +4,11 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 变更
+- **CI 触发与缓存策略修正**：PR 现在仅针对 `base=main`、非 draft 触发并取消旧运行；新增轻量 `changes` job 按改动路径分类，纯文档/官网 PR 跳过 Windows Rust/NSH 构建，只跑 Ubuntu 的 VitePress 构建与死链检查。PR 只恢复缓存不再保存，缓存仅由 `main` 上的代码运行写入；release runner 缓存预热从 `ci.yml` 拆到独立的 `release-cache.yml`（仅在依赖、打包、发布工作流变更 push 到 `main` 或手动触发），PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。必需检查名称保持不变。
+
 ## [0.1.11] - 2026-12-31
 
 ### 修复
