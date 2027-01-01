@@ -67,10 +67,11 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Bounded MSIX update wait and real E2E (#13)**: deployment wait now polls with a 150 ms bounded interval (default 120 s timeout, Chinese error surface); `scripts/test-msix-update-e2e.ps1` and `.github/workflows/msix-update-e2e.yml` (on `v*` tags / manual dispatch only; admin required to trust the ephemeral `CN=Nori` cert in `LocalMachine\TrustedPeople` and clean it up) cover install old MSIX -> in-app update -> auto restart plus an invalid-package negative case.
 - **Verification**: Rust unit tests 89 passed / 1 ignored; `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target covers multi-window, tab tear-out, v2 restore and the Quake panel; see ADR-037.
 
-## v0.2.2 — Input details & Quake (planned)
+## v0.2.2 — Input details & Quake (2027-01-01)
 
-- **IME automation & anchoring**: validate real `WM_IME_COMPOSITION` and Microsoft Pinyin candidate-window anchoring in an interactive/virtual desktop, fix multi-split and high-DPI offsets; if automation is impossible, provide scripted hook tests and a manual checklist.
-- **Quake drop-down hotkey window**: off by default; when enabled, toggle via NSH `GlobalShortcut.register` (`RegisterHotKey`) with conflict feedback, top-center placement on the active display and hide-on-blur.
+- **IME automation and anchor (#14)**: IME cursor anchoring is now computed per focused pane (page position + padding + cell size) and re-measured on focus, cursor, font, fullscreen and layout changes; the native layer matches the foreground window by PID, scales to physical pixels by DPI, and `imePositionsJson` returns `found/hwnd/himcOk/anchor` diagnostics. Limits and manual checklist are in `docs/IME.md`.
+- **Quake drop-down hotkey window (#15)**: off by default; opens a `kind: "panel"` borderless panel via NSH `Window.open`, top-anchored full-width or 70%-wide centered on the focused display's `visibleBounds`; `GlobalShortcut.register` has a 2.5 s timeout and an `off/registering/registered/failed/unsupported` state machine; `Esc`, the hotkey again or blur hides it; excluded from normal workspaces and window quota, with Settings options, status badge and test button.
+- **Verification**: `WorkspaceFeatures.test.tsx` 3 passed (split IME anchor and Quake state machine), `DesktopFeatures.test.tsx` on the real Windows target 3 passed (strict `registered` `Ctrl+Alt+Q`, top-anchored bounds, show/hide, normal-workspace exclusion and cleanup); real Microsoft Pinyin `WM_IME_COMPOSITION`/visual candidate placement and multi-monitor/keyboard conflicts remain manual acceptance items and are not claimed as automatically verified.
 
 ## v0.2.3 — Conditional items (only if spikes pass)
 

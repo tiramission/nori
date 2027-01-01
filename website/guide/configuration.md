@@ -48,6 +48,11 @@
 | `windowOpacity` | number | `1` | 旧配置兼容字段；NSH 0.12.0 无整窗数值 alpha 调光接口，Nori 不再用它控制窗口 |
 | `maxWindows` | number | `8` | 普通窗口数量上限（最小 2，最大 12，与 `nsh.json` 的 `windows.max` 一致）；Quake 窗口不占配额 |
 | `workspaceTemplates` | object[] | `[]` | 命名工作区模板列表：最多 32 个模板，每个最多 16 个标签、每标签 1–16 个窗格；每项包含 `id`、`name`、`tabs`（`profileId`/`cwd`/`panes`/`direction` `"column"` 或 `"row"`）等字段，也可在 设置 → 窗口与工作区 可视化维护 |
+| `quakeEnabled` | boolean | `false` | 是否启用 Quake 下拉终端（默认关闭，不影响普通启动行为） |
+| `quakeHotkey` | string | Ctrl + 反引号键 | 全局展开/收起热键，保存前校验格式；设置页显示注册结果 |
+| `quakeHeightPercent` | number | `45` | Quake 面板高度占显示器可见区域比例（钳制 25–90） |
+| `quakeFullWidth` | boolean | `true` | `true` 贴顶满宽；`false` 时 70% 宽居中 |
+| `quakeHideOnBlur` | boolean | `true` | Quake 面板失焦时自动隐藏 |
 | `keybindings` | object | 22 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
 
 ## Profile 对象字段

@@ -48,6 +48,11 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `windowOpacity` | number | `1` | Legacy compatibility field; NSH 0.12.0 has no numeric whole-window alpha dimming API and Nori no longer uses it to control the window |
 | `maxWindows` | number | `8` | Maximum number of normal windows (2–12, matching `windows.max: 12` in `nsh.json`); the Quake window does not count toward this quota |
 | `workspaceTemplates` | object[] | `[]` | Named workspace templates: at most 32 templates, 16 tabs per template, 1–16 panes per tab; entries include `id`, `name`, `tabs` (`profileId`/`cwd`/`panes`/`direction` `"column"` or `"row"`), also editable in Settings -> Windows & Workspaces |
+| `quakeEnabled` | boolean | `false` | Enable the Quake drop-down terminal (default off; ordinary startup behavior is unchanged) |
+| `quakeHotkey` | string | Ctrl + backtick | Global show/hide hotkey, validated on save; Settings shows the registration result |
+| `quakeHeightPercent` | number | `45` | Quake panel height as a percentage of the display work area (clamped 25–90) |
+| `quakeFullWidth` | boolean | `true` | `true` anchors full width at the top; `false` centers at 70% width |
+| `quakeHideOnBlur` | boolean | `true` | Hide the Quake panel when it loses focus |
 | `keybindings` | object | 22 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
 ## Profile object fields

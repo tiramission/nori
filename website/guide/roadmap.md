@@ -67,10 +67,11 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **MSIX 自更新防卡死与真实 E2E（#13）**：更新部署等待改为 150ms 有界轮询（默认 120s 超时、中文错误回显）；新增 `scripts/test-msix-update-e2e.ps1` 与 `.github/workflows/msix-update-e2e.yml`（仅 tag `v*` / 手动触发，需要管理员将临时 `CN=Nori` 证书导入 `LocalMachine\TrustedPeople` 并清理），覆盖安装旧 MSIX → 应用内更新 → 自动重启正例与非法包负例。
 - **验证**：Rust 单测 89 passed / 1 ignored；`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 3 passed、`DesktopFeatures.test.tsx` 真实 Windows target 覆盖多窗口/标签移出/v2 恢复/Quake 面板；详见 ADR-037。
 
-## v0.2.2 — 输入细节与 Quake（计划）
+## v0.2.2 — 输入细节与 Quake（2027-01-01）
 
-- **IME 自动化与锚点**：在虚拟桌面/交互式桌面中验证真实 `WM_IME_COMPOSITION` 与微软拼音候选框锚点，修复多分屏、高 DPI 偏移；不可自动化时给出脚本化钩子测试与手工验收清单。
-- **Quake 下拉热键窗口**：默认关闭；显式开启后通过 NSH `GlobalShortcut.register`（`RegisterHotKey`）切换，支持冲突提示、多显示器顶部居中定位与失焦隐藏。
+- **IME 自动化与锚点（#14）**：IME 光标锚点改为焦点窗格级计算（页面位置 + 内边距 + 单元格尺寸），焦点、光标、字体、全屏与布局变化重新测量；原生层按前台窗口 PID 匹配窗口并按 DPI 换算物理像素，`imePositionsJson` 返回 `found/hwnd/himcOk/anchor` 诊断字段；支持边界与手工清单见 `docs/IME.md`。
+- **Quake 下拉热键窗口（#15）**：默认关闭；通过 NSH `Window.open` 创建 `kind: "panel"` 无边框面板，按聚焦显示器 `visibleBounds` 贴顶满宽或 70% 宽居中；`GlobalShortcut.register` 带 2.5s 超时与 `off/registering/registered/failed/unsupported` 状态机，`Esc`/再次热键/失焦隐藏；不占普通工作区与窗口配额，设置页提供配置、状态徽标与测试按钮。
+- **验证**：`WorkspaceFeatures.test.tsx` 3 passed（含分屏 IME 锚点与 Quake 状态机），`DesktopFeatures.test.tsx` 真实 Windows target 3 passed（Quake 面板严格断言 `registered` `Ctrl+Alt+Q`、贴顶尺寸、显示/隐藏、普通工作区隔离与清理）；真实微软拼音 `WM_IME_COMPOSITION`/候选框视觉位置与多显示器/键盘冲突保留为手工验收项，不声称自动验证。
 
 ## v0.2.3 — 条件项（spike 通过才实施）
 
