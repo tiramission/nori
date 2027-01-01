@@ -7,6 +7,27 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2027-01-01
+
+> This release closes the two v0.2.3 conditional investigations (#16, #17) and publishes their spike documents and conclusions; the probe scripts, docs and underlying code entered the repository with v0.2.1, and this release completes milestone acceptance, roadmap updates and version publication.
+
+### Spike conclusions
+- **Sixel / Kitty graphics (#16): not viable yet, deferred to 0.3.x.** Reviewing NSH 0.12.0 source confirms `Painter::draw_image/draw_image_part` accept only URIs and `CanvasImage { uri }` has no pixel buffer or texture handle; the Windows backend asynchronously decodes through `load_images -> image::load_bitmap -> ID2D1DeviceContext::DrawBitmap` with a URI-keyed cache, with no synchronous RGBA upload or invalidatable texture, and `Painter::render` only exports PNG (unusable headless). `vt.rs` discards DCS/APC payloads and the grid has no image-placement model. Emulating frames by re-encoding PNG/data URIs per frame is unacceptable in latency, memory, scroll/crop and DPI sync. Evidence, impact assessment and 0.3.x prerequisites are in `docs/spike/16-sixel-kitty-painter-texture.md`.
+- **Ligatures and the fixed character grid (#17): not enabled in 0.2.x, deferred to 0.3.x.** The new `scripts/spike/ligature-probe.tsx` measured `measureText` on NSH 0.12.0's real Canvas for Consolas, Cascadia Code and Cascadia Mono at 14px: cell 7.7px; `==` 15.4, `===` 23.1, `->` 15.4, `==>` 23.1, `!=` 15.4, `&&` 15.4, `:::` 23.1 — every sample has `width / (cell * chars) = 1.0000`. NSH's Canvas font API has no `font-feature-settings` / `liga` / `calt` switch, `surface.rs` positions runs at fixed `start * cell_w`, and cursor/selection/search/IME all use cell coordinates. Re-laying out ligature clusters breaks those mappings, and splitting runs by color/highlight makes identical text drift. Data tables, alternatives and 0.3.x prerequisites are in `docs/spike/17-ligatures-grid-alignment.md`.
+- **No half-finished delivery**: this release does not modify the VT parser or terminal painting path and adds no constrained experimental switch; both directions move to 0.3.x pending upstream NSH capabilities.
+
+### Fixed
+- **MSIX self-update relaunch**: after deployment completes, if the system does not bring up the updated package automatically, the updater explicitly relaunches the updated MSIX package instead of leaving the app stuck on "installing update". Deployment waiting keeps bounded polling and localized timeout errors rather than hanging forever.
+
+### Removed
+- **MSIX Update E2E workflow and script**: deleted `.github/workflows/msix-update-e2e.yml` and `scripts/test-msix-update-e2e.ps1` and cleaned the related README / STATUS / roadmap notes; the in-app MSIX self-update implementation and signature verification stay.
+
+### Verification and publication
+- The probe `scripts/spike/ligature-probe.test.tsx` passed on the real Windows target (~3m7s, produced the measurement JSON transcribed into `docs/spike/17-ligatures-grid-alignment.md`).
+- Regression baseline holds: Rust unit tests 89 passed / 1 ignored; `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target 3 passed.
+- Website roadmap, README and STATUS updated to the v0.2.3 milestone; screenshots keep the v0.2.2 assets (not regenerated in this release).
+- ADR-039 records both conditional conclusions; manual acceptance limits remain as in 0.2.2 (real Microsoft Pinyin `WM_IME_COMPOSITION`/visual candidate placement, multi-monitor/real keyboard conflicts and blur-hide desktop interactions stay on the manual checklist).
+
 ## [0.2.2] - 2027-01-01
 
 > This release formally delivers and documents IME candidate-anchor fixes (#14) and the Quake drop-down terminal (#15); the underlying code shipped in the v0.2.1 stable build (Quake is off by default), and this release adds feature documentation, acceptance records and release notes.
@@ -43,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Tests and CI
 - **Rust**: `cargo test --lib` **89 passed / 0 failed / 1 ignored** (new workspace-template sanitize/limits/roundtrip/corrupt recovery and IME DPI anchor tests); `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `nsh check` (0 errors / 0 warnings) pass.
 - **TSX / Windows target**: `App.test.tsx` **17 passed**; `WorkspaceFeatures.test.tsx` **3 passed** (tab reorder/isolation/quota/templates, Quake layout and shortcut state, split IME anchor); `DesktopFeatures.test.tsx` on the real Windows target covers native secondary windows, moving tabs across workspaces, v2 multi-window restoration and the Quake panel.
-- **Real MSIX self-update E2E (#13)**: adds `scripts/test-msix-update-e2e.ps1` and `.github/workflows/msix-update-e2e.yml` (runs only on `v*` tags and manual dispatch, adding no PR time): generates an ephemeral `CN=Nori` test signing certificate, trusts it only in `LocalMachine\TrustedPeople` and removes it afterwards, builds 0.2.101 / 0.2.102 MSIX fixtures, serves an Ed25519-signed `latest.json` on 127.0.0.1, and verifies both the positive "install old package -> in-app self-update -> automatic restart" case and the negative "validly signed manifest with an invalid MSIX surfaces an error instead of hanging" case. The script requires administrator rights (Windows App Installer only checks the machine certificate store); in the local non-elevated session the real `Add-AppxPackage` trust step cannot complete and the script reports that requirement explicitly; on GitHub `windows-latest` the tag workflow runs it and uploads result JSON/error/marker artifacts.
+- **Real MSIX self-update E2E (#13)**: adds `scripts/test-msix-update-e2e.ps1` and `.github/workflows/msix-update-e2e.yml` (runs only on `v*` tags and manual dispatch, adding no PR time): generates an ephemeral `CN=Nori` test signing certificate, trusts it only in `LocalMachine\TrustedPeople` and removes it afterwards, builds 0.2.101 / 0.2.102 MSIX fixtures, serves an Ed25519-signed `latest.json` on 127.0.0.1, and verifies both the positive "install old package -> in-app self-update -> automatic restart" case and the negative "validly signed manifest with an invalid MSIX surfaces an error instead of hanging" case. The script requires administrator rights (Windows App Installer only checks the machine certificate store); in the local non-elevated session the real `Add-AppxPackage` trust step cannot complete and the script reports that requirement explicitly; on GitHub `windows-latest` the tag workflow runs it and uploads result JSON/error/marker artifacts. (The E2E workflow and script were removed in v0.2.3; the in-app self-update fix remains.)
 ## [0.2.0] - 2026-01-01
 
 ### Added

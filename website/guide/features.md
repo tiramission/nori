@@ -22,6 +22,10 @@ Nori 用**二叉分屏树**（`leaf` 持有 `sessionId` + `paneId`，`split` 持
 - **IME 候选框锚点：** 只有当前标签页的焦点窗格计算并上报 IME 光标锚点，锚点基于焦点终端宿主的页面位置、终端内边距（左 12 / 上 10 px）与光标单元格尺寸；焦点切换、光标行列变化、字体族/字号/行高变化、全屏与布局变化都会重新测量，分屏之间不会互相覆盖。原生层按当前前台窗口匹配本进程顶层窗口（多窗口不会误用第一个窗口），使用窗口 DPI 将逻辑点换算为物理像素后调用 `ImmSetCompositionWindow` / `ImmSetCandidateWindow`。组合预览由应用浮层绘制，候选框定位交给系统输入法；`imePositionsJson` 诊断接口返回 `found/hwnd/himcOk/anchor` 字段，支持边界与手工验收清单见 `docs/IME.md`。
 - **Quake 下拉终端（默认关闭）：** 在 设置 → 窗口与工作区 开启并配置全局热键（默认 Ctrl + 反引号键）、高度比例（25–90%，默认 45%）、铺满宽度（默认开启）与失焦自动隐藏（默认开启）。面板以 NSH `Window.open` 的 `kind: "panel"` 无边框窗口创建，隐藏标题栏、不显示任务栏按钮、不占普通工作区列表与 `maxWindows` 配额；满宽时贴顶，关闭铺满宽度时 70% 宽居中，位置取当前聚焦窗口所在显示器（或主显示器）的 `visibleBounds`。全局热键注册状态显示为 `off / registering / registered / failed / unsupported`，注册超过 2.5 秒按失败处理并清理；再次按热键、`Esc` 或失焦（开启自动隐藏时）会收起面板。
 - **手工验收边界：** 真实微软拼音/TSF 的 `WM_IME_COMPOSITION` 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏的桌面交互无法由无人值守自动化替代，需按 `docs/IME.md` 的清单手工核对；其余布局、窗口与快捷键状态机由真实 Windows target 自动化测试覆盖。
+## 图形协议与连字（v0.2.3 调研结论）
+
+- **Sixel / Kitty 图形：** 在 NSH 0.12.0 上暂不可行，已后移 0.3.x。`Painter` 图片接口仅接受 URI，没有同步纹理上传或可复用纹理句柄；`vt.rs` 也尚未解析并保留 DCS/APC 载荷。证据与 0.3.x 前置条件见 `docs/spike/16-sixel-kitty-painter-texture.md`。
+- **连字（Ligature）：** 0.2.x 不启用，已后移 0.3.x。当前真实 Canvas 字体测量下 Consolas / Cascadia Code 的连字序列宽度仍等于字符数 × 单格宽（所有样本宽度比 1.0000），且 NSH 没有 `font-feature-settings` 等开关；固定网格、光标、选区、搜索与 IME 全部按格坐标定位，强行重排会破坏对齐。测量数据和方案评估见 `docs/spike/17-ligatures-grid-alignment.md`。
 ## 选择、剪贴板与鼠标上报
 
 - **鼠标拖选：** 按住左键拖动即可跨行选择文本。非折行的行末尾填充空格在复制时自动去除。块选择（矩形选择）可通过内部接口开启。
