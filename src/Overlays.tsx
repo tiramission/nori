@@ -1,6 +1,7 @@
 import { effect, keymap, signal, Text, View, Scroll } from "nsh";
 import type { ScrollRef } from "nsh";
 import { Button, Input } from "nsh/base";
+import { Term } from "nori-native";
 import {
   acceptCloseConfirm,
   acceptLinkConfirm,
@@ -8,10 +9,12 @@ import {
   linkConfirm,
   cancelPendingPaste,
   closeSearchBar,
+  closeSshQuickConnect,
   commandOpen,
+  config,
   confirmPendingPaste,
   commandQuery,
-  config,
+  connectSshHost,
   confirmClose,
   filteredCommands,
   focusNonce,
@@ -19,10 +22,13 @@ import {
   pasteGuard,
   runCommand,
   savePatch,
+  saveSshHost,
   searchCase,
   searchInfo,
   searchOpen,
   searchQuery,
+  sshQuickConnectOpen,
+  sshStateSnapshot,
   stepSearch,
   applySearch,
   shortcutDisplay,
@@ -31,6 +37,7 @@ import {
   viewMode,
   ui as uiSig,
 } from "./store";
+import type { SshHost } from "./types";
 import { Badge, Btn, Kbd, tip, withAlpha } from "./ui";
 import { Icon, commandIcon } from "./Icon";
 import type { IconName } from "./Icon";
@@ -904,6 +911,195 @@ export function LinkConfirmDialog() {
                 variant="primary"
                 small
                 onPress={() => acceptLinkConfirm()}
+              />
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** SSH quick connect: parse `[ssh://]user@host[:port]`, then connect directly or save + connect. */
+export function SshQuickConnectDialog() {
+  const target = signal("");
+  const error = signal("");
+  const hint = signal("");
+
+  effect(() => {
+    if (!sshQuickConnectOpen()) return;
+    const c1 = keymap.bind("escape", () => closeSshQuickConnect(), { when: "always" });
+    return () => {
+      c1();
+    };
+  });
+
+  const buildHost = (save: boolean): SshHost | null => {
+    const input = target().trim();
+    const parsed = JSON.parse(Term.parseSshTargetJson(input)) as {
+      ok: boolean;
+      host?: string;
+      user?: string;
+      port?: number;
+      error?: string;
+    };
+    if (!parsed.ok || !parsed.host) {
+      error.set(parsed.error || "SSH 目标格式无效");
+      return null;
+    }
+    const user = parsed.user || "";
+    const host = parsed.host;
+    const port = parsed.port && parsed.port > 0 ? parsed.port : 22;
+    const stamp = Date.now().toString(36).slice(-5);
+    const raw: SshHost = {
+      id: save ? `quick-${host}-${stamp}` : `quick-${stamp}`,
+      name: user ? `${user}@${host}` : host,
+      host,
+      user,
+      port,
+      identityFile: "",
+      sshConfigAlias: "",
+      group: save ? "快速连接" : "",
+      note: "",
+    };
+    const sanitized = JSON.parse(Term.sanitizeSshHostJson(JSON.stringify(raw))) as {
+      ok: boolean;
+      host?: SshHost;
+      error?: string;
+    };
+    if (!sanitized.ok || !sanitized.host) {
+      error.set(sanitized.error || "SSH 主机配置无效");
+      return null;
+    }
+    return sanitized.host;
+  };
+
+  const connect = (save: boolean) => {
+    error.set("");
+    if (!sshStateSnapshot().available) {
+      error.set("未找到系统 OpenSSH 客户端 ssh.exe，请启用 Windows 可选功能「OpenSSH 客户端」或加入 PATH");
+      return;
+    }
+    const host = buildHost(save);
+    if (!host) return;
+    if (save) {
+      const saved = saveSshHost(host);
+      if (!saved) return;
+      connectSshHost(saved);
+    } else {
+      connectSshHost(host);
+    }
+    target.set("");
+    hint.set("");
+  };
+
+  return (
+    <>
+      {sshQuickConnectOpen() ? (
+        <View
+          testID="ssh-quick-backdrop"
+          onPress={() => closeSshQuickConnect()}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(3,7,15,0.52)",
+            zIndex: 670,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <View
+            testID="ssh-quick-modal"
+            onPress={() => {}}
+            role="dialog"
+            style={{
+              width: 480,
+              maxWidth: "92%",
+              backgroundColor: U().elevated,
+              borderWidth: 1,
+              borderColor: U().border,
+              borderRadius: 14,
+              padding: 22,
+              boxShadow: "0 28px 72px -18px rgba(0,0,0,0.7)",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <View
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  backgroundColor: withAlpha(U().accent, 0.16),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 10,
+                  flexShrink: 0,
+                }}
+              >
+                <Icon name="server" size={15} color={U().accent} />
+              </View>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: U().text, flex: 1 }}>
+                SSH 快速连接
+              </Text>
+            </View>
+            <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 18, marginBottom: 10 }}>
+              使用系统 OpenSSH 客户端连接，认证与主机指纹校验由 ssh.exe 完成；Nori 不保存密码或私钥。
+            </Text>
+            <Input
+              testID="ssh-quick-input"
+              value={target()}
+              onChange={(e) => {
+                target.set(e.value);
+                error.set("");
+              }}
+              onSubmit={() => connect(false)}
+              placeholder="user@example.com:22  或  ~/.ssh/config 别名"
+              style={{
+                width: "100%",
+                height: 34,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: error() ? U().danger : U().border,
+                backgroundColor: withAlpha(U().bg, 0.75),
+                color: U().text,
+                paddingLeft: 10,
+                paddingRight: 10,
+                fontSize: 12,
+                fontFamily: "Consolas, monospace",
+              }}
+            />
+            {error() ? (
+              <Text testID="ssh-quick-error" style={{ fontSize: 11, color: U().danger, marginTop: 8, lineHeight: 16 }}>
+                {error()}
+              </Text>
+            ) : hint() ? (
+              <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 8, lineHeight: 16 }}>{hint()}</Text>
+            ) : (
+              <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 8, lineHeight: 16 }}>
+                支持 [ssh://]user@host[:port] 与 [IPv6]:port；也可直接输入 ~/.ssh/config 中已配置的 Host 别名。
+              </Text>
+            )}
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", marginTop: 16 }}>
+              <Btn testId="ssh-quick-cancel" label="取消" small onPress={() => closeSshQuickConnect()} />
+              <View style={{ width: 8 }} />
+              <Btn
+                testId="ssh-quick-save"
+                label="保存并连接"
+                icon="save"
+                small
+                onPress={() => connect(true)}
+              />
+              <View style={{ width: 8 }} />
+              <Btn
+                testId="ssh-quick-connect"
+                label="连接"
+                icon="terminal"
+                variant="primary"
+                small
+                onPress={() => connect(false)}
               />
             </View>
           </View>

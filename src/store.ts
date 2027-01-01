@@ -7,12 +7,17 @@ import type {
   AppConfig,
   CommandItem,
   ConfigState,
+  ExportBufferInfo,
   LeafNode,
   MetaInfo,
   Palette,
   Profile,
+  SshHost,
+  SshState,
   TabModel,
   TemplateTab,
+  ThemeDiagnostic,
+  ThemeState,
   TreeNode,
   UpdateInfo,
   WindowBackdropChoice,
@@ -63,6 +68,7 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
   zoomOut: "ctrl+minus",
   zoomReset: "ctrl+0",
   toggleFullscreen: "alt+enter",
+  toggleSidebar: "ctrl+shift+b",
   previousPrompt: "ctrl+shift+up",
   nextPrompt: "ctrl+shift+down",
 };
@@ -103,6 +109,8 @@ function loadInitialConfig(): ConfigState {
       quakeHeightPercent: 45,
       quakeFullWidth: true,
       quakeHideOnBlur: true,
+      sidebarVisible: true,
+      sshHosts: [],
     };
     return {
       config: fb,
@@ -110,7 +118,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.7",
+      version: "0.3.0",
       systemDark: true,
       backdropSupported: true,
     };
@@ -120,14 +128,48 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.7";
+export const appVersion = initialCs.version || "0.3.0";
 
-let allPalettesCache: Palette[] | null = null;
-export function allPalettes(): Palette[] {
-  if (!allPalettesCache) {
-    allPalettesCache = safeParse<Palette[]>(Term.palettesJson(), []);
+const BUILTIN_THEME_IDS = [
+  "nori-aurora",
+  "nori-paper",
+  "tokyo-night",
+  "dracula",
+  "catppuccin-mocha",
+  "solarized-dark",
+  "solarized-light",
+  "github-light",
+];
+
+function loadInitialThemeState(): ThemeState {
+  const fromThemes = safeParse<ThemeState | null>(Term.themesStateJson(), null);
+  if (fromThemes && Array.isArray(fromThemes.themes) && fromThemes.themes.length > 0) {
+    return {
+      dir: fromThemes.dir || "",
+      builtinIds: Array.isArray(fromThemes.builtinIds) ? fromThemes.builtinIds : BUILTIN_THEME_IDS,
+      themes: fromThemes.themes,
+      diagnostics: Array.isArray(fromThemes.diagnostics) ? fromThemes.diagnostics : [],
+    };
   }
-  return allPalettesCache;
+  return {
+    dir: "",
+    builtinIds: BUILTIN_THEME_IDS,
+    themes: safeParse<Palette[]>(Term.palettesJson(), []),
+    diagnostics: [],
+  };
+}
+
+/** Live theme registry: bundled themes + hot-loaded `themes/*.json` and diagnostics. */
+export const themeState = signal<ThemeState>(loadInitialThemeState());
+export const themeDiagnostics = computed<ThemeDiagnostic[]>(() => themeState().diagnostics ?? []);
+
+/** All palettes (bundled first, then custom themes). Reactive so theme hot reload re-renders the UI. */
+export function allPalettes(): Palette[] {
+  const list = themeState().themes ?? [];
+  if (list.length > 0) return list;
+  const fallback = safeParse<Palette[]>(Term.palettesJson(), []);
+  if (fallback.length > 0) themeState.set({ ...themeState(), themes: fallback });
+  return fallback;
 }
 
 export function paletteById(id: string): Palette | undefined {
@@ -136,13 +178,14 @@ export function paletteById(id: string): Palette | undefined {
 
 export const palette = computed<Palette>(() => {
   const th = config().theme;
+  const list = allPalettes();
   if (!th || th === "system") {
     return (
-      paletteById(colorScheme() === "light" ? "nori-paper" : "nori-aurora") ||
-      allPalettes()[0]
+      list.find((p) => p.id === (colorScheme() === "light" ? "nori-paper" : "nori-aurora")) ||
+      list[0]
     );
   }
-  return paletteById(th) || allPalettes()[0];
+  return list.find((p) => p.id === th) || list[0];
 });
 
 export const ui = computed(() => palette().ui);
@@ -403,6 +446,8 @@ export const updateState = signal<UpdateInfo>({
 });
 export const explorerMenu = signal<boolean>(false);
 export const configNotice = signal<string>("");
+/** Quick-connect dialog visibility (SSH Phase 1). */
+export const sshQuickConnectOpen = signal<boolean>(false);
 
 /** Quake-style dropdown window state (opt-in, default off). */
 export const quakeVisible = signal<boolean>(false);
@@ -705,6 +750,90 @@ export function profileFor(id: string | undefined): Profile {
   return list.find((p) => p.id === id) ?? defaultProfile();
 }
 
+// ---- SSH host book (Phase 1: system OpenSSH client) ----
+
+export function sshHosts(): SshHost[] {
+  return config().sshHosts ?? [];
+}
+
+const transientSshHosts = new Map<string, SshHost>();
+
+export function sshHostById(id: string): SshHost | undefined {
+  return sshHosts().find((h) => h.id === id) ?? transientSshHosts.get(id);
+}
+
+export function isSshProfileId(id: string | undefined): boolean {
+  return typeof id === "string" && id.startsWith("ssh:");
+}
+
+export function sshHostLabel(profileId: string | undefined): string {
+  if (!isSshProfileId(profileId)) return "";
+  const id = (profileId as string).slice(4);
+  const h = sshHostById(id);
+  if (!h) return id || "SSH";
+  return h.name || h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host) || id;
+}
+
+export function sshStateSnapshot(): SshState {
+  return safeParse<SshState>(Term.sshStateJson(), {
+    available: false,
+    sshExe: "",
+    sshDir: "",
+    configPath: "",
+    configExists: false,
+    publicKeys: [],
+  });
+}
+
+export interface LaunchSpec {
+  profile: Profile;
+  /** Argument passed to `Term.createSession` / `splitTreeSplit`: profile id for local, JSON profile for SSH. */
+  launchArg: string;
+  /** Profile id stored in the leaf/tab (`ssh:<hostId>` for SSH, otherwise the local profile id). */
+  leafProfileId: string;
+  isSsh: boolean;
+  sshHost?: SshHost;
+}
+
+/**
+ * Resolve a UI profile id into a launch spec. `ssh:<hostId>` builds an ephemeral Profile from the
+ * SSH host book via the native layer (argv array for ssh.exe, never a shell string); a missing
+ * host or unavailable OpenSSH client falls back to the default local shell with a toast.
+ */
+export function resolveLaunchProfile(profileId: string | undefined, notify = true): LaunchSpec {
+  const fallbackSpec = (): LaunchSpec => {
+    const p = profileId ? profileFor(profileId) : defaultProfile();
+    return { profile: p, launchArg: p.id, leafProfileId: p.id, isSsh: false };
+  };
+  if (!isSshProfileId(profileId)) return fallbackSpec();
+  const id = (profileId as string).slice(4);
+  const host = sshHostById(id);
+  if (!host) {
+    if (notify) showToast(`未找到 SSH 主机「${id}」，已回退到默认 Shell`, "warning");
+    return fallbackSpec();
+  }
+  try {
+    const raw = Term.sshProfileJson(JSON.stringify(host));
+    const prof = safeParse<Profile | null>(raw, null);
+    if (prof && prof.id && Array.isArray(prof.args)) {
+      return {
+        profile: prof,
+        launchArg: JSON.stringify(prof),
+        leafProfileId: `ssh:${host.id}`,
+        isSsh: true,
+        sshHost: host,
+      };
+    }
+    if (notify) showToast("SSH 配置无效，已回退到默认 Shell", "error");
+  } catch (err) {
+    if (notify) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast(msg || "无法启动 SSH 连接，已回退到默认 Shell", "error");
+    }
+  }
+  return fallbackSpec();
+}
+
 export function persistWorkspace(force = false): void {
   if (!config().restoreSession && !force) return;
   const now = Date.now();
@@ -741,11 +870,14 @@ function makeTreeForSession(paneId: string, sessionId: number, profile: Profile,
 }
 
 function makeTab(profileId: string | undefined, cwd: string | undefined): TabModel | null {
-  const prof = profileId ? profileFor(profileId) : defaultProfile();
-  const launchCwd = (cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
+  const launch = resolveLaunchProfile(profileId);
+  const prof = launch.profile;
+  const launchCwd = launch.isSsh
+    ? (cwd ?? "").trim()
+    : (cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
   let sid = 0;
   try {
-    sid = Term.createSession(100, 28, prof.id, launchCwd, prof.encoding || "");
+    sid = Term.createSession(100, 28, launch.launchArg, launchCwd, prof.encoding || "");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     showToast(`无法启动 Shell「${prof.name}」：${msg}`, "error");
@@ -754,14 +886,23 @@ function makeTab(profileId: string | undefined, cwd: string | undefined): TabMod
   const paneId = `p${nextPaneNum++}`;
   const tabKey = `t${nextTabNum++}`;
   const meta = safeParse<MetaInfo>(Term.metaJson(sid), { exists: true, running: true, exitCode: 0 });
-  const tree = makeTreeForSession(paneId, sid, prof, meta.cwd || launchCwd);
+  const effectiveCwd = meta.cwd || launchCwd;
+  const tree: TreeNode = {
+    type: "leaf",
+    paneId,
+    sessionId: sid,
+    profileId: launch.leafProfileId,
+    cwd: launch.isSsh ? effectiveCwd || undefined : effectiveCwd,
+  };
   return {
     key: tabKey,
-    title: meta.cwd || launchCwd ? shortCwd(meta.cwd || launchCwd) : prof.name,
-    profileId: prof.id,
+    title: launch.isSsh
+      ? sshHostLabel(launch.leafProfileId)
+      : effectiveCwd ? shortCwd(effectiveCwd) : prof.name,
+    profileId: launch.leafProfileId,
     tree,
     activePaneId: paneId,
-    cwd: meta.cwd || launchCwd,
+    cwd: effectiveCwd,
   };
 }
 
@@ -911,18 +1052,21 @@ export function splitPane(dir: "row" | "column", profileId?: string, cwdOverride
     return;
   }
   const curLeaf = findLeaf(tab.tree, tab.activePaneId) ?? collectLeaves(tab.tree)[0];
-  const prof = profileId ? profileFor(profileId) : profileFor(curLeaf?.profileId);
+  const launch = resolveLaunchProfile(profileId ?? curLeaf?.profileId);
+  const prof = launch.profile;
   const curMeta = curLeaf ? safeParse<MetaInfo>(Term.metaJson(curLeaf.sessionId), null as unknown as MetaInfo) : null;
-  const cwd = (cwdOverride ?? "").trim() || curMeta?.cwd || curLeaf?.cwd || tab.cwd || "";
+  const cwd = launch.isSsh
+    ? (cwdOverride ?? "").trim()
+    : (cwdOverride ?? "").trim() || curMeta?.cwd || curLeaf?.cwd || tab.cwd || "";
   let sid = 0;
   try {
-    sid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
+    sid = Term.createSession(80, 24, launch.launchArg, cwd, prof.encoding || "");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     showToast(`分屏启动 Shell「${prof.name}」失败：${msg}`, "error");
     return;
   }
-  const newTreeJson = Term.splitTreeSplit(JSON.stringify(tab.tree), curLeaf?.paneId ?? "", dir, prof.id, sid, cwd);
+  const newTreeJson = Term.splitTreeSplit(JSON.stringify(tab.tree), curLeaf?.paneId ?? "", dir, launch.leafProfileId, sid, cwd);
   const parsed = safeParse<TreeNode | null>(newTreeJson, null);
   if (!parsed || (parsed as { error?: string }).error || !parsed.type) {
     Term.closeSession(sid);
@@ -1136,21 +1280,24 @@ export function launchWorkspaceTemplate(templateId: string, confirmed = false): 
     const built: TabModel[] = [];
     try {
       for (const tt of tpl.tabs.slice(0, 16)) {
-        const prof = profileFor(tt.profileId || undefined);
-        const cwd = (tt.cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
+        const launch = resolveLaunchProfile(tt.profileId || undefined);
+        const prof = launch.profile;
+        const cwd = launch.isSsh
+          ? (tt.cwd ?? "").trim()
+          : (tt.cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
         const panes = clamp(Math.round(tt.panes || 1), 1, 16);
         const dir: "row" | "column" = tt.direction === "column" ? "column" : "row";
-        const sid = Term.createSession(100, 28, prof.id, cwd, prof.encoding || "");
+        const sid = Term.createSession(100, 28, launch.launchArg, cwd, prof.encoding || "");
         created.push(sid);
         const paneId = `p${nextPaneNum++}`;
-        let tree: TreeNode = { type: "leaf", paneId, sessionId: sid, profileId: prof.id, cwd };
+        let tree: TreeNode = { type: "leaf", paneId, sessionId: sid, profileId: launch.leafProfileId, cwd };
         let splitTarget = paneId;
         let currentTree: TreeNode = tree;
         for (let i = 1; i < panes; i++) {
-          const nsid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
+          const nsid = Term.createSession(80, 24, launch.launchArg, cwd, prof.encoding || "");
           created.push(nsid);
           const oldIds = new Set(collectLeaves(currentTree).map((l) => l.paneId));
-          const json = Term.splitTreeSplit(JSON.stringify(currentTree), splitTarget, dir, prof.id, nsid, cwd);
+          const json = Term.splitTreeSplit(JSON.stringify(currentTree), splitTarget, dir, launch.leafProfileId, nsid, cwd);
           const parsed = safeParse<TreeNode | null>(json, null);
           if (!parsed || (parsed as { error?: string }).error || !parsed.type) {
             throw new Error(json || "split failed");
@@ -1164,8 +1311,8 @@ export function launchWorkspaceTemplate(templateId: string, confirmed = false): 
         const firstLeaf = collectLeaves(tree)[0];
         built.push({
           key: `t${nextTabNum++}`,
-          title: cwd ? shortCwd(cwd) : prof.name,
-          profileId: prof.id,
+          title: launch.isSsh ? sshHostLabel(launch.leafProfileId) : cwd ? shortCwd(cwd) : prof.name,
+          profileId: launch.leafProfileId,
           tree,
           activePaneId: firstLeaf?.paneId ?? paneId,
           cwd,
@@ -1287,6 +1434,169 @@ function applyThemeColorScheme(theme: string): void {
   } else {
     const p = paletteById(theme);
     setColorScheme(p && p.appearance === "light" ? "light" : "dark");
+  }
+}
+
+export function isBuiltinTheme(id: string): boolean {
+  return (themeState().builtinIds ?? []).includes(id);
+}
+
+let lastThemesFingerprint = (() => {
+  try {
+    return Term.themesFingerprint();
+  } catch {
+    return "";
+  }
+})();
+
+/** Re-scan `themes/*.json`, update the reactive registry and reset an invalid active theme. */
+export function refreshThemeRegistry(notify = false): { themeReset: boolean; themes: Palette[] } {
+  const raw = Term.reloadThemesJson();
+  const res = safeParse<Partial<ThemeState> & { ok?: boolean; themeReset?: boolean; theme?: string }>(raw, {});
+  try {
+    lastThemesFingerprint = Term.themesFingerprint();
+  } catch {
+    // ignore
+  }
+  const prevCount = allPalettes().length;
+  const next: ThemeState = {
+    dir: res.dir || themeState().dir,
+    builtinIds: Array.isArray(res.builtinIds) ? res.builtinIds : themeState().builtinIds,
+    themes: Array.isArray(res.themes) ? res.themes : safeParse<Palette[]>(Term.palettesJson(), []),
+    diagnostics: Array.isArray(res.diagnostics) ? res.diagnostics : [],
+  };
+  themeState.set(next);
+  let themeReset = false;
+  if (res.themeReset) {
+    themeReset = true;
+    try {
+      const nextCs = JSON.parse(Term.loadConfigStateJson()) as ConfigState;
+      applyConfigState(nextCs);
+      applyThemeColorScheme(nextCs.config.theme);
+    } catch {
+      // keep previous config
+    }
+  } else {
+    applyThemeColorScheme(config().theme);
+  }
+  if (notify) {
+    if (themeReset) {
+      showToast("当前自定义主题已被移除或无效，已恢复为跟随系统", "warning");
+    } else if (next.themes.length !== prevCount || next.diagnostics.length > 0) {
+      showToast("已重新加载自定义主题", "success");
+    } else {
+      showToast("主题已热加载", "success");
+    }
+  }
+  return { themeReset, themes: next.themes };
+}
+
+/** Cheap polling hook for hot-reloading `themes/*.json`; returns true when the registry changed. */
+export function pollThemesHotReload(): boolean {
+  try {
+    const fp = Term.themesFingerprint();
+    if (!fp || fp === lastThemesFingerprint) return false;
+    refreshThemeRegistry(true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function openThemesDirectory(): void {
+  try {
+    Term.openThemesDir();
+  } catch (err) {
+    showToast("打开主题目录失败: " + String(err), "error");
+  }
+}
+
+export function exportThemeTemplate(): void {
+  try {
+    const path = Term.exportThemeTemplate();
+    const next = safeParse<ThemeState | null>(Term.themesStateJson(), null);
+    if (next && Array.isArray(next.themes)) {
+      themeState.set({
+        dir: next.dir || themeState().dir,
+        builtinIds: next.builtinIds || themeState().builtinIds,
+        themes: next.themes,
+        diagnostics: next.diagnostics || [],
+      });
+      lastThemesFingerprint = Term.themesFingerprint();
+    }
+    showToast("已导出主题模板: " + shortCwd(path), "success");
+  } catch (err) {
+    showToast("导出主题模板失败: " + String(err), "error");
+  }
+}
+
+export function toggleSidebar(): void {
+  savePatch({ sidebarVisible: config().sidebarVisible === false });
+}
+
+export function openSshQuickConnect(): void {
+  sshQuickConnectOpen.set(true);
+}
+
+export function closeSshQuickConnect(): void {
+  sshQuickConnectOpen.set(false);
+}
+
+/** Quick-connect: launch an SSH tab for the given host record (or save a quick host first). */
+export function connectSshHost(host: SshHost): void {
+  sshQuickConnectOpen.set(false);
+  if (!sshStateSnapshot().available) {
+    showToast("未找到系统 OpenSSH 客户端 ssh.exe，请先启用「OpenSSH 客户端」可选功能", "error");
+    return;
+  }
+  if (!sshHosts().some((h) => h.id === host.id)) {
+    transientSshHosts.set(host.id, host);
+  }
+  newTab("ssh:" + host.id);
+}
+
+/** Save or update one SSH host in config, returning the sanitized host persisted by Rust. */
+export function saveSshHost(host: SshHost): SshHost | null {
+  const res = safeParse<{ ok: boolean; host?: SshHost; error?: string }>(
+    Term.sanitizeSshHostJson(JSON.stringify(host)),
+    { ok: false, error: "无效响应" }
+  );
+  if (!res.ok || !res.host) {
+    showToast(res.error || "SSH 主机配置无效", "error");
+    return null;
+  }
+  const clean = res.host;
+  const list = sshHosts().slice();
+  const idx = list.findIndex((h) => h.id === clean.id);
+  if (idx >= 0) list[idx] = clean;
+  else list.push(clean);
+  if (!savePatch({ sshHosts: list })) return null;
+  return clean;
+}
+
+export function deleteSshHost(id: string): boolean {
+  return savePatch({ sshHosts: sshHosts().filter((h) => h.id !== id) });
+}
+
+export function openSshDirectory(): void {
+  try {
+    Term.openSshDir();
+  } catch (err) {
+    showToast("打开 .ssh 目录失败: " + String(err), "error");
+  }
+}
+
+export function copySshPublicKey(): void {
+  try {
+    const text = (Term.sshPublicKeyText() || "").trim();
+    if (!text) {
+      showToast("未找到 SSH 公钥（~/.ssh/id_ed25519.pub 等）", "warning");
+      return;
+    }
+    Clipboard.writeText(text);
+    showToast("已复制 SSH 公钥", "success");
+  } catch (err) {
+    showToast("复制公钥失败: " + String(err), "error");
   }
 }
 
@@ -1468,12 +1778,34 @@ export function setImeComposition(paneId: string | null, text: string): void {
   imeState.set(paneId && text ? { paneId, text } : null);
 }
 
-export function exportCurrentBuffer(): void {
-  const sid = activeSessionId();
-  if (sid === null) return;
+export function exportCurrentBuffer(sessionId?: number): void {
+  const sid = sessionId ?? activeSessionId();
+  if (sid === null || sid === undefined) return;
   try {
-    const path = Term.exportBuffer(sid, "");
-    showToast("回滚已导出: " + shortCwd(path), "success");
+    let path = "";
+    let lines = 0;
+    let bytes = 0;
+    try {
+      const raw = Term.exportBufferInfo(sid, "");
+      const info = safeParse<ExportBufferInfo | null>(raw, null);
+      if (info && typeof info.path === "string" && info.path) {
+        path = info.path;
+        lines = Number(info.lines) || 0;
+        bytes = Number(info.bytes) || 0;
+      }
+    } catch {
+      // Older native builds or mocked bridges: fall back to the legacy path-only export.
+    }
+    if (!path) {
+      path = Term.exportBuffer(sid, "");
+    }
+    const sizeLabel = bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+    showToast(
+      lines > 0 || bytes > 0
+        ? `回滚已导出: ${shortCwd(path)} · ${lines} 行 / ${sizeLabel}`
+        : "回滚已导出: " + shortCwd(path),
+      "success"
+    );
   } catch (err) {
     showToast("导出失败: " + String(err), "error");
   }
@@ -1710,6 +2042,7 @@ export const KEYBINDING_LABELS: Record<string, string> = {
   zoomOut: "减小字号",
   zoomReset: "恢复默认字号",
   toggleFullscreen: "切换全屏模式",
+  toggleSidebar: "切换工作区侧栏",
   previousPrompt: "跳转到上一个提示符",
   nextPrompt: "跳转到下一个提示符",
 };
@@ -1732,7 +2065,7 @@ export function commandItems(): CommandItem[] {
     { id: "search", title: "搜索回滚缓冲区", subtitle: "高亮匹配内容并支持上一个/下一个跳转", keywords: "search find 查找 搜索", shortcut: shortcutDisplay(kb.search), group: "终端" },
     { id: "prev-prompt", title: "跳转到上一个提示符", subtitle: "按 OSC 133 提示符标记向前跳转", keywords: "prompt previous jump 提示符 上一个", shortcut: shortcutDisplay(kb.previousPrompt), group: "终端" },
     { id: "next-prompt", title: "跳转到下一个提示符", subtitle: "按 OSC 133 提示符标记向后跳转", keywords: "prompt next jump 提示符 下一个", shortcut: shortcutDisplay(kb.nextPrompt), group: "终端" },
-    { id: "export-buffer", title: "导出当前回滚缓冲区", subtitle: "将终端历史文本保存为 .txt 文件", keywords: "export save buffer txt log 导出", group: "终端" },
+    { id: "export-buffer", title: "导出当前回滚缓冲区", subtitle: "将终端历史文本保存为 .txt 文件（含行数与大小提示）", keywords: "export save buffer snapshot scrollback txt log 导出 快照 回滚", group: "终端" },
     { id: "restart-shell", title: "重启当前 Shell 进程", subtitle: "在原工作目录重新拉起当前会话", keywords: "restart reload shell 重启", group: "终端" },
     { id: "copy", title: "复制选中内容", subtitle: "将终端选区写入系统剪贴板", keywords: "copy clipboard 复制", shortcut: shortcutDisplay(kb.copy), group: "终端" },
     { id: "paste", title: "粘贴剪贴板内容", subtitle: "智能处理换行与多行确认", keywords: "paste clipboard 粘贴", shortcut: shortcutDisplay(kb.paste), group: "终端" },
@@ -1746,6 +2079,9 @@ export function commandItems(): CommandItem[] {
     { id: "zoom-out", title: "减小字号", subtitle: "缩小终端字体", keywords: "zoom out font smaller 字号 缩小", shortcut: shortcutDisplay(kb.zoomOut), group: "外观" },
     { id: "zoom-reset", title: "恢复默认字号", subtitle: "将字体大小重置为 14", keywords: "zoom reset font 字号 重置", shortcut: shortcutDisplay(kb.zoomReset), group: "外观" },
     { id: "toggle-fullscreen", title: "切换全屏模式", subtitle: "进入或退出 Windows 原生全屏", keywords: "fullscreen full screen 全屏", shortcut: shortcutDisplay(kb.toggleFullscreen), group: "视图" },
+    { id: "toggle-sidebar", title: "切换工作区侧栏", subtitle: "显示或隐藏标签/分屏树与远程主机侧栏", keywords: "sidebar panel workspace 侧栏 导航 标签 分屏", shortcut: shortcutDisplay(kb.toggleSidebar), group: "视图" },
+    { id: "ssh-quick-connect", title: "SSH 快速连接", subtitle: "输入 user@host[:port] 并通过系统 OpenSSH 一键连接", keywords: "ssh remote connect quick 远程 连接 主机", group: "SSH 远程" },
+    { id: "ssh-manage-hosts", title: "管理 SSH 主机", subtitle: "在设置中添加主机、导入 ~/.ssh/config 或查看公钥", keywords: "ssh hosts config settings 远程 主机 管理 导入", group: "SSH 远程" },
     { id: "explorer-menu-toggle", title: "切换资源管理器右键菜单", subtitle: "在 HKCU 下注册或移除“在此处打开 Nori”（便携模式不可用）", keywords: "context menu explorer 右键 资源管理器", group: "系统" },
   ];
   for (const p of allPalettes()) {
@@ -1774,6 +2110,17 @@ export function commandItems(): CommandItem[] {
       subtitle: `${tpl.tabs.length} 个标签 · ${paneCount} 个窗格`,
       keywords: `workspace template 模板 ${tpl.name} ${tpl.id}`,
       group: "工作区模板",
+    });
+  }
+  for (const h of sshHosts()) {
+    const label = h.name || h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host);
+    const target = h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host);
+    items.push({
+      id: `ssh-host:${h.id}`,
+      title: `SSH 连接：${label}`,
+      subtitle: `${target}${h.sshConfigAlias ? " · ~/.ssh/config" : h.port && h.port !== 22 ? `:${h.port}` : ""}${h.group ? ` · ${h.group}` : ""}`,
+      keywords: `ssh remote connect ${h.id} ${h.name} ${h.host} ${h.user} ${h.sshConfigAlias} ${h.group} 远程 主机 连接`,
+      group: "SSH 远程",
     });
   }
   return items;
@@ -1849,6 +2196,18 @@ export function runCommand(id: string): void {
   }
   if (id.startsWith("new-tab-profile:")) {
     newTab(id.slice("new-tab-profile:".length));
+    return;
+  }
+  if (id.startsWith("ssh-host:")) {
+    newTab("ssh:" + id.slice("ssh-host:".length));
+    return;
+  }
+  if (id === "ssh-quick-connect") {
+    openSshQuickConnect();
+    return;
+  }
+  if (id === "ssh-manage-hosts") {
+    openSettings("ssh");
     return;
   }
   if (id.startsWith("template:")) {
@@ -1948,6 +2307,9 @@ export function runCommand(id: string): void {
     case "toggle-fullscreen":
       toggleFullscreen();
       break;
+    case "toggle-sidebar":
+      toggleSidebar();
+      break;
     default:
       if (kb[id]) {
         // Support dispatch by keybinding action name
@@ -1968,6 +2330,7 @@ export function runCommand(id: string): void {
           zoomOut: "zoom-out",
           zoomReset: "zoom-reset",
           toggleFullscreen: "toggle-fullscreen",
+          toggleSidebar: "toggle-sidebar",
         };
         if (mapped[id]) runCommand(mapped[id]);
       }
@@ -2107,6 +2470,7 @@ export function dispatchAction(action: string): void {
     case "zoomOut": zoomFont(-1); break;
     case "zoomReset": savePatch({ fontSize: 14 }); break;
     case "toggleFullscreen": toggleFullscreen(); break;
+    case "toggleSidebar": toggleSidebar(); break;
     case "previousPrompt": jumpPrompt(-1); break;
     case "nextPrompt": jumpPrompt(1); break;
     default: break;
@@ -2195,11 +2559,18 @@ function restoreWindowPayload(win: SavedWindowV2, targetId: string): boolean {
         if (!key || seenTabKeys.has(key)) key = `t${nextTabNum++}`;
         if (seenTabKeys.has(key)) key = `t${nextTabNum++}`;
         const meta = safeParse<MetaInfo>(Term.metaJson(firstLeaf.sessionId), { exists: true, running: true, exitCode: 0 });
+        const tabProfileId = isSshProfileId(st.profileId)
+          ? remappedLeaves.some((l) => l.profileId === st.profileId)
+            ? (st.profileId as string)
+            : firstLeaf.profileId
+          : prof.id;
         seenTabKeys.add(key);
         rebuilt.push({
           key,
-          title: st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
-          profileId: prof.id,
+          title: isSshProfileId(tabProfileId)
+            ? sshHostLabel(tabProfileId)
+            : st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
+          profileId: tabProfileId,
           tree: remapped,
           activePaneId: st.activePaneId && findLeaf(remapped, st.activePaneId) ? st.activePaneId : firstLeaf.paneId,
           cwd: st.cwd || meta.cwd || "",
@@ -2488,12 +2859,22 @@ export function initStoreOnce(): void {
         if (!leaf) return;
         const m = metas()[leaf.sessionId];
         if (m && m.cwd) {
-          const short = shortCwd(m.cwd);
-          tabs.update((list) => list.map((x) => (x.key === t.key ? { ...x, cwd: m.cwd!, title: m.title || short } : x)));
+          if (isSshProfileId(t.profileId)) {
+            const label = sshHostLabel(t.profileId);
+            tabs.update((list) => list.map((x) => (x.key === t.key ? { ...x, cwd: m.cwd!, title: label } : x)));
+          } else {
+            const short = shortCwd(m.cwd);
+            tabs.update((list) => list.map((x) => (x.key === t.key ? { ...x, cwd: m.cwd!, title: m.title || short } : x)));
+          }
         }
       });
     }
   }, 1000);
+
+  // Theme hot reload: poll the user themes directory fingerprint at a low cost.
+  setInterval(() => {
+    pollThemesHotReload();
+  }, 1800);
 
   // Background silent update check once after startup (only when enabled and online allowed).
   if (initialCs.config.autoCheckUpdates) {
@@ -2509,14 +2890,17 @@ export function initStoreOnce(): void {
 
 function remapTreeSessions(node: TreeNode, fallbackProf: Profile, created: number[], seenPaneIds: Set<string>): TreeNode {
   if (node.type === "leaf") {
-    const prof = node.profileId ? profileFor(node.profileId) : fallbackProf;
-    const cwd = node.cwd || prof.cwd || "";
-    const sid = Term.createSession(100, 28, prof.id, cwd, prof.encoding || "");
+    const launch = node.profileId
+      ? resolveLaunchProfile(node.profileId)
+      : { profile: fallbackProf, launchArg: fallbackProf.id, leafProfileId: fallbackProf.id, isSsh: false };
+    const prof = launch.profile;
+    const cwd = launch.isSsh ? (node.cwd || "") : (node.cwd || prof.cwd || "");
+    const sid = Term.createSession(100, 28, launch.launchArg, cwd, prof.encoding || "");
     created.push(sid);
     let paneId = typeof node.paneId === "string" ? node.paneId.trim() : "";
     if (!paneId || seenPaneIds.has(paneId)) paneId = `p${nextPaneNum++}`;
     seenPaneIds.add(paneId);
-    return { ...node, paneId, sessionId: sid, profileId: prof.id, cwd };
+    return { ...node, paneId, sessionId: sid, profileId: launch.leafProfileId, cwd };
   }
   return {
     ...node,

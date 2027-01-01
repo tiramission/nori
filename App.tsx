@@ -65,10 +65,15 @@ import {
   syncQuakeShortcut,
   hideQuakeWindow,
   resolveWorkspaceId,
+  isSshProfileId,
+  sshHostById,
+  sshHostLabel,
+  toggleSidebar,
 } from "./src/store";
 import { activePopupMenu, closePopupMenu, openPopupMenu } from "./src/menu";
 import { PopupMenuHost } from "./src/PopupMenu";
 import { SplitTreeView } from "./src/SplitTreeView";
+import { Sidebar } from "./src/Sidebar";
 import { SettingsView } from "./src/SettingsView";
 import { AboutView } from "./src/AboutView";
 import {
@@ -77,6 +82,7 @@ import {
   LinkConfirmDialog,
   PasteGuardBanner,
   SearchBar,
+  SshQuickConnectDialog,
   ToastBanner,
   WelcomeBanner,
 } from "./src/Overlays";
@@ -137,6 +143,7 @@ function TabPill(props: {
   const label = () => {
     const t = tab();
     if (!t) return "";
+    if (isSshProfileId(t.profileId)) return sshHostLabel(t.profileId);
     // At the home directory every tab would otherwise read as the username; use the
     // profile name there, and the concise cwd leaf elsewhere.
     if (t.cwd && isHomePath(t.cwd)) {
@@ -150,15 +157,24 @@ function TabPill(props: {
   const fullLabel = () => {
     const t = tab();
     if (!t) return label();
+    if (isSshProfileId(t.profileId)) {
+      const host = sshHostById(t.profileId.slice(4));
+      const target = host
+        ? host.sshConfigAlias || (host.user ? `${host.user}@${host.host}` : host.host)
+        : "";
+      return `${label()} · SSH${target ? ` · ${target}` : ""}`;
+    }
     const prof = (config().profiles || []).find((p) => p.id === t.profileId);
     return `${prof?.name || t.title || "Shell"}${t.cwd ? ` · ${t.cwd}` : ""}`;
   };
 
   const tabIcon = (): IconName => {
     const t = tab();
+    if (t && isSshProfileId(t.profileId)) return "server";
     const p = t ? (config().profiles || []).find((pr) => pr.id === t.profileId) : undefined;
     if (!p) return "terminal";
     const hay = `${p.icon || ""} ${p.command || ""}`.toLowerCase();
+    if (hay.includes("ssh") || hay.includes("server")) return "server";
     if (hay.includes("powershell") || hay.includes("pwsh")) return "square-terminal";
     if (hay.includes("cmd")) return "terminal";
     return "terminal";
@@ -488,6 +504,17 @@ function TitleBar(props: { winId?: string }) {
           ) : null}
         </View>
 
+        {winWidth() >= 860 ? (
+          <ToolButton
+            testId="toolbar-sidebar"
+            icon="panel-left"
+            label="侧栏"
+            hideLabel={winWidth() < 1080}
+            tooltip="显示/隐藏工作区侧栏（Ctrl+Shift+B）"
+            onPress={() => toggleSidebar()}
+            active={config().sidebarVisible !== false}
+          />
+        ) : null}
         {winWidth() >= 780 ? (
           <ToolButton
             testId="toolbar-split"
@@ -858,54 +885,69 @@ function MainShell(props: { winId?: string } = {}) {
           flex: 1,
           minWidth: 0,
           minHeight: 0,
+          flexDirection: "row",
           position: "relative",
           backgroundColor: materialActive() ? "transparent" : termColors().background,
         }}
       >
-        <Each of={tabs()} key={(t) => t.key}>
-          {(item) => <TabWorkspace tabKey={item().key} />}
-        </Each>
-
-        {tabs().length === 0 && viewMode() === "terminal" ? <NoSessionState /> : null}
-
-        {viewMode() === "settings" ? <SettingsView /> : null}
-        {viewMode() === "about" ? <AboutView /> : null}
-
-        <WelcomeBanner />
-        <SearchBar />
-        <PasteGuardBanner />
-
-        {winMode() === "fullScreen" ? (
-          <Button
-            testID="fullscreen-exit-btn"
-            tooltip={tip("退出全屏（Esc）")}
-            accessibilityLabel="退出全屏"
-            onPress={() => dispatchAction("toggleFullscreen")}
-            hoverStyle={{ backgroundColor: ui().elevated, borderColor: ui().accent }}
-            activeStyle={{ opacity: 0.8 }}
-            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: 1 }}
-            style={{
-              position: "absolute",
-              top: 10,
-              right: 12,
-              height: 28,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingLeft: 8,
-              paddingRight: 10,
-              borderRadius: 7,
-              backgroundColor: materialColor(ui().surface, 0.84),
-              borderWidth: 1,
-              borderColor: ui().border,
-              cursor: "pointer",
-              zIndex: 60,
-              boxShadow: "0 8px 22px -10px rgba(0,0,0,0.5)",
-            }}
-          >
-            <Icon name="minimize-2" size={13} color={ui().text} style={{ marginRight: 5 }} />
-            <Text style={{ fontSize: 11, color: ui().text, fontWeight: "600" }}>退出全屏</Text>
-          </Button>
+        {winId === "main" && viewMode() === "terminal" && config().sidebarVisible !== false && winWidth() >= 860 ? (
+          <Sidebar />
         ) : null}
+        <View
+          testID="main-content"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            position: "relative",
+            backgroundColor: materialActive() ? "transparent" : termColors().background,
+          }}
+        >
+          <Each of={tabs()} key={(t) => t.key}>
+            {(item) => <TabWorkspace tabKey={item().key} />}
+          </Each>
+
+          {tabs().length === 0 && viewMode() === "terminal" ? <NoSessionState /> : null}
+
+          {viewMode() === "settings" ? <SettingsView /> : null}
+          {viewMode() === "about" ? <AboutView /> : null}
+
+          <WelcomeBanner />
+          <SearchBar />
+          <PasteGuardBanner />
+
+          {winMode() === "fullScreen" ? (
+            <Button
+              testID="fullscreen-exit-btn"
+              tooltip={tip("退出全屏（Esc）")}
+              accessibilityLabel="退出全屏"
+              onPress={() => dispatchAction("toggleFullscreen")}
+              hoverStyle={{ backgroundColor: ui().elevated, borderColor: ui().accent }}
+              activeStyle={{ opacity: 0.8 }}
+              focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: 1 }}
+              style={{
+                position: "absolute",
+                top: 10,
+                right: 12,
+                height: 28,
+                flexDirection: "row",
+                alignItems: "center",
+                paddingLeft: 8,
+                paddingRight: 10,
+                borderRadius: 7,
+                backgroundColor: materialColor(ui().surface, 0.84),
+                borderWidth: 1,
+                borderColor: ui().border,
+                cursor: "pointer",
+                zIndex: 60,
+                boxShadow: "0 8px 22px -10px rgba(0,0,0,0.5)",
+              }}
+            >
+              <Icon name="minimize-2" size={13} color={ui().text} style={{ marginRight: 5 }} />
+              <Text style={{ fontSize: 11, color: ui().text, fontWeight: "600" }}>退出全屏</Text>
+            </Button>
+          ) : null}
+        </View>
       </View>
 
       {winMode() !== "fullScreen" && winId !== "quake" ? <StatusBar /> : null}
@@ -914,6 +956,7 @@ function MainShell(props: { winId?: string } = {}) {
       <PopupMenuHost boundsWidth={winWidth()} boundsHeight={winHeight()} />
       <CloseConfirmDialog />
       <LinkConfirmDialog />
+      <SshQuickConnectDialog />
       <ToastBanner />
     </View>
   );

@@ -1,6 +1,6 @@
 # Keyboard Shortcuts
 
-Nori ships 20 default keybindings stored in `config.json` under `keybindings`. All of them are customizable and can be edited visually in **Settings → 快捷键 (Shortcuts)** or directly as JSON in `shortcuts-json-input`. Restarting or reloading config applies new bindings immediately.
+Nori ships 23 default keybindings stored in `config.json` under `keybindings`. All of them are customizable and can be edited visually in **Settings → 快捷键 (Shortcuts)** or directly as JSON in `shortcuts-json-input`. Restarting or reloading config applies new bindings immediately.
 
 ## Default bindings
 
@@ -28,6 +28,7 @@ Nori ships 20 default keybindings stored in `config.json` under `keybindings`. A
 | `toggleFullscreen` | `Alt+Enter` | Toggle window fullscreen (`Esc` or the top-right button exits while fullscreen) |
 | `previousPrompt` | `Ctrl+Shift+Up` | Jump to previous OSC 133 prompt |
 | `nextPrompt` | `Ctrl+Shift+Down` | Jump to next OSC 133 prompt |
+| `toggleSidebar` | `Ctrl+Shift+B` | Toggle the workspace sidebar (main window terminal view, width ≥ 860px) |
 
 ## Inside the terminal
 

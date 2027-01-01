@@ -64,6 +64,51 @@ export interface AppConfig {
   quakeHeightPercent?: number;
   quakeFullWidth?: boolean;
   quakeHideOnBlur?: boolean;
+  /** Master window: show the workspace + remote-hosts sidebar (default true; narrow auto-hides). */
+  sidebarVisible?: boolean;
+  /** SSH host book (Phase 1: system OpenSSH client). Never stores passwords/keys. */
+  sshHosts?: SshHost[];
+}
+
+export interface SshHost {
+  id: string;
+  name: string;
+  host: string;
+  user: string;
+  port: number;
+  identityFile: string;
+  sshConfigAlias: string;
+  group: string;
+  note: string;
+}
+
+export interface SshState {
+  available: boolean;
+  sshExe: string;
+  sshDir: string;
+  configPath: string;
+  configExists: boolean;
+  knownHostsExists?: boolean;
+  publicKeys: string[];
+}
+
+export interface ThemeDiagnostic {
+  file: string;
+  level: "warning" | "error";
+  message: string;
+}
+
+export interface ThemeState {
+  dir: string;
+  builtinIds: string[];
+  themes: Palette[];
+  diagnostics: ThemeDiagnostic[];
+}
+
+export interface ExportBufferInfo {
+  path: string;
+  lines: number;
+  bytes: number;
 }
 
 export interface TemplateTab {

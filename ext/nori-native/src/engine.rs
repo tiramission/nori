@@ -50,6 +50,11 @@ pub fn runtime_config_path() -> PathBuf {
     runtime_root_dir().join("config.json")
 }
 
+/// User theme directory hot-loaded by `palette` (`<data dir>/themes`).
+pub fn runtime_themes_dir() -> PathBuf {
+    runtime_root_dir().join("themes")
+}
+
 pub fn runtime_session_path() -> PathBuf {
     runtime_root_dir().join("session.json")
 }
@@ -150,7 +155,7 @@ pub fn app_config() -> AppConfig {
         .unwrap_or_else(AppConfig::default_with_detected)
 }
 
-pub fn resolved_palette() -> &'static Palette {
+pub fn resolved_palette() -> Palette {
     let cfg = app_config();
     palette::resolve(&cfg.theme, system_is_dark())
 }
@@ -1327,7 +1332,7 @@ pub fn open_external_url(url: &str) -> Result<(), String> {
     }
 }
 
-pub fn export_buffer(id: u32, dest_path: &str) -> Result<String, String> {
+fn build_export_buffer(id: u32, dest_path: &str) -> Result<(PathBuf, String), String> {
     let s = get_session(id).ok_or_else(|| "会话不存在或已关闭".to_string())?;
     let content = {
         let st = lock(&s.state);
@@ -1355,7 +1360,28 @@ pub fn export_buffer(id: u32, dest_path: &str) -> Result<String, String> {
         PathBuf::from(dest_path)
     };
     config::atomic_write(&path, content.as_bytes())?;
+    Ok((path, content))
+}
+
+pub fn export_buffer(id: u32, dest_path: &str) -> Result<String, String> {
+    let (path, _) = build_export_buffer(id, dest_path)?;
     Ok(path.to_string_lossy().to_string())
+}
+
+/// Structured export result for UI feedback: `{ path, lines, bytes }`.
+pub fn export_buffer_info(id: u32, dest_path: &str) -> Result<String, String> {
+    let (path, content) = build_export_buffer(id, dest_path)?;
+    let lines = if content.is_empty() {
+        0
+    } else {
+        content.bytes().filter(|b| *b == b'\n').count() + 1
+    };
+    Ok(json!({
+        "path": path.to_string_lossy().to_string(),
+        "lines": lines,
+        "bytes": content.len(),
+    })
+    .to_string())
 }
 
 // ---- Render snapshot ----
@@ -1748,7 +1774,76 @@ pub fn load_session_text() -> String {
 // ---- Palette, diagnostics, misc system wrappers ----
 
 pub fn palettes_json() -> String {
-    serde_json::to_string(palette::all()).unwrap_or_else(|_| "[]".to_string())
+    serde_json::to_string(&palette::all()).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn themes_state_json() -> String {
+    serde_json::to_string(&palette::state()).unwrap_or_else(|_| "{}".to_string())
+}
+
+pub fn themes_fingerprint() -> String {
+    palette::fingerprint()
+}
+
+/// Re-scan user themes; if the active custom theme disappeared, reset to `"system"` and persist.
+pub fn reload_themes_json() -> String {
+    ensure_init();
+    palette::reload();
+    let mut cfg = app_config();
+    let mut theme_reset = false;
+    if cfg.theme != "system" && !palette::is_known(&cfg.theme) {
+        cfg.theme = "system".into();
+        if let Err(e) = config::save_to_file(&runtime_config_path(), &cfg) {
+            log::error!("Failed to persist theme fallback: {e}");
+        }
+        if let Some(l) = LIVE_CONFIG.get() {
+            *l.write().unwrap_or_else(|e| e.into_inner()) = cfg.clone();
+        }
+        theme_reset = true;
+    }
+    let mut out: Value = serde_json::from_str(&themes_state_json()).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert("ok".into(), json!(true));
+        obj.insert("themeReset".into(), json!(theme_reset));
+        obj.insert("theme".into(), json!(cfg.theme));
+    }
+    out.to_string()
+}
+
+pub fn open_themes_dir() -> Result<String, String> {
+    crate::ssh::open_folder_in_explorer(&runtime_themes_dir())
+}
+
+/// Write the current palette (with a fresh custom id) into `themes/` as an editable template.
+pub fn export_theme_template() -> Result<String, String> {
+    ensure_init();
+    let base = resolved_palette();
+    let dir = runtime_themes_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建主题目录失败：{e}"))?;
+    let mut chosen: Option<(String, PathBuf)> = None;
+    for n in 1..=100 {
+        let id = if n == 1 {
+            "custom-theme".to_string()
+        } else {
+            format!("custom-theme-{n}")
+        };
+        let path = dir.join(format!("{id}.json"));
+        if !path.exists() {
+            chosen = Some((id, path));
+            break;
+        }
+    }
+    let (id, path) = chosen.ok_or_else(|| {
+        "主题目录中已存在过多 custom-theme 模板文件，请先整理 themes 目录".to_string()
+    })?;
+    let mut tpl = base;
+    tpl.id = id.clone();
+    tpl.name = format!("{} 自定义", tpl.name);
+    let json =
+        serde_json::to_string_pretty(&tpl).map_err(|e| format!("序列化主题模板失败：{e}"))?;
+    config::atomic_write(&path, json.as_bytes())?;
+    palette::reload();
+    Ok(path.to_string_lossy().to_string())
 }
 
 pub fn available_fonts_json() -> String {
@@ -1870,7 +1965,7 @@ pub fn ensure_runtime_hooks() {
 }
 
 pub fn resolved_palette_json() -> String {
-    serde_json::to_string(resolved_palette()).unwrap_or_else(|_| "{}".into())
+    serde_json::to_string(&resolved_palette()).unwrap_or_else(|_| "{}".into())
 }
 
 pub fn session_ids() -> Vec<u32> {
@@ -2029,10 +2124,10 @@ mod tests {
     #[test]
     fn color_and_font_helpers_resolve_flags_correctly() {
         let pal = palette::by_id("nori-aurora").unwrap();
-        let (f1, b1) = resolve_fg_bg(Color::Default, Color::Default, 0, false, pal);
+        let (f1, b1) = resolve_fg_bg(Color::Default, Color::Default, 0, false, &pal);
         assert_eq!(f1, palette::hex_to_u32(&pal.terminal.foreground));
         assert_eq!(b1, palette::hex_to_u32(&pal.terminal.background));
-        let (f2, b2) = resolve_fg_bg(Color::Default, Color::Default, FLAG_REVERSE, false, pal);
+        let (f2, b2) = resolve_fg_bg(Color::Default, Color::Default, FLAG_REVERSE, false, &pal);
         assert_eq!(f2, b1);
         assert_eq!(b2, f1);
         assert!(

@@ -22,6 +22,8 @@ import iSettings2 from "../assets/icons/lucide/settings-2.svg";
 import iInfo from "../assets/icons/lucide/info.svg";
 import iCircleHelp from "../assets/icons/lucide/circle-help.svg";
 import iPanelLeft from "../assets/icons/lucide/panel-left.svg";
+import iServer from "../assets/icons/lucide/server.svg";
+import iKey from "../assets/icons/lucide/key.svg";
 import iArrowLeft from "../assets/icons/lucide/arrow-left.svg";
 import iArrowRight from "../assets/icons/lucide/arrow-right.svg";
 import iArrowUp from "../assets/icons/lucide/arrow-up.svg";
@@ -103,6 +105,8 @@ export const ICON_SOURCES = {
   "info": iInfo,
   "circle-help": iCircleHelp,
   "panel-left": iPanelLeft,
+  "server": iServer,
+  "key": iKey,
   "arrow-left": iArrowLeft,
   "arrow-right": iArrowRight,
   "arrow-up": iArrowUp,
@@ -197,6 +201,9 @@ export function Icon(props: {
 /** Stable visual pairing for a shell profile: dedicated vector icon + semantic tone. */
 export function profileVisual(p: { icon?: string; command?: string }): { icon: IconName; color: string } {
   const hay = `${p.icon || ""} ${p.command || ""}`.toLowerCase();
+  if (hay.includes("ssh") || hay.includes("server")) {
+    return { icon: "server", color: uiSig().accent };
+  }
   if (hay.includes("powershell") || hay.includes("pwsh")) {
     return { icon: "square-terminal", color: uiSig().accent };
   }
@@ -217,9 +224,14 @@ export function commandIcon(id: string): IconName {
   if (id.startsWith("new-tab-profile:")) {
     return "square-terminal";
   }
+  if (id.startsWith("ssh-host:") || id.startsWith("ssh-")) {
+    return id === "ssh-manage-hosts" ? "key" : "server";
+  }
   if (id.startsWith("theme:system")) return "monitor";
   if (id.startsWith("theme:")) return "palette";
   switch (id) {
+    case "toggle-sidebar":
+      return "panel-left";
     case "new-tab":
       return "plus";
     case "split-right":

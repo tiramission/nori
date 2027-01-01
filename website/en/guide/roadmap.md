@@ -106,6 +106,14 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Mica vs Mica Alt**: Mica tints the wallpaper lightly; Mica Alt (WinUI's Tabbed variant) layers a stronger tint for windows with tabbed layers and reads denser in Nori; Quake always uses view-level system backdrop blur.
 - **Verification**: pixel-level checks on real Windows 11 build 26300 (Quake opaque `#0B1020` under solid; `#0F1420` with blur after switching to Mica; main window under Mica + 50% overlay `#121923` = 0.5 × `#0B1020` + 0.5 × `#1A2226`; 0% = `#1A2226`; 100% = `#0B1020`); `cargo test` 91 passed / 1 ignored and the `App.test.tsx` suite pass; decisions in ADR-043.
 
+## v0.3.0 — Theme hot reload, workspace sidebar, snapshot export and SSH Phase 1 (2027-01-02)
+
+- **Workspace sidebar (#56)**: on main windows ≥ 860px wide, a 232px sidebar appears left of the terminal, toggled by the title-bar Sidebar button or `Ctrl+Shift+B` (`sidebarVisible` persisted). "Tabs & splits" lists every tab and split pane for one-click switching/focusing, with a server icon and running dot on SSH tabs; "Remote hosts" lists saved SSH hosts by group with quick connect, manage, an empty-state action and a missing `ssh.exe` warning. Settings/About, narrow windows and the Quake panel hide the sidebar automatically.
+- **Theme hot reload (#55)**: `palette.rs` is now a dynamic theme registry scanning `*.json` (object or array) under `themes/` next to config at startup and runtime, supporting `#RRGGBB` colors and `appearance: light|dark`; ids are lowercase ASCII letters/digits/`-_`, ≤64 chars, cannot override built-ins or duplicate. Broken files are isolated as `ThemeDiagnostic` without taking down other themes, low-contrast custom themes warn, a 1.8s fingerprint poll hot-reloads edits, and Settings → Appearance & Fonts offers open folder, reload, export current theme template and diagnostics. Removing or invalidating the active custom theme resets it to `system`.
+- **Scrollback snapshot export (#57)**: the terminal context menu adds "Export scrollback snapshot" between Search and Restart; native `export_buffer_info` returns `{path, lines, bytes}` and the toast reports file name, line count and bytes.
+- **SSH host book and one-click sessions (#58, system OpenSSH Phase 1)**: a host book (up to 64 hosts with name, host, user, port, identity file, ssh-config alias, group and note) built on the Windows optional feature "OpenSSH Client" (`ssh.exe`). Direct arguments `[-p port] [-i key] [user@]host` or `~/.ssh/config` alias mode; imports static `Host` blocks; quick connect parses `ssh://`/IPv6/ports; one-click opens SSH tabs or splits with a server icon and `host · SSH · target` label, session restore keeps SSH semantics and the pane menu shows "Reconnect SSH", plus open `.ssh` folder and copy public key. No passwords, passphrases or private keys are stored. Phase 2 plans SFTP, port-forwarding UI, key generation and a dedicated SSH status bar.
+- **Fixes & verification**: fixes the `PopupMenuHost` keybinding effect subscribing to tabs/config and resetting highlight on background refreshes; Rust 99 passed / 1 ignored, `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx` 3 passed; real Windows 11 host verification covered the sidebar, theme hot reload with broken-file isolation and delete reset, a real `ssh.exe` one-click SSH tab, export toast and Mica regression; decisions in ADR-044.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.
@@ -114,8 +122,9 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 
 ## Mid-term — v0.3.x
 
-- **Plugin / theme ecosystem:** user theme JSON directory hot-loading (`themes/*.json`) so community palettes can be shared without compiling.
-- **Split layout persistence upgrades:** save & restore scrollback snippets on explicit user request, plus session tabs tree visualization sidebar.
+- **SSH Phase 2:** evaluate SFTP file browsing, port-forwarding UI, guided key generation (for example through `ssh-keygen`) and a dedicated SSH status bar on top of the Phase 1 host book and one-click sessions.
+- **Graphics and ligature spikes:** re-evaluate Sixel / Kitty graphics and fixed-grid ligatures once NSH exposes synchronous texture upload or font-feature switches.
+- **Plugin and desktop integration:** deeper workspace-template/sidebar linkage and richer session navigation.
 - **Code signing improvements:** apply for open-source code-signing sponsorship (for example SignPath Foundation) if eligible so SmartScreen friction disappears without users needing to buy certificates themselves — MSIX certificate docs will be updated to reflect any future signing chain honestly.
 - **ARM64 Windows native build:** add `aarch64-pc-windows-msvc` target to CI matrix once a clean GitHub-hosted or cross-compilation build pipeline is validated for `nsh` native runtime.
 
