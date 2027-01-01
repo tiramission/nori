@@ -283,7 +283,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $env:APPDATA = "C:\mt-test-appdata"
           $env:NORI_REQUIRE_REAL_CONPTY = "1"
-          nsh test App.test.tsx --reporter default
+          nsh test App.test.tsx WorkspaceFeatures.test.tsx --reporter default
           if ($LASTEXITCODE -ne 0) { throw "nsh test failed with exit code $LASTEXITCODE" }
           exit 0
 

@@ -136,7 +136,7 @@ pub fn init_runtime_hooks() {
         updater::register_exit_cleanup_hook(engine::close_all_sessions);
 
         // Optional non-UI install/update E2E marker hook (enabled only by explicit test env var).
-        if let Ok(marker_path) = std::env::var("NORI_E2E_MARKER_PATH")
+        if let Some(marker_path) = updater::e2e_var("NORI_E2E_MARKER_PATH")
             && !marker_path.trim().is_empty()
         {
             std::thread::spawn(move || {
@@ -166,7 +166,7 @@ pub fn init_runtime_hooks() {
                     &mp,
                     serde_json::to_string_pretty(&payload).unwrap_or_default(),
                 );
-                if std::env::var("NORI_E2E_EXIT_AFTER_MARKER").ok().as_deref() == Some("1") {
+                if updater::e2e_var("NORI_E2E_EXIT_AFTER_MARKER").as_deref() == Some("1") {
                     engine::close_all_sessions();
                     std::thread::sleep(std::time::Duration::from_millis(250));
                     std::process::exit(0);

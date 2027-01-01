@@ -55,6 +55,26 @@ export interface AppConfig {
   /** OSC 52 clipboard write policy: "allow" (default) or "deny". */
   clipboardWrite?: string;
   keybindings: Record<string, string>;
+  maxWindows?: number;
+  workspaceTemplates?: WorkspaceTemplate[];
+  quakeEnabled?: boolean;
+  quakeHotkey?: string;
+  quakeHeightPercent?: number;
+  quakeFullWidth?: boolean;
+  quakeHideOnBlur?: boolean;
+}
+
+export interface TemplateTab {
+  profileId: string;
+  cwd?: string | null;
+  panes: number;
+  direction: "row" | "column";
+}
+
+export interface WorkspaceTemplate {
+  id: string;
+  name: string;
+  tabs: TemplateTab[];
 }
 
 export type WindowBackdropChoice = "solid" | "mica" | "mica-alt";

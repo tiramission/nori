@@ -892,17 +892,15 @@ pub fn diagnostic_info_json() -> String {
     .to_string()
 }
 
-/// Queries the current process's IME composition/candidate window screen coordinates (for testing cursor tracking).
+/// Finds the top-level Nori window that owns IME input right now. Multi-window sessions must
+/// target the foreground window of this process (each window has its own client origin and
+/// possibly its own monitor DPI), never just the first visible window owned by the process.
 #[cfg(windows)]
-pub fn ime_positions_json() -> String {
-    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-    use windows::Win32::Graphics::Gdi::ClientToScreen;
+unsafe fn find_app_ime_window() -> windows::Win32::Foundation::HWND {
+    use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::System::Threading::GetCurrentProcessId;
-    use windows::Win32::UI::Input::Ime::{
-        ImmGetCandidateWindow, ImmGetCompositionWindow, ImmGetContext,
-    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+        EnumWindows, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     };
     use windows::core::BOOL;
 
@@ -911,18 +909,58 @@ pub fn ime_positions_json() -> String {
             let pid = GetCurrentProcessId();
             let mut wpid: u32 = 0;
             GetWindowThreadProcessId(hwnd, Some(&mut wpid));
-            if wpid == pid && IsWindowVisible(hwnd).as_bool() {
-                let out = &mut *(lparam.0 as *mut HWND);
-                *out = hwnd;
-                return BOOL(0); // stop enumeration
+            if wpid == pid && IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() {
+                *(lparam.0 as *mut HWND) = hwnd;
+                return BOOL(0);
             }
         }
         BOOL(1)
     }
 
     unsafe {
+        let fg = GetForegroundWindow();
+        if !fg.0.is_null() {
+            let mut wpid: u32 = 0;
+            GetWindowThreadProcessId(fg, Some(&mut wpid));
+            if wpid == GetCurrentProcessId() && IsWindowVisible(fg).as_bool() {
+                return fg;
+            }
+        }
         let mut found = HWND::default();
         let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut HWND as isize));
+        found
+    }
+}
+
+/// Converts NSH logical layout points into physical client pixels for ImmSetCompositionWindow /
+/// ImmSetCandidateWindow using the target window's DPI (96 = 100%, 120 = 125%, 144 = 150%...).
+fn scale_ime_rect(
+    client_x: f32,
+    client_y: f32,
+    cell_w: f32,
+    cell_h: f32,
+    dpi: u32,
+) -> (i32, i32, i32, i32) {
+    let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
+    let sx = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    let x = (sx(client_x) * scale).round() as i32;
+    let y = (sx(client_y) * scale).round() as i32;
+    let w = (sx(cell_w) * scale).max(8.0).round() as i32;
+    let h = (sx(cell_h) * scale).max(8.0).round() as i32;
+    (x, y, w, h)
+}
+
+/// Queries the current process's IME composition/candidate window screen coordinates (for testing cursor tracking).
+#[cfg(windows)]
+pub fn ime_positions_json() -> String {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::Input::Ime::{
+        ImmGetCandidateWindow, ImmGetCompositionWindow, ImmGetContext,
+    };
+
+    unsafe {
+        let found = find_app_ime_window();
         if found.0.is_null() {
             return serde_json::json!({"found": false, "anchor": anchor_json_value()}).to_string();
         }
@@ -949,22 +987,26 @@ pub fn ime_positions_json() -> String {
         } else {
             POINT { x: 0, y: 0 }
         };
-        let mut _wr = RECT::default();
         if !comp_ok {
             comp_pt = POINT { x: -1, y: -1 };
         }
         if !cand_ok {
             cand_pt = POINT { x: -1, y: -1 };
         }
-        let _ = &mut _wr;
         if comp_ok {
             let _ = ClientToScreen(found, &mut comp_pt);
         }
         if cand_ok {
             let _ = ClientToScreen(found, &mut cand_pt);
         }
+        let hwnd_ok = !himc.0.is_null();
+        if himc.0.is_null() {
+            // still report search details; context may be null when no IME is active
+        }
         serde_json::json!({
             "found": true,
+            "hwnd": format!("{:?}", found.0),
+            "himcOk": hwnd_ok,
             "compStyle": if comp_ok { comp.dwStyle } else { 0 },
             "compX": comp_pt.x,
             "compY": comp_pt.y,
@@ -984,48 +1026,25 @@ pub fn ime_positions_json() -> String {
 
 #[cfg(windows)]
 pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32) -> bool {
-    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::UI::Input::Ime::{
         CANDIDATEFORM, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow,
         ImmSetCompositionWindow,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
-    };
-    use windows::core::BOOL;
-
-    unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        unsafe {
-            let pid = GetCurrentProcessId();
-            let mut wpid: u32 = 0;
-            GetWindowThreadProcessId(hwnd, Some(&mut wpid));
-            if wpid == pid && IsWindowVisible(hwnd).as_bool() {
-                *(lparam.0 as *mut HWND) = hwnd;
-                return BOOL(0);
-            }
-        }
-        BOOL(1)
-    }
 
     *last_ime_anchor_slot()
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some([client_x, client_y, cell_w, cell_h]);
 
     unsafe {
-        let mut found = HWND::default();
-        let _ = EnumWindows(Some(enum_cb), LPARAM(&mut found as *mut HWND as isize));
+        let found = find_app_ime_window();
         if found.0.is_null() {
             // Headless/offscreen window: anchor is tracked for preview and applied to IMM once visible.
             return true;
         }
         let dpi = GetDpiForWindow(found);
-        let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
-        let x = (client_x * scale).round() as i32;
-        let y = (client_y * scale).round() as i32;
-        let w = (cell_w * scale).max(8.0).round() as i32;
-        let h = (cell_h * scale).max(8.0).round() as i32;
+        let (x, y, w, h) = scale_ime_rect(client_x, client_y, cell_w, cell_h, dpi);
         let himc = ImmGetContext(found);
         if himc.0.is_null() {
             return true;
@@ -1069,6 +1088,32 @@ pub fn set_ime_cursor_pos(client_x: f32, client_y: f32, cell_w: f32, cell_h: f32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ime_anchor_scales_logical_points_by_window_dpi() {
+        assert_eq!(
+            scale_ime_rect(240.0, 320.0, 8.0, 18.0, 96),
+            (240, 320, 8, 18)
+        );
+        assert_eq!(
+            scale_ime_rect(240.0, 320.0, 8.0, 18.0, 120),
+            (300, 400, 10, 23)
+        );
+        assert_eq!(
+            scale_ime_rect(240.0, 320.0, 8.0, 18.0, 144),
+            (360, 480, 12, 27)
+        );
+        assert_eq!(
+            scale_ime_rect(240.0, 320.0, 8.0, 18.0, 192),
+            (480, 640, 16, 36)
+        );
+        // Absent/invalid DPI falls back to 100%; invalid coordinates clamp safely.
+        assert_eq!(
+            scale_ime_rect(240.0, 320.0, 8.0, 18.0, 0),
+            (240, 320, 8, 18)
+        );
+        assert_eq!(scale_ime_rect(f32::NAN, -5.0, 0.0, 0.0, 96), (0, 0, 8, 8));
+    }
 
     #[test]
     fn windows_backdrop_support_follows_22621_build_threshold() {

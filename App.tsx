@@ -51,6 +51,20 @@ import {
   updateState,
   viewMode,
   windowBackdropAttr,
+  winWidth,
+  winHeight,
+  winMode,
+  setActiveWindowId,
+  registerWindowFactory,
+  registerWindowRef,
+  withWindow,
+  requestCloseThisWindow,
+  newWindow,
+  moveTabToNewWindow,
+  reorderTabAt,
+  syncQuakeShortcut,
+  hideQuakeWindow,
+  resolveWorkspaceId,
 } from "./src/store";
 import { activePopupMenu, closePopupMenu, openPopupMenu } from "./src/menu";
 import { PopupMenuHost } from "./src/PopupMenu";
@@ -83,10 +97,6 @@ function getWindow(): WindowRef | null {
   }
 }
 
-const winWidth = signal(1240);
-const winHeight = signal(780);
-const winMode = signal<WindowMode>("normal");
-
 function normalizeKeymapStroke(ks: string): string {
   const parts = ks.toLowerCase().split("+");
   const last = parts[parts.length - 1];
@@ -105,9 +115,23 @@ function isHomePath(cwd: string | undefined): boolean {
   }
 }
 
-function TabPill(props: { tabKey: string }) {
+type TabDragPayload = { kind: "tab"; key: string };
+
+function isTabDrag(v: unknown): v is TabDragPayload {
+  return !!v && typeof v === "object" && (v as any).kind === "tab" && typeof (v as any).key === "string";
+}
+
+function TabPill(props: {
+  tabKey: string;
+  dragging?: () => string | null;
+  onDragStart?: (k: string) => void;
+  onDragEnd?: () => void;
+  onDropTab?: (fromKey: string, targetKey: string, side: "before" | "after") => void;
+}) {
   const tab = () => tabs().find((t) => t.key === props.tabKey);
   const isActive = () => activeTabKey() === props.tabKey && viewMode() === "terminal";
+  const isDragging = () => props.dragging?.() === props.tabKey;
+  const dropSide = signal<"before" | "after" | null>(null);
 
   const label = () => {
     const t = tab();
@@ -141,10 +165,36 @@ function TabPill(props: { tabKey: string }) {
 
   return (
     <View
+      testID={`tab-pill-${props.tabKey}`}
+      dragValue={{ kind: "tab", key: props.tabKey }}
+      canDrop={(v) => isTabDrag(v) && v.key !== props.tabKey}
+      onDragOver={(e) => {
+        if (!isTabDrag(e.value) || e.value.key === props.tabKey) return;
+        dropSide.set(e.x < e.width / 2 ? "before" : "after");
+      }}
+      onDragLeave={() => dropSide.set(null)}
+      onDrop={(e) => {
+        const side = dropSide() ?? (e.x < e.width / 2 ? "before" : "after");
+        dropSide.set(null);
+        props.onDragEnd?.();
+        if (isTabDrag(e.value) && e.value.key !== props.tabKey) {
+          props.onDropTab?.(e.value.key, props.tabKey, side);
+        }
+      }}
+      onPressDown={() => props.onDragStart?.(props.tabKey)}
+      onMouseUp={() => {
+        dropSide.set(null);
+        props.onDragEnd?.();
+      }}
+      onPressUp={() => {
+        dropSide.set(null);
+        props.onDragEnd?.();
+      }}
       onContextMenu={(e) => {
         openPopupMenu({ kind: "tab", x: e.pagePosition.x, y: e.pagePosition.y, tabKey: props.tabKey });
       }}
       style={{
+        position: "relative",
         height: 30,
         minWidth: winWidth() < 560 || tabs().length > 4 ? 56 : 88,
         maxWidth: winWidth() < 800 ? 145 : 215,
@@ -155,12 +205,27 @@ function TabPill(props: { tabKey: string }) {
         paddingLeft: 2,
         paddingRight: 2,
         backgroundColor: isActive() ? materialColor(ui().bg, 0.58) : "transparent",
-        borderWidth: 1,
-        borderColor: isActive() ? ui().border : "transparent",
+        borderWidth: isDragging() ? 2 : 1,
+        borderColor: isDragging() ? ui().accent : isActive() ? ui().border : "transparent",
+        opacity: isDragging() ? 0.72 : 1,
         flexDirection: "row",
         alignItems: "center",
       }}
     >
+      {isDragging() || dropSide() !== null ? (
+        <View
+          testID="tab-drop-indicator"
+          style={{
+            position: "absolute",
+            ...(dropSide() === "after" ? { right: -3 } : { left: -3 }),
+            top: 4,
+            bottom: 4,
+            width: 2,
+            borderRadius: 1,
+            backgroundColor: ui().accent,
+          }}
+        />
+      ) : null}
       <Button
         testID={`tab-${props.tabKey}`}
         role="tab"
@@ -284,8 +349,12 @@ function WindowButton(props: {
   );
 }
 
-function TitleBar() {
+function TitleBar(props: { winId?: string }) {
   let newTabAnchor: ViewRef | null = null;
+  const draggingTab = signal<string | null>(null);
+  const endTabDrag = () => {
+    if (draggingTab()) draggingTab.set(null);
+  };
 
   const openProfileMenu = () => {
     if (newTabAnchor) {
@@ -333,11 +402,21 @@ function TitleBar() {
       </View>
 
       <View
+        testID="tab-strip"
         desktop={{ windowDrag: true }}
+        onMouseUp={() => endTabDrag()}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: "100%", overflow: "hidden" }}
       >
         <Each of={tabs()} key={(t) => t.key}>
-          {(item) => <TabPill tabKey={item().key} />}
+          {(item) => (
+            <TabPill
+              tabKey={item().key}
+              dragging={draggingTab}
+              onDragStart={(k) => draggingTab.set(k)}
+              onDragEnd={endTabDrag}
+              onDropTab={(from, target, side) => reorderTabAt(from, target, side)}
+            />
+          )}
         </Each>
       </View>
 
@@ -634,9 +713,12 @@ function NoSessionState() {
   );
 }
 
-function MainShell() {
+function MainShell(props: { winId?: string } = {}) {
+  const winId = props.winId ?? "main";
   // Reactive global keyboard shortcuts driven by persisted keybindings config.
+  // Bound once from the main window; the handler resolves the focused/active window at dispatch time.
   effect(() => {
+    if (winId !== "main") return;
     const kb = config().keybindings || {};
     const cleanups: Array<() => void> = [];
     const bindSafe = (ks: string | undefined, fn: () => void, when: "always" | "notEditing") => {
@@ -687,6 +769,10 @@ function MainShell() {
             dispatchAction("toggleFullscreen");
             return;
           }
+          if (resolveWorkspaceId() === "quake") {
+            hideQuakeWindow();
+            return;
+          }
           if (viewMode() !== "terminal") {
             viewMode.set("terminal");
             focusNonce.update((n) => n + 1);
@@ -701,6 +787,17 @@ function MainShell() {
         try { u(); } catch { /* already removed */ }
       }
     };
+  });
+
+  // Register/refresh the optional Quake dropdown global hotkey once.
+  // Read the reactive config fields synchronously so this effect tracks config changes;
+  // the actual register/unregister writes signals, so defer it out of the effect body.
+  effect(() => {
+    if (winId !== "main") return;
+    const cfg = config();
+    void cfg.quakeEnabled;
+    void cfg.quakeHotkey;
+    queueMicrotask(() => syncQuakeShortcut());
   });
 
   // Poll OSC 52 clipboard updates emitted by terminal applications.
@@ -723,17 +820,21 @@ function MainShell() {
   return (
     <View
       testID="app-root"
+      onMouseEnter={() => setActiveWindowId(winId)}
+      onPressDown={() => setActiveWindowId(winId)}
       onLayout={(e) => {
-        let changed = false;
-        if (e.bounds.size.width > 0 && Math.abs(e.bounds.size.width - winWidth()) >= 1) {
-          winWidth.set(e.bounds.size.width);
-          changed = true;
-        }
-        if (e.bounds.size.height > 0 && Math.abs(e.bounds.size.height - winHeight()) >= 1) {
-          winHeight.set(e.bounds.size.height);
-          changed = true;
-        }
-        if (changed && activePopupMenu()) closePopupMenu();
+        withWindow(winId, () => {
+          let changed = false;
+          if (e.bounds.size.width > 0 && Math.abs(e.bounds.size.width - winWidth()) >= 1) {
+            winWidth.set(e.bounds.size.width);
+            changed = true;
+          }
+          if (e.bounds.size.height > 0 && Math.abs(e.bounds.size.height - winHeight()) >= 1) {
+            winHeight.set(e.bounds.size.height);
+            changed = true;
+          }
+          if (changed && activePopupMenu()) closePopupMenu();
+        });
       }}
       style={{
         flex: 1,
@@ -742,7 +843,7 @@ function MainShell() {
         overflow: "hidden",
       }}
     >
-      {winMode() !== "fullScreen" ? <TitleBar /> : null}
+      {winMode() !== "fullScreen" && winId !== "quake" ? <TitleBar winId={winId} /> : null}
 
       <View
         style={{
@@ -799,7 +900,7 @@ function MainShell() {
         ) : null}
       </View>
 
-      {winMode() !== "fullScreen" ? <StatusBar /> : null}
+      {winMode() !== "fullScreen" && winId !== "quake" ? <StatusBar /> : null}
 
       <CommandPalette />
       <PopupMenuHost boundsWidth={winWidth()} boundsHeight={winHeight()} />
@@ -904,6 +1005,42 @@ import { setColorScheme } from "nsh";
   }
 }
 
+registerWindowFactory((winId: string) => () => <WindowContent winId={winId} />);
+
+function WindowContent(props: { winId: string }) {
+  const winId = props.winId;
+  // Register this window's ref and lifecycle listeners once, while its component renders.
+  try {
+    const w = currentWindow();
+    if (w) {
+      registerWindowRef(winId, w);
+      setActiveWindowId(winId);
+      w.on("closePress", () => {
+        if (winId === "quake") hideQuakeWindow();
+        else requestWindowClose(winId);
+      });
+      w.on("focusChange", (e) => {
+        if (e.focused) setActiveWindowId(winId);
+        withWindow(winId, () => windowFocused.set(!!e.focused));
+        if (winId === "quake" && !e.focused && config().quakeHideOnBlur) {
+          try { if (w.state()?.visible) hideQuakeWindow(); } catch { /* ignore */ }
+        }
+      });
+      w.on("modeChange", (e) => {
+        withWindow(winId, () => {
+          winMode.set(e.mode);
+          windowFullScreen.set(e.mode === "fullScreen");
+        });
+      });
+    }
+  } catch { /* outside desktop or before the window shows */ }
+  return (
+    <ErrorBoundary fallback={(err: unknown, reset: () => void) => <ErrorFallback err={err} reset={reset} />}>
+      <MainShell winId={winId} />
+    </ErrorBoundary>
+  );
+}
+
 mount(() => (
   <Window
     id="main"
@@ -925,12 +1062,15 @@ mount(() => (
       winMode.set(e.mode);
       windowFullScreen.set(e.mode === "fullScreen");
     }}
-    onFocusChange={(e) => windowFocused.set(!!e.focused)}
-    onClosePress={() => requestWindowClose()}
+    onFocusChange={(e) => {
+      if (e.focused) setActiveWindowId("main");
+      windowFocused.set(!!e.focused);
+    }}
+    onClosePress={() => requestWindowClose("main")}
     backdrop={windowBackdropAttr()}
   >
     <ErrorBoundary fallback={(err: unknown, reset: () => void) => <ErrorFallback err={err} reset={reset} />}>
-      <MainShell />
+      <MainShell winId="main" />
     </ErrorBoundary>
   </Window>
 ));

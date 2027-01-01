@@ -27,6 +27,16 @@ import {
   backdropSupported,
   materialActive,
   windowBackdropChoice,
+  newWindow,
+  moveTabToNewWindow,
+  saveCurrentAsTemplate,
+  launchWorkspaceTemplate,
+  deleteWorkspaceTemplate,
+  updateWorkspaceTemplate,
+  quakeStatus,
+  quakeStatusDetail,
+  quakeVisible,
+  toggleQuakeWindow,
 } from "./store";
 import { Btn, IconBtn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
 import { Icon } from "./Icon";
@@ -35,13 +45,14 @@ import { FontPicker, buildFontStack, primaryFontFamily } from "./FontPicker";
 
 const U = () => uiSig();
 
-type TabId = "appearance" | "profiles" | "behavior" | "keybindings" | "system";
+type TabId = "appearance" | "profiles" | "behavior" | "keybindings" | "workspaces" | "system";
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "appearance", label: "外观与字体", icon: "palette" },
   { id: "profiles", label: "Shell 配置", icon: "terminal" },
   { id: "behavior", label: "终端行为", icon: "sliders-horizontal" },
   { id: "keybindings", label: "快捷键", icon: "keyboard" },
+  { id: "workspaces", label: "窗口与工作区", icon: "columns-2" },
   { id: "system", label: "系统与更新", icon: "settings-2" },
 ];
 
@@ -177,6 +188,12 @@ export function SettingsView() {
 
   const shortcutsDraft = signal(JSON.stringify(config().keybindings || {}, null, 2));
   const shortcutsError = signal("");
+  const maxWinDraft = signal(String(config().maxWindows ?? 8));
+  const templateName = signal("");
+  const renameTplId = signal("");
+  const renameTplName = signal("");
+  const quakeHotkeyDraft = signal(config().quakeHotkey || "Ctrl+`");
+  const quakeHeightDraft = signal(String(config().quakeHeightPercent ?? 45));
 
   // Re-sync drafts after operations that replace the whole config (reset/reload), so the
   // visible inputs never show stale values that a later "apply" would write back.
@@ -188,6 +205,9 @@ export function SettingsView() {
     scrollbackDraft.set(String(c.scrollbackLines));
     shortcutsDraft.set(JSON.stringify(c.keybindings || {}, null, 2));
     shortcutsError.set("");
+    maxWinDraft.set(String(c.maxWindows ?? 8));
+    quakeHotkeyDraft.set(c.quakeHotkey || "Ctrl+`");
+    quakeHeightDraft.set(String(c.quakeHeightPercent ?? 45));
   };
 
   const tabsRow = () => (
@@ -1109,6 +1129,235 @@ export function SettingsView() {
                   />
                 </View>
               </SectionCard>
+            ) : null}
+
+            {settingsTab() === "workspaces" ? (
+              <>
+                <SectionCard title="多窗口" subtitle="每个 Nori 窗口拥有独立的标签页、分屏树、当前标签与视图；窗口数量达到上限时会提示。">
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+                    <Text style={{ fontSize: 12, color: U().textSecondary, marginRight: 8 }}>最大窗口数（含主窗口，2–12）</Text>
+                    <Input
+                      testID="setting-max-windows"
+                      value={maxWinDraft()}
+                      onChange={(e) => maxWinDraft.set(e.value)}
+                      style={{ ...inputStyle(), width: 64, textAlign: "center", marginRight: 8 }}
+                    />
+                    <SmallButton
+                      label="应用上限"
+                      icon="check"
+                      testId="apply-max-windows"
+                      onPress={() => {
+                        const n = clamp(Math.round(Number(maxWinDraft()) || 8), 2, 12);
+                        if (savePatch({ maxWindows: n })) {
+                          maxWinDraft.set(String(n));
+                          showToast(`已设置最大窗口数为 ${n}`, "success");
+                        }
+                      }}
+                    />
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                    <SmallButton label="新建窗口" icon="copy" testId="settings-new-window" primary={true} onPress={() => newWindow()} />
+                    <SmallButton
+                      label="将当前标签移到新窗口"
+                      icon="external-link"
+                      testId="settings-move-tab-window"
+                      onPress={() => {
+                        const id = moveTabToNewWindow();
+                        if (id) showToast(`已在新窗口 ${id} 打开标签`, "success");
+                      }}
+                    />
+                  </View>
+                </SectionCard>
+
+                <SectionCard title="工作区模板" subtitle="保存当前窗口的标签页与分屏布局，可一键重建；每模板最多 16 个标签、每标签最多 16 个窗格。">
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+                    <Input
+                      testID="template-name-input"
+                      value={templateName()}
+                      onChange={(e) => templateName.set(e.value)}
+                      placeholder="模板名称，例如：前端开发"
+                      style={{ ...inputStyle(), width: 320, maxWidth: "100%", marginRight: 8, marginBottom: 4 }}
+                    />
+                    <SmallButton
+                      label="保存当前布局为模板"
+                      icon="plus"
+                      testId="template-save-btn"
+                      primary={true}
+                      onPress={() => {
+                        const tpl = saveCurrentAsTemplate(templateName());
+                        if (tpl) templateName.set("");
+                      }}
+                    />
+                  </View>
+                  {(config().workspaceTemplates || []).length === 0 ? (
+                    <Text style={{ fontSize: 12, color: U().textMuted, lineHeight: 18 }}>
+                      还没有模板。先把当前窗口整理成需要的标签与分屏，然后在上方输入名称并保存。
+                    </Text>
+                  ) : (
+                    (config().workspaceTemplates || []).map((tpl) => {
+                      const panes = tpl.tabs.reduce((n, t) => n + clamp(Math.round(t.panes || 1), 1, 16), 0);
+                      const renaming = () => renameTplId() === tpl.id;
+                      return (
+                        <View
+                          testID={`template-row-${tpl.id}`}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            paddingVertical: 10,
+                            borderBottomWidth: 1,
+                            borderBottomColor: U().border,
+                          }}
+                        >
+                          {renaming() ? (
+                            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 260, marginRight: 8 }}>
+                              <Input
+                                testID={`template-rename-input-${tpl.id}`}
+                                value={renameTplName()}
+                                onChange={(e) => renameTplName.set(e.value)}
+                                style={{ ...inputStyle(), width: 220, marginRight: 6 }}
+                              />
+                              <SmallButton
+                                label="保存名称"
+                                icon="check"
+                                testId={`template-rename-save-${tpl.id}`}
+                                onPress={() => {
+                                  if (updateWorkspaceTemplate(tpl.id, renameTplName())) {
+                                    renameTplId.set("");
+                                    showToast("模板已重命名", "success");
+                                  }
+                                }}
+                              />
+                            </View>
+                          ) : (
+                            <View style={{ flex: 1, minWidth: 200, paddingRight: 12 }}>
+                              <Text style={{ fontSize: 13, fontWeight: "600", color: U().text }}>{tpl.name}</Text>
+                              <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 3 }}>
+                                {`${tpl.tabs.length} 个标签 · ${panes} 个窗格`}
+                              </Text>
+                            </View>
+                          )}
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 4 }}>
+                            <SmallButton
+                              label="启动"
+                              icon="external-link"
+                              testId={`template-launch-${tpl.id}`}
+                              primary={true}
+                              onPress={() => launchWorkspaceTemplate(tpl.id)}
+                            />
+                            <SmallButton
+                              label="重命名"
+                              icon="pencil"
+                              testId={`template-rename-${tpl.id}`}
+                              onPress={() => {
+                                renameTplId.set(tpl.id);
+                                renameTplName.set(tpl.name);
+                              }}
+                            />
+                            <SmallButton
+                              label="删除"
+                              icon="trash-2"
+                              testId={`template-delete-${tpl.id}`}
+                              onPress={() => {
+                                if (deleteWorkspaceTemplate(tpl.id)) showToast(`已删除模板「${tpl.name}」`, "success");
+                              }}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
+                </SectionCard>
+
+                <SectionCard title="Quake 下拉终端" subtitle="默认关闭。开启后通过系统级快捷键从屏幕顶部呼出/收起无边框终端窗口，再次触发或 Esc 收起。">
+                  <ToggleRow
+                    label="启用 Quake 下拉终端"
+                    desc="在系统任意应用中注册全局快捷键；与其他程序冲突时会在下方显示失败原因"
+                    value={!!config().quakeEnabled}
+                    testId="toggle-quake-enabled"
+                    onToggle={() => savePatch({ quakeEnabled: !config().quakeEnabled })}
+                  />
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginTop: 10, marginBottom: 8 }}>
+                    <Text style={{ fontSize: 12, color: U().textSecondary, marginRight: 8 }}>全局快捷键</Text>
+                    <Input
+                      testID="setting-quake-hotkey"
+                      value={quakeHotkeyDraft()}
+                      onChange={(e) => quakeHotkeyDraft.set(e.value)}
+                      placeholder="Ctrl+`"
+                      style={{ ...inputStyle(), width: 180, marginRight: 8 }}
+                    />
+                    <Text style={{ fontSize: 12, color: U().textSecondary, marginRight: 8, marginLeft: 8 }}>高度（工作区 25%–90%）</Text>
+                    <Input
+                      testID="setting-quake-height"
+                      value={quakeHeightDraft()}
+                      onChange={(e) => quakeHeightDraft.set(e.value)}
+                      style={{ ...inputStyle(), width: 64, textAlign: "center", marginRight: 8 }}
+                    />
+                    <SmallButton
+                      label="应用快捷键与尺寸"
+                      icon="check"
+                      testId="apply-quake-settings"
+                      onPress={() => {
+                        const h = clamp(Math.round(Number(quakeHeightDraft()) || 45), 25, 90);
+                        const hotkey = quakeHotkeyDraft().trim() || "Ctrl+`";
+                        if (savePatch({ quakeHotkey: hotkey, quakeHeightPercent: h })) {
+                          quakeHeightDraft.set(String(h));
+                          quakeHotkeyDraft.set(hotkey);
+                          showToast("已应用 Quake 快捷键与尺寸设置", "success");
+                        }
+                      }}
+                    />
+                  </View>
+                  <ToggleRow
+                    label="铺满显示器宽度"
+                    desc="关闭后下拉窗口宽度为工作区的 70%，居中显示"
+                    value={config().quakeFullWidth !== false}
+                    testId="toggle-quake-full-width"
+                    onToggle={() => savePatch({ quakeFullWidth: !(config().quakeFullWidth !== false) })}
+                  />
+                  <ToggleRow
+                    label="失去焦点时自动收起"
+                    desc="点击其他应用或窗口时隐藏下拉终端，终端会话保持运行"
+                    value={config().quakeHideOnBlur !== false}
+                    testId="toggle-quake-hide-on-blur"
+                    onToggle={() => savePatch({ quakeHideOnBlur: !(config().quakeHideOnBlur !== false) })}
+                  />
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginTop: 12 }}>
+                    <View
+                      testID="quake-status"
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 6,
+                        marginRight: 10,
+                        backgroundColor: quakeStatus() === "registered" ? withAlpha(U().success, 0.16) : quakeStatus() === "failed" ? withAlpha(U().danger, 0.16) : U().surfaceAlt,
+                        borderWidth: 1,
+                        borderColor: quakeStatus() === "registered" ? withAlpha(U().success, 0.45) : quakeStatus() === "failed" ? withAlpha(U().danger, 0.45) : U().border,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: quakeStatus() === "registered" ? U().success : quakeStatus() === "failed" ? U().danger : U().textSecondary }}>
+                        {quakeStatus() === "registered"
+                          ? `已注册：${quakeStatusDetail()}`
+                          : quakeStatus() === "failed"
+                            ? `注册失败：${quakeStatusDetail()}`
+                            : quakeStatus() === "registering"
+                              ? `正在注册：${quakeStatusDetail()}`
+                              : "未启用"}
+                      </Text>
+                    </View>
+                    <SmallButton
+                      label={quakeVisible() ? "收起 Quake 窗口" : "测试呼出 Quake 窗口"}
+                      icon="chevron-down"
+                      testId="quake-toggle-test"
+                      disabled={!config().quakeEnabled}
+                      onPress={() => toggleQuakeWindow()}
+                    />
+                  </View>
+                  <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 8, lineHeight: 17 }}>
+                    默认快捷键 Ctrl+` 可能与输入法或系统快捷键冲突；可改为 Ctrl+Alt+Q 等组合。全局快捷键的真实触发需在桌面上手工验收，静默自动化测试只能验证配置、窗口定位与显隐逻辑。
+                  </Text>
+                </SectionCard>
+              </>
             ) : null}
 
             {settingsTab() === "system" ? (

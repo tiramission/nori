@@ -59,12 +59,13 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Verification and release**: Rust unit tests 86 passing (1 ignored), `App.test.tsx` 17 passing, `NativeShot.test.tsx` 6 passing and regenerating 12 real Direct2D `0.2.0` screenshots synced to 7 website screenshots plus `og-image.png`; ADR-035/ADR-036 and bilingual docs updated.
 - **Manual checklist**: on real Windows 11 hover maximize to confirm Snap Layouts, exit fullscreen via `Esc`/button, and verify the OSC 8 confirmation dialog and blocked protocols (checklist in ADR-035).
 
-## v0.2.1 — Workspaces, multi-window & update verification (planned)
+## v0.2.1 — Workspaces, multi-window & update verification (2027-01-01)
 
-- **Per-window workspace state & session v2**: split window-level state out of the single global signal into per-window instances; upgrade session JSON to v2 with v1 migration; define multi-window close/quit semantics.
-- **Tab drag & tear-out**: drag to reorder tabs and tear a tab out into a new window without recreating PTY sessions; show a clear Chinese message at the `windows.max` quota.
-- **Named workspace templates**: save multi-tab/split layouts with profiles and starting directories and reopen them in one action, with config validation, migration and tolerance for malformed entries.
-- **Real MSIX update E2E**: on a temporary Windows runner, install an old MSIX, run the in-app update to a new MSIX and verify automatic restart — closing the largest remaining update blind spot.
+- **Per-window workspaces and session v2 (#10)**: window-level state moved into per-window `Workspace`; sessions upgrade to `{ version: 2, windows: [...] }` with automatic v1 migration; `maxWindows` defaults to 8 (2–12); closing one window disposes only its own sessions, and closing during MSIX `applying` exits directly to break update waits.
+- **Tab drag and tear-out (#11)**: NSH native drag reorder with an insertion indicator; tab menu and command palette open in a new window or move the tab, keeping the running PTY session; quota or window-open failure rolls back; `SplitTreeView` renders null nodes safely.
+- **Named workspace templates (#12)**: Settings -> Windows & Workspaces saves/renames/deletes/launches templates (up to 32 templates, 16 tabs, 16 panes per tab) with Rust config sanitization and corrupt-config recovery, plus foreground-child confirmation on launch.
+- **Bounded MSIX update wait and real E2E (#13)**: deployment wait now polls with a 150 ms bounded interval (default 120 s timeout, Chinese error surface); `scripts/test-msix-update-e2e.ps1` and `.github/workflows/msix-update-e2e.yml` (on `v*` tags / manual dispatch only; admin required to trust the ephemeral `CN=Nori` cert in `LocalMachine\TrustedPeople` and clean it up) cover install old MSIX -> in-app update -> auto restart plus an invalid-package negative case.
+- **Verification**: Rust unit tests 89 passed / 1 ignored; `App.test.tsx` 17 passed, `WorkspaceFeatures.test.tsx` 3 passed, `DesktopFeatures.test.tsx` on the real Windows target covers multi-window, tab tear-out, v2 restore and the Quake panel; see ADR-037.
 
 ## v0.2.2 — Input details & Quake (planned)
 

@@ -1,6 +1,7 @@
 import { Clipboard, colorScheme, computed, setColorScheme, signal } from "nsh";
-import { currentWindow } from "nsh/desktop";
-import type { WindowRef } from "nsh/desktop";
+import { GlobalShortcut, Window, currentWindow, displays, focusedWindow } from "nsh/desktop";
+import type { Signal } from "nsh";
+import type { WindowMode, WindowRef } from "nsh/desktop";
 import { Term } from "nori-native";
 import type {
   AppConfig,
@@ -11,9 +12,11 @@ import type {
   Palette,
   Profile,
   TabModel,
+  TemplateTab,
   TreeNode,
   UpdateInfo,
   WindowBackdropChoice,
+  WorkspaceTemplate,
 } from "./types";
 import { canonicalKeystroke, clamp, collectLeaves, findLeaf, normalizeKeystrokeString, shortCwd } from "./types";
 
@@ -92,6 +95,13 @@ function loadInitialConfig(): ConfigState {
       windowBackdrop: "solid",
       clipboardWrite: "allow",
       keybindings: { ...DEFAULT_KEYBINDINGS },
+      maxWindows: 8,
+      workspaceTemplates: [],
+      quakeEnabled: false,
+      quakeHotkey: "Ctrl+`",
+      quakeHeightPercent: 45,
+      quakeFullWidth: true,
+      quakeHideOnBlur: true,
     };
     return {
       config: fb,
@@ -99,7 +109,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.0",
+      version: "0.2.1",
       systemDark: true,
       backdropSupported: true,
     };
@@ -109,7 +119,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.0";
+export const appVersion = initialCs.version || "0.2.1";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -209,20 +219,157 @@ export function syncWindowBackdrop(cs: ConfigState = configState()): void {
   applyWindowBackdropTarget(targetWindowBackdropAttr(cs));
 }
 
-export const tabs = signal<TabModel[]>([]);
-export const activeTabKey = signal<string>("");
-export const viewMode = signal<"terminal" | "settings" | "about">("terminal");
-export const commandOpen = signal<boolean>(false);
-export const commandQuery = signal<string>("");
-export const searchOpen = signal<boolean>(false);
-export const searchQuery = signal<string>("");
-export const searchCase = signal<boolean>(false);
-export const searchInfo = signal<{ count: number; activeIndex: number }>({ count: 0, activeIndex: 0 });
-export const toastMessage = signal<string>("");
+export interface Workspace {
+  id: string;
+  tabs: Signal<TabModel[]>;
+  activeTabKey: Signal<string>;
+  viewMode: Signal<"terminal" | "settings" | "about">;
+  commandOpen: Signal<boolean>;
+  commandQuery: Signal<string>;
+  searchOpen: Signal<boolean>;
+  searchQuery: Signal<string>;
+  searchCase: Signal<boolean>;
+  searchInfo: Signal<{ count: number; activeIndex: number }>;
+  toastMessage: Signal<string>;
+  toastTone: Signal<ToastTone>;
+  confirmClose: Signal<{ kind: "pane" | "tab" | "window" | "template"; tabKey: string; paneId?: string; windowId?: string; templateId?: string } | null>;
+  pasteGuard: Signal<{ sessionId: number; lines: number; preview: string } | null>;
+  imeState: Signal<{ paneId: string; text: string } | null>;
+  focusNonce: Signal<number>;
+  settingsTab: Signal<string>;
+  windowFocused: Signal<boolean>;
+  windowFullScreen: Signal<boolean>;
+  linkConfirm: Signal<{ url: string } | null>;
+  winWidth: Signal<number>;
+  winHeight: Signal<number>;
+  winMode: Signal<WindowMode>;
+}
+
 export type ToastTone = "info" | "success" | "warning" | "error";
-export const toastTone = signal<ToastTone>("info");
-export const confirmClose = signal<{ kind: "pane" | "tab" | "window"; tabKey: string; paneId?: string } | null>(null);
-export const pasteGuard = signal<{ sessionId: number; lines: number; preview: string } | null>(null);
+
+const workspaces = new Map<string, Workspace>();
+const windowRefs = new Map<string, WindowRef>();
+let activeWindowId = "main";
+let nextWindowNum = 2;
+let windowFactory: ((id: string) => unknown) | null = null;
+let savedWindowsToReopen: Array<{ id: string; activeTabKey?: string; tabs?: Array<{ profileId?: string; cwd?: string; tree?: TreeNode; key?: string; activePaneId?: string }> }> = [];
+let suppressRestoreWindows = false;
+
+function newWorkspace(id: string): Workspace {
+  return {
+    id,
+    tabs: signal<TabModel[]>([]),
+    activeTabKey: signal<string>(""),
+    viewMode: signal<"terminal" | "settings" | "about">("terminal"),
+    commandOpen: signal<boolean>(false),
+    commandQuery: signal<string>(""),
+    searchOpen: signal<boolean>(false),
+    searchQuery: signal<string>(""),
+    searchCase: signal<boolean>(false),
+    searchInfo: signal<{ count: number; activeIndex: number }>({ count: 0, activeIndex: 0 }),
+    toastMessage: signal<string>(""),
+    toastTone: signal<ToastTone>("info"),
+    confirmClose: signal<{ kind: "pane" | "tab" | "window" | "template"; tabKey: string; paneId?: string; windowId?: string; templateId?: string } | null>(null),
+    pasteGuard: signal<{ sessionId: number; lines: number; preview: string } | null>(null),
+    imeState: signal<{ paneId: string; text: string } | null>(null),
+    focusNonce: signal<number>(0),
+    settingsTab: signal<string>("appearance"),
+    windowFocused: signal<boolean>(true),
+    windowFullScreen: signal<boolean>(false),
+    linkConfirm: signal<{ url: string } | null>(null),
+    winWidth: signal<number>(1240),
+    winHeight: signal<number>(780),
+    winMode: signal<WindowMode>("normal"),
+  };
+}
+
+function ensureWorkspace(id: string): Workspace {
+  let w = workspaces.get(id);
+  if (!w) {
+    w = newWorkspace(id);
+    workspaces.set(id, w);
+  }
+  return w;
+}
+
+/** The window whose store state a read/write addresses: the rendering window first, then the active/focused window. */
+export function resolveWorkspaceId(): string {
+  try {
+    const w = currentWindow();
+    if (w && w.id && workspaces.has(w.id)) return w.id;
+  } catch { /* event handler / timer: fall through */ }
+  if (workspaces.has(activeWindowId)) return activeWindowId;
+  try {
+    const f = focusedWindow();
+    if (f && f.id && workspaces.has(f.id)) return f.id;
+  } catch { /* no focused window */ }
+  if (workspaces.has("main")) return "main";
+  let first = "";
+  for (const k of workspaces.keys()) { if (!first) first = k; }
+  return first || "main";
+}
+
+export function currentStoreWindowId(): string {
+  return resolveWorkspaceId();
+}
+
+export function setActiveWindowId(id: string): void {
+  if (workspaces.has(id)) activeWindowId = id;
+}
+
+export function workspaceIds(): string[] {
+  return Array.from(workspaces.keys()).filter((id) => id !== "quake");
+}
+
+/** All workspaces including the utility quake dropdown (internal iteration). */
+export function allWorkspaceIds(): string[] {
+  return Array.from(workspaces.keys());
+}
+
+export function withWindow<T>(id: string, fn: () => T): T {
+  const prev = activeWindowId;
+  if (workspaces.has(id)) activeWindowId = id;
+  try {
+    return fn();
+  } finally {
+    activeWindowId = prev;
+  }
+}
+
+function ws(): Workspace {
+  return workspaces.get(resolveWorkspaceId()) ?? ensureWorkspace("main");
+}
+
+function boundSignal<T>(pick: (w: Workspace) => Signal<T>): Signal<T> {
+  const fn = (() => pick(ws())()) as Signal<T>;
+  fn.set = (value: T) => pick(ws()).set(value);
+  fn.update = (update: (value: T) => T) => pick(ws()).update(update);
+  return fn;
+}
+
+export const tabs = boundSignal<TabModel[]>((w) => w.tabs);
+export const activeTabKey = boundSignal<string>((w) => w.activeTabKey);
+export const viewMode = boundSignal<"terminal" | "settings" | "about">((w) => w.viewMode);
+export const commandOpen = boundSignal<boolean>((w) => w.commandOpen);
+export const commandQuery = boundSignal<string>((w) => w.commandQuery);
+export const searchOpen = boundSignal<boolean>((w) => w.searchOpen);
+export const searchQuery = boundSignal<string>((w) => w.searchQuery);
+export const searchCase = boundSignal<boolean>((w) => w.searchCase);
+export const searchInfo = boundSignal<{ count: number; activeIndex: number }>((w) => w.searchInfo);
+export const toastMessage = boundSignal<string>((w) => w.toastMessage);
+export const toastTone = boundSignal<ToastTone>((w) => w.toastTone);
+export const confirmClose = boundSignal<{ kind: "pane" | "tab" | "window" | "template"; tabKey: string; paneId?: string; windowId?: string; templateId?: string } | null>((w) => w.confirmClose);
+export const pasteGuard = boundSignal<{ sessionId: number; lines: number; preview: string } | null>((w) => w.pasteGuard);
+export const imeState = boundSignal<{ paneId: string; text: string } | null>((w) => w.imeState);
+export const focusNonce = boundSignal<number>((w) => w.focusNonce);
+export const settingsTab = boundSignal<string>((w) => w.settingsTab);
+export const windowFocused = boundSignal<boolean>((w) => w.windowFocused);
+export const windowFullScreen = boundSignal<boolean>((w) => w.windowFullScreen);
+export const linkConfirm = boundSignal<{ url: string } | null>((w) => w.linkConfirm);
+export const winWidth = boundSignal<number>((w) => w.winWidth);
+export const winHeight = boundSignal<number>((w) => w.winHeight);
+export const winMode = boundSignal<WindowMode>((w) => w.winMode);
+
 export const metas = signal<Record<number, MetaInfo>>({});
 export const updateState = signal<UpdateInfo>({
   status: "idle",
@@ -234,16 +381,195 @@ export const updateState = signal<UpdateInfo>({
   channel: "portable",
 });
 export const explorerMenu = signal<boolean>(false);
-export const imeState = signal<{ paneId: string; text: string } | null>(null);
-export const focusNonce = signal<number>(0);
 export const configNotice = signal<string>("");
-export const settingsTab = signal<string>("appearance");
-/** Whether the main window currently has OS keyboard focus (drives DEC 1004 reports). */
-export const windowFocused = signal<boolean>(true);
-/** Whether the main window is in fullscreen mode. */
-export const windowFullScreen = signal<boolean>(false);
-/** Pending external link confirmation (OSC 8 hyperlinks only open after explicit consent). */
-export const linkConfirm = signal<{ url: string } | null>(null);
+
+/** Quake-style dropdown window state (opt-in, default off). */
+export const quakeVisible = signal<boolean>(false);
+export const quakeStatus = signal<"off" | "registering" | "registered" | "failed" | "unsupported">("off");
+export const quakeStatusDetail = signal<string>("");
+let quakeHotkeyActive = "";
+let quakeGeneration = 0;
+
+function quakeWorkArea(): { x: number; y: number; width: number; height: number } {
+  let vb: { origin?: { x: number; y: number }; size?: { width: number; height: number } } | undefined;
+  try {
+    const f = focusedWindow();
+    const d = f?.state()?.display ?? displays()[0];
+    vb = d?.visibleBounds;
+  } catch { /* fall back to primary display */ }
+  if (!vb) {
+    try { vb = displays()[0]?.visibleBounds; } catch { /* no display info */ }
+  }
+  const x = vb?.origin?.x ?? 0;
+  const y = vb?.origin?.y ?? 0;
+  const width = vb?.size?.width ?? 1280;
+  const height = vb?.size?.height ?? 720;
+  return { x, y, width, height };
+}
+
+export function quakeTargetBounds(): { x: number; y: number; width: number; height: number } {
+  const area = quakeWorkArea();
+  const cfg = config();
+  const pct = clamp(Number(cfg.quakeHeightPercent ?? 45), 25, 90);
+  const h = Math.max(220, Math.round(area.height * pct / 100));
+  const full = cfg.quakeFullWidth !== false;
+  const w = full ? area.width : Math.round(area.width * 0.7);
+  const x = area.x + Math.round((area.width - w) / 2);
+  return { x, y: area.y, width: w, height: Math.min(h, area.height) };
+}
+
+function ensureQuakeWindow(): WindowRef | null {
+  const existing = windowRefs.get("quake");
+  if (existing) return existing;
+  if (!windowFactory) return null;
+  ensureWorkspace("quake");
+  const w = workspaces.get("quake")!;
+  if (w.tabs().length === 0) {
+    withWindow("quake", () => {
+      const t = makeTab(config().defaultProfileId, undefined);
+      if (t) {
+        tabs.set([t]);
+        activeTabKey.set(t.key);
+      }
+    });
+  }
+  const area = quakeWorkArea();
+  const b = quakeTargetBounds();
+  try {
+    const ref = Window.open((windowFactory as (id: string) => never)("quake"), {
+      id: "quake",
+      kind: "panel",
+      title: "Nori Quake",
+      titleBar: { style: "hidden", height: 0, controls: "app" },
+      frame: "none",
+      closeOnPress: false,
+      closeOnBlur: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      taskbar: false,
+      activate: true,
+      defaultPosition: { x: b.x, y: b.y },
+      defaultSize: { width: b.width, height: b.height },
+      backdrop: windowBackdropAttr(),
+    } as never);
+    registerWindowRef("quake", ref);
+    return ref;
+  } catch (err) {
+    quakeStatusDetail.set(String(err));
+    return null;
+  }
+}
+
+export function positionQuakeWindow(): void {
+  const w = windowRefs.get("quake");
+  if (!w) return;
+  const b = quakeTargetBounds();
+  try {
+    w.setBounds({ origin: { x: b.x, y: b.y }, size: { width: b.width, height: b.height } });
+  } catch { /* window closed */ }
+}
+
+export function showQuakeWindow(): void {
+  const w = ensureQuakeWindow();
+  if (!w) return;
+  positionQuakeWindow();
+  try {
+    w.show();
+    w.focus();
+    quakeVisible.set(true);
+    withWindow("quake", () => {
+      viewMode.set("terminal");
+      focusNonce.update((n) => n + 1);
+    });
+  } catch { /* ignore */ }
+}
+
+export function hideQuakeWindow(): void {
+  const w = windowRefs.get("quake");
+  quakeVisible.set(false);
+  if (!w) return;
+  try { w.hide(); } catch { /* ignore */ }
+}
+
+export function toggleQuakeWindow(): void {
+  const w = windowRefs.get("quake");
+  if (!w) {
+    showQuakeWindow();
+    return;
+  }
+  try {
+    const st = w.state();
+    if (st && st.visible && st.focused) hideQuakeWindow();
+    else showQuakeWindow();
+  } catch {
+    showQuakeWindow();
+  }
+}
+
+/** (Re)register the global Quake hotkey from config. Called from an effect in App. */
+export function syncQuakeShortcut(): void {
+  const cfg = config();
+  const enabled = !!cfg.quakeEnabled;
+  const combo = (cfg.quakeHotkey || "Ctrl+`").trim();
+  const gen = ++quakeGeneration;
+  if (!enabled) {
+    if (quakeHotkeyActive) {
+      try { GlobalShortcut.unregister(quakeHotkeyActive); } catch { /* ignore */ }
+      quakeHotkeyActive = "";
+    }
+    quakeStatus.set("off");
+    quakeStatusDetail.set("");
+    hideQuakeWindow();
+    const w = windowRefs.get("quake");
+    if (w) {
+      try { w.close(); } catch { /* ignore */ }
+    }
+    windowRefs.delete("quake");
+    workspaces.delete("quake");
+    return;
+  }
+  const register = async () => {
+    if (quakeHotkeyActive === combo && quakeStatus() === "registered") return;
+    if (quakeHotkeyActive) {
+      try { GlobalShortcut.unregister(quakeHotkeyActive); } catch { /* ignore */ }
+      quakeHotkeyActive = "";
+    }
+    quakeStatus.set("registering");
+    quakeStatusDetail.set(combo);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const ok = await Promise.race<boolean>([
+        GlobalShortcut.register(combo, () => toggleQuakeWindow()),
+        new Promise<boolean>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("快捷键注册超时（2.5 秒）")), 2500);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+      if (gen !== quakeGeneration) {
+        try { GlobalShortcut.unregister(combo); } catch { /* stale */ }
+        return;
+      }
+      if (ok) {
+        quakeHotkeyActive = combo;
+        quakeStatus.set("registered");
+        quakeStatusDetail.set(combo);
+      } else {
+        quakeStatus.set("failed");
+        quakeStatusDetail.set(`快捷键 ${combo} 不可用或已被其他程序占用`);
+      }
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      if (gen === quakeGeneration) {
+        quakeStatus.set("failed");
+        quakeStatusDetail.set(String(err));
+        try { GlobalShortcut.unregister(combo); } catch { /* ignore */ }
+      }
+    }
+  };
+  void register();
+}
 
 let nextTabNum = 1;
 let nextPaneNum = 1;
@@ -252,12 +578,18 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let lastPersistMs = 0;
 
 export function showToast(msg: string, tone: ToastTone = "info"): void {
-  toastMessage.set(msg);
-  toastTone.set(tone);
+  const winId = resolveWorkspaceId();
+  withWindow(winId, () => {
+    toastMessage.set(msg);
+    toastTone.set(tone);
+  });
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    toastMessage.set("");
-    toastTone.set("info");
+    toastTimer = undefined;
+    withWindow(winId, () => {
+      toastMessage.set("");
+      toastTone.set("info");
+    });
   }, 3200);
 }
 
@@ -296,17 +628,24 @@ export function persistWorkspace(force = false): void {
   if (!force && now - lastPersistMs < 350) return;
   lastPersistMs = now;
   try {
+    const ids = workspaceIds().filter((id) => id === "main" || (workspaces.get(id)?.tabs().length ?? 0) > 0);
     const payload = {
-      version: 1,
-      activeTabKey: activeTabKey(),
-      tabs: tabs().map((t) => ({
-        key: t.key,
-        profileId: t.profileId,
-        title: t.title,
-        cwd: t.cwd,
-        tree: t.tree,
-        activePaneId: t.activePaneId,
-      })),
+      version: 2,
+      windows: ids.map((id) => {
+        const w = ensureWorkspace(id);
+        return {
+          id,
+          activeTabKey: w.activeTabKey(),
+          tabs: w.tabs().map((t) => ({
+            key: t.key,
+            profileId: t.profileId,
+            title: t.title,
+            cwd: t.cwd,
+            tree: t.tree,
+            activePaneId: t.activePaneId,
+          })),
+        };
+      }),
     };
     Term.saveSession(JSON.stringify(payload));
   } catch {
@@ -355,6 +694,56 @@ export function newTab(profileId?: string, cwd?: string): TabModel | null {
   focusNonce.update((n) => n + 1);
   persistWorkspace();
   return t;
+}
+
+export function reorderTab(fromKey: string, toKey: string): boolean {
+  return reorderTabAt(fromKey, toKey, "before");
+}
+
+/** Move `fromKey` next to `targetKey` at the given edge (native drag-drop insertion line). */
+export function reorderTabAt(fromKey: string, targetKey: string, side: "before" | "after"): boolean {
+  if (fromKey === targetKey) return false;
+  const list = tabs();
+  if (!list.some((t) => t.key === fromKey) || !list.some((t) => t.key === targetKey)) return false;
+  const next = list.slice();
+  const fromIndex = next.findIndex((t) => t.key === fromKey);
+  const [moved] = next.splice(fromIndex, 1);
+  let insertAt = next.findIndex((t) => t.key === targetKey);
+  if (insertAt < 0) return false;
+  if (side === "after") insertAt += 1;
+  next.splice(insertAt, 0, moved);
+  if (next.every((t, i) => t.key === list[i].key)) return false;
+  tabs.set(next);
+  persistWorkspace(true);
+  return true;
+}
+
+/** Move the active tab one slot left/right (keyboard-accessible reorder equivalent to dragging). */
+export function moveActiveTab(delta: -1 | 1): boolean {
+  const list = tabs();
+  const key = activeTabKey();
+  const index = list.findIndex((t) => t.key === key);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= list.length) return false;
+  return reorderTab(key, list[target].key);
+}
+
+export function newWindow(profileId?: string, cwd?: string): string | null {
+  return openWindow({ profileId, cwd });
+}
+
+export function moveTabToNewWindow(tabKey?: string, fromWinId?: string): string | null {
+  const source = fromWinId ?? resolveWorkspaceId();
+  const sourceWorkspace = workspaces.get(source);
+  const sourceTabs = sourceWorkspace ? sourceWorkspace.tabs() : tabs();
+  const activeKey = sourceWorkspace ? sourceWorkspace.activeTabKey() : activeTabKey();
+  const tab = tabKey ? sourceTabs.find((t) => t.key === tabKey) : sourceTabs.find((t) => t.key === activeKey);
+  if (!tab) return null;
+  if (workspaceIds().length >= windowQuota()) {
+    showToast(`最多同时打开 ${windowQuota()} 个窗口`, "warning");
+    return null;
+  }
+  return openWindow({ tabKey: tab.key, fromWindowId: source });
 }
 
 export function selectTab(tabKey: string): void {
@@ -410,8 +799,10 @@ export function updateTabTree(tabKey: string, tree: TreeNode, focusPaneId?: stri
 
 export function refreshMetas(): void {
   const ids: number[] = [];
-  for (const t of tabs()) {
-    for (const l of collectLeaves(t.tree)) ids.push(l.sessionId);
+  for (const w of workspaces.values()) {
+    for (const t of w.tabs()) {
+      for (const l of collectLeaves(t.tree)) ids.push(l.sessionId);
+    }
   }
   const next: Record<number, MetaInfo> = {};
   for (const id of ids) {
@@ -570,25 +961,178 @@ export function acceptCloseConfirm(): void {
   if (!req) return;
   if (req.kind === "pane" && req.paneId) closePaneNow(req.tabKey, req.paneId);
   else if (req.kind === "tab") closeTabNow(req.tabKey);
-  else if (req.kind === "window") closeWindowCleanly();
+  else if (req.kind === "window") closeWindowCleanly(req.windowId);
+  else if (req.kind === "template" && req.templateId) launchWorkspaceTemplate(req.templateId, true);
+}
+
+export function saveCurrentAsTemplate(name: string): WorkspaceTemplate | null {
+  const nm = name.trim();
+  if (!nm) {
+    showToast("模板名称不能为空", "error");
+    return null;
+  }
+  const list = tabs();
+  if (list.length === 0) {
+    showToast("当前窗口没有可保存的标签页", "error");
+    return null;
+  }
+  const tplTabs: TemplateTab[] = list.slice(0, 16).map((t) => {
+    const leaves = collectLeaves(t.tree);
+    const firstProf = leaves[0]?.profileId || t.profileId;
+    return {
+      profileId: firstProf,
+      cwd: t.cwd || null,
+      panes: clamp(leaves.length, 1, 16),
+      direction: t.tree.type === "split" ? t.tree.dir : "row",
+    };
+  });
+  const existing = config().workspaceTemplates || [];
+  if (existing.length >= 32) {
+    showToast("最多保存 32 个工作区模板", "warning");
+    return null;
+  }
+  const tpl: WorkspaceTemplate = {
+    id: `wt-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`,
+    name: nm.slice(0, 64),
+    tabs: tplTabs,
+  };
+  if (!savePatch({ workspaceTemplates: [...existing, tpl] })) return null;
+  showToast(`已保存工作区模板「${tpl.name}」`, "success");
+  return tpl;
+}
+
+export function updateWorkspaceTemplate(id: string, name: string): boolean {
+  const existing = config().workspaceTemplates || [];
+  const nm = name.trim();
+  if (!nm) {
+    showToast("模板名称不能为空", "error");
+    return false;
+  }
+  const next = existing.map((t) => (t.id === id ? { ...t, name: nm.slice(0, 64) } : t));
+  return savePatch({ workspaceTemplates: next });
+}
+
+export function deleteWorkspaceTemplate(id: string): boolean {
+  const existing = config().workspaceTemplates || [];
+  return savePatch({ workspaceTemplates: existing.filter((t) => t.id !== id) });
+}
+
+export function launchWorkspaceTemplate(templateId: string, confirmed = false): boolean {
+  const tpl = (config().workspaceTemplates || []).find((t) => t.id === templateId);
+  if (!tpl) {
+    showToast("找不到该工作区模板", "error");
+    return false;
+  }
+  const winId = resolveWorkspaceId();
+  return withWindow(winId, () => {
+    if (!confirmed) {
+      const all = metas();
+      let busy = false;
+      for (const t of tabs()) {
+        for (const l of collectLeaves(t.tree)) {
+          const m = all[l.sessionId];
+          if (m && m.running && m.hasChild) busy = true;
+        }
+      }
+      if (busy && config().confirmCloseActive) {
+        confirmClose.set({ kind: "template", tabKey: activeTabKey(), windowId: winId, templateId });
+        return false;
+      }
+    }
+    const created: number[] = [];
+    const built: TabModel[] = [];
+    try {
+      for (const tt of tpl.tabs.slice(0, 16)) {
+        const prof = profileFor(tt.profileId || undefined);
+        const cwd = (tt.cwd ?? "").trim() || Term.initialLaunchCwd() || prof.cwd || "";
+        const panes = clamp(Math.round(tt.panes || 1), 1, 16);
+        const dir: "row" | "column" = tt.direction === "column" ? "column" : "row";
+        const sid = Term.createSession(100, 28, prof.id, cwd, prof.encoding || "");
+        created.push(sid);
+        const paneId = `p${nextPaneNum++}`;
+        let tree: TreeNode = { type: "leaf", paneId, sessionId: sid, profileId: prof.id, cwd };
+        let splitTarget = paneId;
+        let currentTree: TreeNode = tree;
+        for (let i = 1; i < panes; i++) {
+          const nsid = Term.createSession(80, 24, prof.id, cwd, prof.encoding || "");
+          created.push(nsid);
+          const oldIds = new Set(collectLeaves(currentTree).map((l) => l.paneId));
+          const json = Term.splitTreeSplit(JSON.stringify(currentTree), splitTarget, dir, prof.id, nsid, cwd);
+          const parsed = safeParse<TreeNode | null>(json, null);
+          if (!parsed || (parsed as { error?: string }).error || !parsed.type) {
+            throw new Error(json || "split failed");
+          }
+          const added = collectLeaves(parsed).find((l) => !oldIds.has(l.paneId));
+          if (!added) throw new Error("split produced no new pane");
+          currentTree = parsed;
+          splitTarget = added.paneId;
+        }
+        tree = currentTree;
+        const firstLeaf = collectLeaves(tree)[0];
+        built.push({
+          key: `t${nextTabNum++}`,
+          title: cwd ? shortCwd(cwd) : prof.name,
+          profileId: prof.id,
+          tree,
+          activePaneId: firstLeaf?.paneId ?? paneId,
+          cwd,
+        });
+      }
+    } catch (err) {
+      for (const sid of created) {
+        try { Term.closeSession(sid); } catch { /* already closed */ }
+      }
+      showToast(`启动模板「${tpl.name}」失败：${String(err)}`, "error");
+      return false;
+    }
+    if (built.length === 0) {
+      showToast("该模板没有可启动的标签页", "error");
+      return false;
+    }
+    const oldIds: number[] = [];
+    for (const t of tabs()) {
+      for (const l of collectLeaves(t.tree)) oldIds.push(l.sessionId);
+    }
+    if (oldIds.length > 0) {
+      try { Term.closeSessions(oldIds.join(",")); } catch { /* best effort */ }
+    }
+    tabs.set(built);
+    activeTabKey.set(built[0].key);
+    viewMode.set("terminal");
+    commandOpen.set(false);
+    if (searchOpen()) closeSearchBar();
+    confirmClose.set(null);
+    focusNonce.update((n) => n + 1);
+    refreshMetas();
+    persistWorkspace(true);
+    showToast(`已启动工作区模板「${tpl.name}」`, "success");
+    return true;
+  });
 }
 
 /** Ask to close the whole window, routing through the running-task confirmation. */
-export function requestWindowClose(): void {
-  if (confirmClose()) return;
-  let busy = false;
-  const allMetas = metas();
-  for (const t of tabs()) {
-    for (const l of collectLeaves(t.tree)) {
-      const m = allMetas[l.sessionId];
-      if (m && m.running && m.hasChild) busy = true;
+export function requestWindowClose(windowId?: string): void {
+  const target = windowId ?? resolveWorkspaceId();
+  return withWindow(target, () => {
+    if (updateState().status === "applying") {
+      closeWindowCleanly(target);
+      return;
     }
-  }
-  if (busy && config().confirmCloseActive) {
-    confirmClose.set({ kind: "window", tabKey: activeTabKey() });
-  } else {
-    closeWindowCleanly();
-  }
+    if (confirmClose()) return;
+    let busy = false;
+    const allMetas = metas();
+    for (const t of tabs()) {
+      for (const l of collectLeaves(t.tree)) {
+        const m = allMetas[l.sessionId];
+        if (m && m.running && m.hasChild) busy = true;
+      }
+    }
+    if (busy && config().confirmCloseActive) {
+      confirmClose.set({ kind: "window", tabKey: activeTabKey(), windowId: target });
+    } else {
+      closeWindowCleanly(target);
+    }
+  });
 }
 
 export function focusPane(tabKey: string, paneId: string): void {
@@ -864,6 +1408,12 @@ let testWindowCloseCalls = 0;
 /** Remember the main window handle so global close actions work outside render context. */
 export function registerMainWindow(w: WindowRef | null): void {
   registeredMainWindow = w;
+  registerWindowRef("main", w);
+  if (w && restorePending) {
+    setTimeout(() => {
+      try { restoreSecondaryWindows(); } catch { /* keep main window usable */ }
+    }, 80);
+  }
 }
 
 /** Test-only hook: lets headless tests assert window-close requests without killing the app. */
@@ -877,22 +1427,46 @@ export function testWindowCloseCount(): number {
   return testWindowCloseCalls;
 }
 
-function WindowGetRef() {
-  if (registeredMainWindow) return registeredMainWindow;
+function WindowGetRef(id?: string) {
+  const target = id ?? resolveWorkspaceId();
+  const known = windowRefs.get(target);
+  if (known) return known;
+  if (target === "main" && registeredMainWindow) return registeredMainWindow;
   try {
-    return currentWindow();
-  } catch {
-    return null;
-  }
+    const w = currentWindow();
+    if (w && (!id || w.id === id)) return w;
+  } catch { /* outside render / closed */ }
+  return null;
 }
 
-export function closeWindowCleanly(): void {
+export function closeWindowCleanly(windowId?: string): void {
+  const target = windowId ?? resolveWorkspaceId();
+  if (target !== "main") {
+    closeWorkspaceWindow(target);
+    return;
+  }
+  // Closing the main window closes every sibling window and the whole app.
+  for (const id of workspaceIds()) {
+    if (id === "main") continue;
+    const w = workspaces.get(id);
+    if (w) {
+      for (const t of w.tabs()) {
+        for (const l of collectLeaves(t.tree)) {
+          try { Term.closeSession(l.sessionId); } catch { /* already gone */ }
+        }
+      }
+    }
+    windowRefs.get(id)?.close();
+    windowRefs.delete(id);
+    workspaces.delete(id);
+  }
   Term.closeAllSessions();
   if (testWindowCloseHook) {
     testWindowCloseHook();
     return;
   }
-  const w = WindowGetRef();
+  windowRefs.delete("main");
+  const w = WindowGetRef("main");
   if (w) w.close();
 }
 
@@ -1029,8 +1603,13 @@ export function commandItems(): CommandItem[] {
     { id: "split-down", title: "向下分屏", subtitle: "在当前标签下方打开新 Shell（column split）", keywords: "split down vertical 分屏 上下", shortcut: shortcutDisplay(kb.splitDown), group: "标签与分屏" },
     { id: "close-pane", title: "关闭当前分屏面板", subtitle: "关闭焦点所在终端面板", keywords: "close pane 关闭 分屏", shortcut: shortcutDisplay(kb.closePane), group: "标签与分屏" },
     { id: "close-tab", title: "关闭当前标签页", subtitle: "关闭标签及其所有分屏会话", keywords: "close tab 关闭 标签", shortcut: shortcutDisplay(kb.closeTab), group: "标签与分屏" },
+    { id: "new-window", title: "新建窗口", subtitle: "打开一个独立工作区的新 Nori 窗口", keywords: "new window 新窗口 窗口", group: "窗口与工作区" },
+    { id: "move-tab-new-window", title: "将当前标签页移到新窗口", subtitle: "保留终端会话并把标签脱离为独立窗口", keywords: "tear out move tab window 脱离 新窗口 标签", group: "窗口与工作区" },
+    { id: "open-templates-settings", title: "管理工作区模板", subtitle: "在设置中保存当前布局为模板或删除模板", keywords: "template workspace 模板 工作区 布局", group: "窗口与工作区" },
     { id: "next-tab", title: "下一个标签页", subtitle: "循环切换到下一个标签", keywords: "next tab 标签 切换", shortcut: shortcutDisplay(kb.nextTab), group: "标签与分屏" },
     { id: "prev-tab", title: "上一个标签页", subtitle: "循环切换到上一个标签", keywords: "previous tab 标签 切换", shortcut: shortcutDisplay(kb.prevTab), group: "标签与分屏" },
+    { id: "move-tab-left", title: "标签页左移一位", subtitle: "把当前标签页向左移动（拖拽排序的键盘等价动作）", keywords: "move tab left reorder 标签 排序 左移", group: "标签与分屏" },
+    { id: "move-tab-right", title: "标签页右移一位", subtitle: "把当前标签页向右移动（拖拽排序的键盘等价动作）", keywords: "move tab right reorder 标签 排序 右移", group: "标签与分屏" },
     { id: "search", title: "搜索回滚缓冲区", subtitle: "高亮匹配内容并支持上一个/下一个跳转", keywords: "search find 查找 搜索", shortcut: shortcutDisplay(kb.search), group: "终端" },
     { id: "prev-prompt", title: "跳转到上一个提示符", subtitle: "按 OSC 133 提示符标记向前跳转", keywords: "prompt previous jump 提示符 上一个", shortcut: shortcutDisplay(kb.previousPrompt), group: "终端" },
     { id: "next-prompt", title: "跳转到下一个提示符", subtitle: "按 OSC 133 提示符标记向后跳转", keywords: "prompt next jump 提示符 下一个", shortcut: shortcutDisplay(kb.nextPrompt), group: "终端" },
@@ -1066,6 +1645,16 @@ export function commandItems(): CommandItem[] {
       subtitle: p.command,
       keywords: `profile shell ${p.id} ${p.name} ${p.command} 标签`,
       group: "配置文件",
+    });
+  }
+  for (const tpl of config().workspaceTemplates ?? []) {
+    const paneCount = (tpl.tabs || []).reduce((n, t) => n + clamp(Math.round(t.panes || 1), 1, 16), 0);
+    items.push({
+      id: `template:${tpl.id}`,
+      title: `启动模板：${tpl.name}`,
+      subtitle: `${tpl.tabs.length} 个标签 · ${paneCount} 个窗格`,
+      keywords: `workspace template 模板 ${tpl.name} ${tpl.id}`,
+      group: "工作区模板",
     });
   }
   return items;
@@ -1143,6 +1732,10 @@ export function runCommand(id: string): void {
     newTab(id.slice("new-tab-profile:".length));
     return;
   }
+  if (id.startsWith("template:")) {
+    launchWorkspaceTemplate(id.slice("template:".length));
+    return;
+  }
   const kb = config().keybindings || {};
   switch (id) {
     case "new-tab":
@@ -1160,11 +1753,26 @@ export function runCommand(id: string): void {
     case "close-tab":
       requestCloseTab();
       break;
+    case "new-window":
+      newWindow();
+      break;
+    case "move-tab-new-window":
+      moveTabToNewWindow();
+      break;
+    case "open-templates-settings":
+      openSettings("workspaces");
+      break;
     case "next-tab":
       stepTab(1);
       break;
     case "prev-tab":
       stepTab(-1);
+      break;
+    case "move-tab-left":
+      moveActiveTab(-1);
+      break;
+    case "move-tab-right":
+      moveActiveTab(1);
       break;
     case "search":
       openSearchBar();
@@ -1365,76 +1973,290 @@ function maxNumericSuffix(keys: string[], prefix: string): number {
   return max;
 }
 
-/**
- * Rebuilds the saved workspace (tabs + split trees). Each saved tab is restored independently:
- * a malformed or unspawnable tab is skipped and its partial sessions closed, without discarding
- * the remaining tabs. Tab keys and pane ids are made unique and the id counters are advanced
- * past every restored id so new tabs/panes never collide with restored ones.
- */
-export function restoreWorkspaceFromSaved(raw: string): boolean {
-  const saved = safeParse<{ tabs?: Array<{ profileId?: string; cwd?: string; tree?: TreeNode; key?: string; activePaneId?: string }>; activeTabKey?: string }>(raw, {});
-  const savedTabs = Array.isArray(saved.tabs) ? saved.tabs.slice(0, 32) : [];
+interface SavedTabV1 {
+  profileId?: string;
+  cwd?: string;
+  tree?: TreeNode;
+  key?: string;
+  activePaneId?: string;
+}
+interface SavedWindowV2 {
+  id?: string;
+  activeTabKey?: string;
+  tabs?: SavedTabV1[];
+}
+
+const savedSecondaryWindows = new Map<string, SavedWindowV2>();
+
+function restoreWindowPayload(win: SavedWindowV2, targetId: string): boolean {
+  const savedTabs = Array.isArray(win.tabs) ? win.tabs.slice(0, 32) : [];
   if (savedTabs.length === 0) return false;
-
-  // Pre-scan every saved id before generating anything so `tN`/`pN` counters stay above them.
-  const savedTabKeys: string[] = [];
-  const savedPaneIds: string[] = [];
-  for (const st of savedTabs) {
-    if (st && typeof st.key === "string") savedTabKeys.push(st.key);
-    try {
-      for (const l of collectLeaves(st?.tree)) {
-        if (typeof l.paneId === "string") savedPaneIds.push(l.paneId);
+  ensureWorkspace(targetId);
+  return withWindow(targetId, () => {
+    const savedTabKeys: string[] = [];
+    const savedPaneIds: string[] = [];
+    for (const st of savedTabs) {
+      if (st && typeof st.key === "string") savedTabKeys.push(st.key);
+      try {
+        for (const l of collectLeaves(st?.tree)) {
+          if (typeof l.paneId === "string") savedPaneIds.push(l.paneId);
+        }
+      } catch {
+        // ignore malformed subtree during pre-scan; it is skipped during rebuild
       }
-    } catch {
-      // ignore malformed subtree during pre-scan; it is skipped during rebuild
     }
-  }
-  nextTabNum = Math.max(nextTabNum, maxNumericSuffix(savedTabKeys, "t") + 1);
-  nextPaneNum = Math.max(nextPaneNum, maxNumericSuffix(savedPaneIds, "p") + 1);
+    nextTabNum = Math.max(nextTabNum, maxNumericSuffix(savedTabKeys, "t") + 1);
+    nextPaneNum = Math.max(nextPaneNum, maxNumericSuffix(savedPaneIds, "p") + 1);
 
-  const rebuilt: TabModel[] = [];
-  const seenTabKeys = new Set<string>();
-  const seenPaneIds = new Set<string>();
-  for (const st of savedTabs) {
-    if (!st || typeof st !== "object") continue;
-    const created: number[] = [];
-    try {
-      const tree = st.tree;
-      const leaves = collectLeaves(tree);
-      if (!tree || leaves.length === 0 || leaves.length > 16) continue;
-      const prof = st.profileId ? profileFor(st.profileId) : defaultProfile();
-      const remapped: TreeNode = remapTreeSessions(tree, prof, created, seenPaneIds);
-      const remappedLeaves = collectLeaves(remapped);
-      if (remappedLeaves.length === 0) continue;
-      const firstLeaf = remappedLeaves[0];
-      let key = typeof st.key === "string" ? st.key.trim() : "";
-      if (!key || seenTabKeys.has(key)) key = `t${nextTabNum++}`;
-      if (seenTabKeys.has(key)) key = `t${nextTabNum++}`;
-      const meta = safeParse<MetaInfo>(Term.metaJson(firstLeaf.sessionId), { exists: true, running: true, exitCode: 0 });
-      seenTabKeys.add(key);
-      rebuilt.push({
-        key,
-        title: st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
-        profileId: prof.id,
-        tree: remapped,
-        activePaneId: st.activePaneId && findLeaf(remapped, st.activePaneId) ? st.activePaneId : firstLeaf.paneId,
-        cwd: st.cwd || meta.cwd || "",
-      });
-    } catch {
-      for (const sid of created) {
-        try {
-          Term.closeSession(sid);
-        } catch {
-          // best-effort cleanup of the skipped tab's partial sessions
+    const rebuilt: TabModel[] = [];
+    const seenTabKeys = new Set<string>();
+    const seenPaneIds = new Set<string>();
+    for (const st of savedTabs) {
+      if (!st || typeof st !== "object") continue;
+      const created: number[] = [];
+      try {
+        const tree = st.tree;
+        const leaves = collectLeaves(tree);
+        if (!tree || leaves.length === 0 || leaves.length > 16) continue;
+        const prof = st.profileId ? profileFor(st.profileId) : defaultProfile();
+        const remapped: TreeNode = remapTreeSessions(tree, prof, created, seenPaneIds);
+        const remappedLeaves = collectLeaves(remapped);
+        if (remappedLeaves.length === 0) continue;
+        const firstLeaf = remappedLeaves[0];
+        let key = typeof st.key === "string" ? st.key.trim() : "";
+        if (!key || seenTabKeys.has(key)) key = `t${nextTabNum++}`;
+        if (seenTabKeys.has(key)) key = `t${nextTabNum++}`;
+        const meta = safeParse<MetaInfo>(Term.metaJson(firstLeaf.sessionId), { exists: true, running: true, exitCode: 0 });
+        seenTabKeys.add(key);
+        rebuilt.push({
+          key,
+          title: st.cwd ? shortCwd(st.cwd) : shortCwd(meta.cwd || ""),
+          profileId: prof.id,
+          tree: remapped,
+          activePaneId: st.activePaneId && findLeaf(remapped, st.activePaneId) ? st.activePaneId : firstLeaf.paneId,
+          cwd: st.cwd || meta.cwd || "",
+        });
+      } catch {
+        for (const sid of created) {
+          try {
+            Term.closeSession(sid);
+          } catch {
+            // best-effort cleanup of the skipped tab's partial sessions
+          }
         }
       }
     }
+    if (rebuilt.length === 0) return false;
+    tabs.set(rebuilt);
+    const activeKeys = new Set(rebuilt.map((t) => t.key));
+    activeTabKey.set(win.activeTabKey && activeKeys.has(win.activeTabKey) ? win.activeTabKey : rebuilt[0].key);
+    return true;
+  });
+}
+
+/**
+ * Restore saved workspace. Version 2 holds per-window entries (`windows[]`); version 1 is the
+ * legacy single-window payload and restores into the main window. Secondary windows are stored
+ * in `savedSecondaryWindows` and reopened after the main window is ready.
+ */
+export function restoreWorkspaceFromSaved(raw: string, targetId = "main"): boolean {
+  const saved = safeParse<{ version?: number; windows?: SavedWindowV2[] } & SavedWindowV2>(raw, {});
+  if (targetId === "main") savedSecondaryWindows.clear();
+  if (saved.version === 2 && Array.isArray(saved.windows)) {
+    const wins = saved.windows.filter((w) => w && typeof w.id === "string") as SavedWindowV2[];
+    if (targetId === "main") {
+      for (const w of wins) {
+        if (w.id && w.id !== "main" && Array.isArray(w.tabs) && w.tabs.length > 0) {
+          savedSecondaryWindows.set(w.id, w);
+        }
+      }
+      restorePending = savedSecondaryWindows.size > 0;
+    }
+    const win = wins.find((w) => w.id === targetId) ?? (targetId === "main" ? wins[0] : undefined);
+    if (!win) return false;
+    return restoreWindowPayload(win, targetId);
   }
-  if (rebuilt.length === 0) return false;
-  tabs.set(rebuilt);
-  const activeKeys = new Set(rebuilt.map((t) => t.key));
-  activeTabKey.set(saved.activeTabKey && activeKeys.has(saved.activeTabKey) ? saved.activeTabKey : rebuilt[0].key);
+  if (targetId !== "main") return false;
+  return restoreWindowPayload(saved, targetId);
+}
+
+export function registerWindowFactory(factory: (id: string) => unknown): void {
+  windowFactory = factory;
+}
+
+export function registerWindowRef(id: string, w: WindowRef | null): void {
+  if (w) windowRefs.set(id, w);
+  else windowRefs.delete(id);
+}
+
+export function windowRefFor(id: string): WindowRef | null {
+  return windowRefs.get(id) ?? null;
+}
+
+export function windowQuota(): number {
+  const n = Number((config() as unknown as { maxWindows?: number }).maxWindows ?? 8);
+  return clamp(Number.isFinite(n) ? Math.round(n) : 8, 2, 12);
+}
+
+export function openWindow(opts?: { id?: string; profileId?: string; cwd?: string; tabKey?: string; fromWindowId?: string; restore?: boolean }): string | null {
+  let targetId = opts?.id ?? "";
+  if (targetId && workspaces.has(targetId)) {
+    windowRefs.get(targetId)?.focus();
+    return targetId;
+  }
+  if (workspaceIds().length >= windowQuota()) {
+    showToast(`最多同时打开 ${windowQuota()} 个窗口`, "warning");
+    return null;
+  }
+  if (!targetId) {
+    do { targetId = `w${nextWindowNum++}`; } while (workspaces.has(targetId));
+  } else {
+    const n = maxNumericSuffix([targetId], "w");
+    if (n > 0) nextWindowNum = Math.max(nextWindowNum, n + 1);
+  }
+  ensureWorkspace(targetId);
+  let restored = false;
+  let movedBack: { fromId: string; tab: ReturnType<typeof tabs>[number]; index: number } | null = null;
+  if (opts?.restore) {
+    const saved = savedSecondaryWindows.get(targetId);
+    if (saved) {
+      restored = restoreWindowPayload(saved, targetId);
+      savedSecondaryWindows.delete(targetId);
+    }
+  }
+  if (!restored && opts?.tabKey) {
+    const fromId = opts.fromWindowId ?? resolveWorkspaceId();
+    const from = workspaces.get(fromId);
+    const tab = from ? from.tabs().find((t) => t.key === opts.tabKey) : undefined;
+    if (!from || !tab) {
+      workspaces.delete(targetId);
+      return null;
+    }
+    const prevTabs = from.tabs();
+    const movedIndex = prevTabs.findIndex((t) => t.key === tab.key);
+    from.tabs.set(prevTabs.filter((t) => t.key !== tab.key));
+    if (from.activeTabKey() === tab.key) {
+      from.activeTabKey.set(from.tabs()[0]?.key ?? "");
+    }
+    movedBack = { fromId: fromId, tab, index: Math.max(0, movedIndex) };
+    const w = ensureWorkspace(targetId);
+    w.tabs.set([tab]);
+    w.activeTabKey.set(tab.key);
+    cancelPasteGuardIfNotSession(findLeaf(tab.tree, tab.activePaneId)?.sessionId ?? null);
+  } else if (!restored) {
+    withWindow(targetId, () => {
+      const t = makeTab(opts?.profileId, opts?.cwd);
+      if (t) {
+        tabs.set([t]);
+        activeTabKey.set(t.key);
+      }
+    });
+    withWindow(targetId, () => refreshMetas());
+  }
+  if (windowFactory) {
+    try {
+      const ref = Window.open((windowFactory as (id: string) => never)(targetId), {
+        id: targetId,
+        title: "Nori",
+        titleBar: { style: "hidden", height: 40, controls: "app" },
+        closeOnPress: false,
+        minSize: { width: 480, height: 340 },
+        defaultSize: { width: 1080, height: 700 },
+        defaultPosition: "center",
+        backdrop: windowBackdropAttr(),
+      } as never);
+      registerWindowRef(targetId, ref);
+    } catch (err) {
+      const w = workspaces.get(targetId);
+      if (w) {
+        for (const t of w.tabs()) {
+          for (const l of collectLeaves(t.tree)) {
+            try { Term.closeSession(l.sessionId); } catch { /* already gone */ }
+          }
+        }
+      }
+      workspaces.delete(targetId);
+      if (movedBack) {
+        const from = workspaces.get(movedBack.fromId);
+        if (from) {
+          const cur = from.tabs();
+          const at = Math.min(movedBack.index, cur.length);
+          from.tabs.set([...cur.slice(0, at), movedBack.tab, ...cur.slice(at)]);
+          if (!from.activeTabKey()) from.activeTabKey.set(movedBack.tab.key);
+        }
+      }
+      showToast(`无法打开新窗口：${String(err)}`, "error");
+      persistWorkspace(true);
+      return null;
+    }
+  }
+  refreshMetas();
+  persistWorkspace(true);
+  return targetId;
+}
+
+/** Test-only: create an isolated secondary workspace without asking the OS for a real window. */
+export function createDetachedWorkspaceForTest(id: string, sourceWinId: string, tabKey: string): boolean {
+  const from = workspaces.get(sourceWinId);
+  const tab = from?.tabs().find((t) => t.key === tabKey);
+  if (!from || !tab) return false;
+  ensureWorkspace(id);
+  from.tabs.set(from.tabs().filter((t) => t.key !== tabKey));
+  if (from.activeTabKey() === tabKey) from.activeTabKey.set(from.tabs()[0]?.key ?? "");
+  const w = ensureWorkspace(id);
+  w.tabs.set([tab]);
+  w.activeTabKey.set(tab.key);
+  refreshMetas();
+  persistWorkspace(true);
   return true;
+}
+
+let restorePending = false;
+export function restoreSecondaryWindows(): void {
+  if (!restorePending || !windowFactory) return;
+  restorePending = false;
+  for (const id of Array.from(savedSecondaryWindows.keys())) {
+    if (workspaceIds().length >= windowQuota()) break;
+    try {
+      openWindow({ id, restore: true });
+    } catch {
+      savedSecondaryWindows.delete(id);
+    }
+  }
+}
+
+export function closeWorkspaceWindow(id: string): void {
+  if (id === "main") return;
+  const w = workspaces.get(id);
+  if (w) {
+    for (const t of w.tabs()) {
+      for (const l of collectLeaves(t.tree)) {
+        try { Term.closeSession(l.sessionId); } catch { /* already gone */ }
+      }
+    }
+  }
+  windowRefs.get(id)?.close();
+  windowRefs.delete(id);
+  workspaces.delete(id);
+  if (activeWindowId === id) activeWindowId = "main";
+  refreshMetas();
+  persistWorkspace(true);
+}
+
+/** Called by close buttons/OS close requests on a window. */
+export function requestCloseThisWindow(id?: string): void {
+  const target = id ?? resolveWorkspaceId();
+  // During an MSIX self-update Windows' deployment service force-closes windows. Never let the
+  // busy-shell confirmation or multi-window cleanup deadlock that shutdown: exit immediately.
+  if (updateState().status === "applying") {
+    closeWindowCleanly(target);
+    return;
+  }
+  if (target === "main") {
+    requestWindowClose();
+    return;
+  }
+  closeWorkspaceWindow(target);
 }
 
 /** Test-only hook: simulates a cold start restore with fresh id counters. */
@@ -1486,16 +2308,18 @@ export function initStoreOnce(): void {
       const st = updateState().status;
       if (st !== "idle" && st !== "upToDate") refreshUpdateState();
     }
-    const t = activeTab();
-    if (t) {
-      const leaf = findLeaf(t.tree, t.activePaneId);
-      if (leaf) {
+    for (const id of workspaceIds()) {
+      withWindow(id, () => {
+        const t = activeTab();
+        if (!t) return;
+        const leaf = findLeaf(t.tree, t.activePaneId);
+        if (!leaf) return;
         const m = metas()[leaf.sessionId];
         if (m && m.cwd) {
           const short = shortCwd(m.cwd);
           tabs.update((list) => list.map((x) => (x.key === t.key ? { ...x, cwd: m.cwd!, title: m.title || short } : x)));
         }
-      }
+      });
     }
   }, 1000);
 

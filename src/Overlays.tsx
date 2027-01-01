@@ -649,7 +649,9 @@ export function CloseConfirmDialog() {
               <Text style={{ fontSize: 16, fontWeight: "700", color: U().text, flex: 1 }}>
                 {confirmClose()?.kind === "window"
                   ? "退出 Nori 并终止运行中的任务？"
-                  : "关闭正在运行前台进程的终端？"}
+                  : confirmClose()?.kind === "template"
+                    ? "用工作区模板替换当前布局并终止运行中的任务？"
+                    : "关闭正在运行前台进程的终端？"}
               </Text>
             </View>
             <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 20 }}>
@@ -663,7 +665,7 @@ export function CloseConfirmDialog() {
               <View style={{ flex: 1 }} />
               <Btn testId="close-confirm-cancel" label="取消" onPress={() => confirmClose.set(null)} />
               <View style={{ width: 8 }} />
-              <Btn testId="close-confirm-ok" label="仍然关闭" variant="danger" onPress={() => confirmNow()} />
+              <Btn testId="close-confirm-ok" label={confirmClose()?.kind === "template" ? "仍然启动" : "仍然关闭"} variant="danger" onPress={() => confirmNow()} />
             </View>
           </View>
         </View>
