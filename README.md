@@ -52,6 +52,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **v0.2.0 P0 终端协议**：OSC 133 语义提示符与退出码/提示符跳转、OSC 8 超链接悬停与 `Ctrl+单击` 确认打开、DEC 1004 焦点上报与 DEC 2026 同步输出、框线/块元素矢量绘制、Auto 编码滑窗评分、NSH `windowControl` 窗口按钮与 Win11 Snap Layouts、全屏沉浸模式、OSC 52 剪贴板写入策略（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-035）。
 - **v0.2.1 多窗口与工作区模板**：按窗口隔离的工作区与 session v2（自动迁移 v1）、标签原生拖拽排序/拖入/拖出与窗口配额、命名工作区模板、设置中的「窗口与工作区」页签，以及 MSIX 自更新有界等待与重启修复（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-037）。
 - **v0.2.2 IME 候选框锚点与 Quake 下拉终端**：焦点窗格级 IME 光标锚点（内边距/DPI/多窗口前台窗口匹配）、真实 Windows target 验证的 IME 诊断接口；默认关闭的 Quake 无边框下拉终端（Ctrl+反引号 全局热键、贴顶满宽或居中、失焦隐藏、不占普通窗口配额、设置页状态徽标与测试按钮），详见 [CHANGELOG](CHANGELOG.md) 与 ADR-038。
+- **v0.2.6 桌面反馈修复**：设置页「收起 Quake 窗口」不再被失焦自动隐藏竞态反转为呼出（#46）；Quake 面板标题栏改为不透明，不再透出主窗口悬停的关闭按钮形成重影 X（#47）；托盘图标改用彩色 PNG，避免 NSH 把 SVG 当单色模板渲染成黑块（#48）；Quake 根视图启用 NSH 视图级系统背景模糊（`windows.backdrop.material: "blur"`），终端正文真正透出 Acrylic 模糊，普通窗口继续使用窗口级 Mica / Mica Alt（#49）；`quitMode` 改为 `explicit`，关闭主窗口隐藏到托盘并保留会话与 Quake 热键，仅托盘「退出 Nori」/ 强制更新退出显式结束进程（#50）；详见 [CHANGELOG](CHANGELOG.md) 与 ADR-042。
 - **v0.2.5 圆角框线字符修复**：`boxdraw::arc_prims()` 改用与直线/直角一致的单元格中心线基准并加密弧线采样，`╭ ╮ ╯ ╰` 与相邻 `─` / `│` 无缝衔接，修复 Rich 等工具默认圆角面板与表格边框断裂（#44）；新增中心线与弧线衔接单元测试。
 - **v0.2.4 Quake 与全局材质修复、托盘与更新说明**：Quake 收起按钮按可见性切换（失焦也能收起，#36），Quake 内 `exit` 关闭面板并清理工作区、下次呼出重建 Shell（#37）；窗口材质切换显式同步到主窗口/Quake/全部次级窗口并让终端 canvas 随 `transparentBackground` 重绘，终端正文也透出全局 Mica（#38）；`singleInstance` 单实例加托盘菜单（显示/隐藏主窗口、新建窗口、设置、退出 Nori）避免重复进程抢占 Quake 热键（#39）；关于页更新说明改为 Markdown 渲染（#40）；MSIX Update E2E 已移除（#41）；详见 [CHANGELOG](CHANGELOG.md) 与 ADR-040。
 - **v0.2.3 条件调研（Sixel/Kitty 与连字）**：NSH 0.12.0 的 Painter 仅支持 URI 图片、缺少同步纹理上传能力，Sixel/Kitty 图形后移 0.3.x；真实 Canvas measureText 实测 Consolas/Cascadia Code 14px 下所有连字样本宽度比均为 1.0000 且无 font-feature 开关，连字在固定网格下不启用、后移 0.3.x；证据与前置条件见 docs/spike/ 与 ADR-039。
@@ -60,7 +61,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 - **Shell 配置与启动**：自动探测 PowerShell 7 (`pwsh.exe`)，回退 Windows PowerShell 5.1 / `cmd.exe`，检测到 WSL 自动列出发行版，支持自定义命令行、启动目录与环境变量；`cmd` 默认 GBK/CP936 下 `ipconfig`、`ping` 中文输出不乱码（UTF-8 优先 + GBK 回退）。
 - **完整 VT/ANSI**：24-bit 真彩色、256 色、粗体/斜体/下划线/反色/闪烁、光标形状与可见性、application cursor/keypad、bracketed paste、alternate screen (`1049`)、滚动区域、OSC 0/2 标题、OSC 7 工作目录、BEL。
-- **统一自绘菜单与专用矢量图标**：标题栏 Shell 下拉、标签页右键、终端面板右键全部使用同一套自绘 `PopupMenu`（圆角浮层、Lucide 矢量图标、说明/快捷键/「默认」徽标、危险动作着色、键盘 ↑↓ / Enter / Esc、点击遮罩关闭），不再弹出系统白底菜单，也不再拿菜单文字首字当图标；全局引入 78 个官方 Lucide SVG 图标（`assets/icons/lucide/`，ISC 许可，`src/Icon.tsx` 按主题 `tintColor` 着色），最小化 / 最大化（还原）/ 关闭按钮与工具栏、标签页、面板头部、命令面板、设置页全部使用矢量图标，零字符图标。关闭按钮在空闲时直接关窗、有前台子进程时先进入确认框，确认后终止会话并关窗；`nsh.json` 在 `capabilities` 中授予 `application: true` 并配置 `application.quitMode: "lastWindowClosed"`，主窗口关闭后进程随最后一个窗口退出，不会残留后台 Nori 进程。
+- **统一自绘菜单与专用矢量图标**：标题栏 Shell 下拉、标签页右键、终端面板右键全部使用同一套自绘 `PopupMenu`（圆角浮层、Lucide 矢量图标、说明/快捷键/「默认」徽标、危险动作着色、键盘 ↑↓ / Enter / Esc、点击遮罩关闭），不再弹出系统白底菜单，也不再拿菜单文字首字当图标；全局引入 78 个官方 Lucide SVG 图标（`assets/icons/lucide/`，ISC 许可，`src/Icon.tsx` 按主题 `tintColor` 着色），最小化 / 最大化（还原）/ 关闭按钮与工具栏、标签页、面板头部、命令面板、设置页全部使用矢量图标，零字符图标。关闭按钮在空闲或仅有前台子进程时都不再直接退出：主窗口关闭（X / Alt+F4）会隐藏到托盘并保留全部会话、次级窗口与 Quake 热键，不弹退出确认；`nsh.json` 在 `capabilities` 中授予 `application: true` 并配置 `application.quitMode: "explicit"`，启动时再调用 `Application.setQuitMode("explicit")`，只有托盘「退出 Nori」或更新强制退出路径会清理全部会话/窗口并显式 `Application.quit()`，不残留也无常驻空进程。
 - **本机字体选择器**：设置 → 外观与字体内置 `FontPicker`（Rust 通过 DirectWrite 枚举本机已安装字体并过滤符号字体），支持搜索（搜索时跨全部本机字体）、等宽/全部筛选、实时样张预览、常用预设一键选择与刷新；选中自动补齐 CJK/拉丁回退链并即时应用与写盘，无需手动敲字体名，手填字体栈仍可在「高级」折叠区编辑。
 - **终端留白与对齐**：Direct2D 文本画布四周保留内边距（左 12 / 右 4 / 上 10 / 下 8 px），终端内容不再紧贴面板边框；网格行列、鼠标选区、分屏与 IME 候选锚点同步按内边距换算。
 - **中文与宽字符**：中日韩宽字符宽度 2 与组合字符处理，字体回退链（首选字体 → Cascadia Mono / Consolas → 微软雅黑，emoji 由 DirectWrite 回退）。
@@ -74,13 +75,13 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.2.5）：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.2.6）：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.2.5-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.2.5-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.2.5-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.2.6-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.2.6-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.2.6-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -91,13 +92,13 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.2.5-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.2.6-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.2.5-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.2.6-windows-x86_64.msix
   ```
 
 > **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.2.0`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
@@ -169,7 +170,7 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.2.5 -Build 1 `
+  -Version 0.2.6 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -179,9 +180,9 @@ nsh build
 ### 本地端到端自更新测试
 
 ```powershell
-# 使用 0.1.11 与本地 0.2.5 便携包（-Version010 0.1.11 -Version011 0.2.5），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 使用 0.1.11 与本地 0.2.6 便携包（-Version010 0.1.11 -Version011 0.2.6），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
 # 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.5
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.2.6
 ```
 
 ## 仓库结构
@@ -229,12 +230,12 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`）：PR（仅 `base=main`、非 draft，新提交自动取消旧运行）与 `main` push 先由轻量 `changes` job 按改动路径分类。仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才并行运行 `windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）与 `windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）。各 Windows job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时）；PR 只读缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入，`workflow_dispatch` 可强制运行全部 job。`release-cache.yml` 独立负责在依赖/打包/发布工作流变更 push 到 `main` 或手动触发时预热 release runner 缓存，PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.2.5 已知限制（如实披露）
+## v0.2.6 已知限制（如实披露）
 
 - **无商业代码签名证书**：安装版有 SmartScreen 提示；MSIX 为自签名，需要用户显式导入 `TrustedPeople`。
-- **IME 与 Quake 的手工验证边界**：Quake 默认关闭；真实微软拼音/TSF 的 \WM_IME_COMPOSITION\ 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏的桌面体验无法由当前无人值守自动化替代，需按 \docs/IME.md\ 清单手工确认；IME 锚点逻辑、Quake 窗口布局/显示隐藏/普通工作区隔离/关闭清理与快捷键注册状态机已由 \WorkspaceFeatures.test.tsx\ 与真实 Windows target 的 \DesktopFeatures.test.tsx\ 覆盖。
+- **IME 与 Quake 的手工验证边界**：Quake 默认关闭；真实微软拼音/TSF 的 \WM_IME_COMPOSITION\ 与候选框视觉位置、多显示器与真实键盘热键冲突、失焦隐藏的桌面体验无法由当前无人值守自动化替代，需按 \docs/IME.md\ 清单手工确认；v0.2.6 的托盘彩色 PNG 图标与 Quake 真实桌面背景模糊同样属于 Windows 11 实机视觉验收项。IME 锚点逻辑、Quake 窗口布局/显示隐藏/普通工作区隔离/关闭清理与快捷键注册状态机已由 \WorkspaceFeatures.test.tsx\ 与真实 Windows target 的 \DesktopFeatures.test.tsx\ 覆盖。
 - **MSIX 自更新与配置路径**：`0.1.8` 的 MSIX 自更新改为进程内 Windows 部署 API，配置路径改为显式 `LocalCache` 物理路径；`0.1.11` 修复了 `0.1.9` 在自更新时把 `fs::canonicalize` 返回的 `\\?\` 扩展长度路径编码为 `file://%3F/...` 无效 URI 的问题（错误 `MSIX 更新包地址无效 ... HRESULT 0x80070057`）。该缺陷位于 `0.1.9` 自身的更新器内，若仍在使用 MSIX 0.1.9，请手动安装一次 `0.2.0`（安装包或 MSIX），此后可正常应用内自更新。更新部署等待保持 150ms 有界轮询与超时中文报错；部署完成后若系统未自动拉起新包，更新器会显式重启更新后的 MSIX 包。原 MSIX Update E2E 工作流与脚本已在 v0.2.3 移除，不随发布运行。
-- **窗口背景材质**：NSH 0.12.0 不提供整窗数值 alpha / 分层窗口调光接口，但提供 `transparent` 透明合成窗口与 `backdrop` 系统材质（Mica / Mica Alt，Windows 11 build 22621+）。设置 → 外观与字体提供「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `windowBackdrop`；材质全局生效于整个窗口——标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景都会透出系统材质，卡片、菜单与弹窗保持实色以确保可读性。切换采用两阶段过渡（进入材质先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免切换时背景闪烁；`windowOpacity` 仅保留为旧配置兼容字段。旧版 Windows 不支持系统材质时自动回退为实色并禁用材质选项。
+- **窗口背景材质**：NSH 0.12.0 不提供整窗数值 alpha / 分层窗口调光接口，但提供 `transparent` 透明合成窗口、窗口级 `backdrop` 系统材质（Mica / Mica Alt，Windows 11 build 22621+）与视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Windows 11 build 22000+）。设置 → 外观与字体提供「窗口背景材质」三选一（实色 / Mica / Mica Alt），写入 `windowBackdrop`；主窗口与次级普通窗口使用窗口级 Mica / Mica Alt 覆盖整个窗口（标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景），Quake 是 `panel` + `frame: "none"` 无边框窗口，DWM 窗口级 Mica 不生效，因此材质激活时其根视图改用视图级系统背景模糊让终端正文透出真实模糊，面板标题栏保持不透明避免下层窗口控件透出；卡片、菜单与弹窗保持实色以确保可读性。切换采用两阶段过渡（进入材质先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免切换时背景闪烁；`windowOpacity` 仅保留为旧配置兼容字段。旧版 Windows 不支持系统材质时自动回退为实色并禁用材质选项。
 - **ConPTY 与 PipeFallback 边界**：本机若 `CreatePseudoConsole` 失败（例如受限沙箱内核的 `condrv` 返回 `0x80070006`），会自动回退到重定向管道加 PowerShell 引导循环。在 PipeFallback 下，依赖 Win32 控制台句柄的第三方原生 TUI（例如不经 ANSI 而直接调用 Win32 Console API 的程序）表现可能与真实 ConPTY 不同；标准 ANSI alternate screen（`1049h`/`1049l`）全屏 TUI 正常。健康 Windows 主机与 GitHub `windows-latest` 上走真实 ConPTY 并由 `NORI_REQUIRE_REAL_CONPTY=1` 测试验证。
 
 ## 隐私

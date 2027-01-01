@@ -36,7 +36,7 @@ import {
   quakeStatus,
   quakeStatusDetail,
   quakeVisible,
-  toggleQuakeWindow,
+  toggleQuakeFromSettings,
 } from "./store";
 import { Btn, IconBtn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
 import { Icon } from "./Icon";
@@ -1350,7 +1350,7 @@ export function SettingsView() {
                       icon="chevron-down"
                       testId="quake-toggle-test"
                       disabled={!config().quakeEnabled}
-                      onPress={() => toggleQuakeWindow()}
+                      onPress={() => toggleQuakeFromSettings()}
                     />
                   </View>
                   <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 8, lineHeight: 17 }}>

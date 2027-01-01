@@ -1,5 +1,8 @@
 import { Application, Tray } from "nsh/desktop";
-import iconSvg from "../assets/icon.svg";
+// PNG, not SVG: NSH on Windows treats SVG icons as monochrome templates painted
+// in the taskbar text color, which turned the full-color app icon into a black
+// rounded square in the notification area.
+import trayPng from "../assets/tray.png";
 import iTerminal from "../assets/icons/lucide/terminal.svg";
 import iPlus from "../assets/icons/lucide/plus.svg";
 import iSettings from "../assets/icons/lucide/settings.svg";
@@ -15,7 +18,7 @@ import { focusMainWindow, hideMainWindowToTray, openSettingsFromTray, openWindow
 export function installTray(): () => void {
   try {
     Tray.set({
-      icon: iconSvg,
+      icon: trayPng,
       tooltip: "Nori — Windows 原生终端",
       onClick: () => focusMainWindow(),
       menu: [

@@ -34,6 +34,9 @@ import {
   requestWindowClose,
   installTestWindowCloseHook,
   testWindowCloseCount,
+  testWindowHideCount,
+  quitNori,
+  toggleQuakeFromSettings,
   restartPane,
   runCommand,
   savePatch,
@@ -124,6 +127,7 @@ function snapshot() {
     confirmClose: confirmClose(),
     updateState: updateState(),
     windowCloseCalls: testWindowCloseCount(),
+    windowHideCalls: testWindowHideCount(),
     engine: Term.nativeEngineInfo(),
     transport: Term.transportInfoJson(),
   };
@@ -222,10 +226,14 @@ function handle(msg: BridgeMsg): unknown {
     }
     case "installCloseHook": {
       installTestWindowCloseHook();
-      return { windowCloseCalls: testWindowCloseCount() };
+      return { windowCloseCalls: testWindowCloseCount(), windowHideCalls: testWindowHideCount() };
     }
     case "requestWindowClose": {
       requestWindowClose();
+      return snapshot();
+    }
+    case "quitNori": {
+      quitNori();
       return snapshot();
     }
     case "setConfig": {
@@ -374,6 +382,9 @@ function handle(msg: BridgeMsg): unknown {
     }
     case "toggleQuake":
       toggleQuakeWindow();
+      return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
+    case "toggleQuakeFromSettings":
+      toggleQuakeFromSettings();
       return { visible: quakeVisible(), status: quakeStatus(), detail: quakeStatusDetail(), bounds: quakeTargetBounds(), windows: workspaceIds() };
     case "showQuake":
       showQuakeWindow();

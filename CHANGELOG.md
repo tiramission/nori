@@ -4,6 +4,22 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.2.6] - 2027-01-01
+
+> 本版本修复桌面端五项反馈：Quake 收起按钮竞态、Quake 右上角重影关闭图标、托盘图标变黑、Quake 终端无系统背景模糊、关闭主窗口直接退出进程。
+
+### 修复
+- **设置页「收起 Quake 窗口」竞态（#46）**：点击主窗口按钮会先让 Quake 失焦并触发自动隐藏，随后 `onPress` 的可见性切换又把窗口重新呼出。新增 `toggleQuakeFromSettings()` 记录失焦自动隐藏时间戳并在 1.2s 窗口内单次消费，使这次点击保持收起，下一次点击才呼出。
+- **Quake 右上角重影关闭图标（#47）**：Quake 面板标题栏改为不透明 `surfaceAlt`，不再透出下层主窗口右上角被悬停的红色关闭按钮（此前 78% 透明度叠出淡粉底白色 X，和面板自身灰色 X 错位重叠）。
+- **托盘图标黑块（#48）**：NSH Windows 托盘把 SVG 当单色模板按任务栏文字颜色整体着色；新增彩色位图 `assets/tray.png`（128×128、透明圆角，由应用图标导出），`src/tray.ts` 改用 PNG，菜单项仍用 Lucide 线性图标。
+- **Quake 终端无系统背景模糊（#49）**：Quake 是 `panel` + `frame: "none"` 无边框窗口，DWM 窗口级 Mica 不生效；改为在材质激活时给 Quake 根视图启用 NSH 视图级 `windows={{ backdrop: { material: "blur" } }}`（HostBackdropBrush，Win11 22000+），配合终端 canvas 的 `transparentBackground` 让终端正文透出真实系统背景模糊。主窗口与次级普通窗口继续使用窗口级 Mica / Mica Alt。
+- **关闭主窗口退出进程（#50）**：`nsh.json` 改为 `application.quitMode: "explicit"` 并在启动时调用 `Application.setQuitMode("explicit")`；主窗口关闭按钮 / Alt+F4 改为隐藏到托盘，保留全部终端会话、次级窗口与 Quake 热键且不弹退出确认；托盘「退出 Nori」与更新强制退出路径继续清理全部会话与窗口并显式 `Application.quit()`，`closeWindowCleanly("main")` 在显式模式下也主动结束进程。
+
+### 测试与验证
+- `App.test.tsx`：**17 passed**，主窗口关闭用例改为验证「空闲/有前台子进程时均只隐藏到托盘、不关窗不杀任务；显式 `quitNori` 才关窗并终止会话」。
+- `DesktopFeatures.test.tsx --target windows --headless`：**3 passed**，Quake 用例新增失焦自动隐藏后设置页收起保持隐藏、再次点击重新呼出的回归断言。
+- `nsh check` 通过；`DesktopFeatures` 使用真实 Windows 宿主验证 Quake 窗口与桥接调用无回归。
+
 ## [0.2.5] - 2027-01-01
 
 > 本版本修复自绘圆角框线字符的中心线坐标错误，恢复 Rich 等工具默认圆角面板与表格边框的完整显示。

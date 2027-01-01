@@ -92,6 +92,13 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Rounded box centerline fix (#44)**: `boxdraw::arc_prims()` now shares the cell centerline coordinate system (`cx = w/2`, `cy = h/2`) used by straight lines and square corners, clamping the corner radius inside `min(w,h)/2 - t/2`; horizontal/vertical arms of `╭ ╮ ╯ ╰` connect to cell edges on the centerlines, and denser overlapping arc samples eliminate gaps to adjacent `─` / `│` cells, fixing Rich's default rounded panels and table borders.
 - **Verification**: `cargo test --lib` 90 passed / 1 ignored; new `rounded_corners_align_with_cell_centerlines` checks centerline arms, arc-to-arm overlap and gapless consecutive arc samples; decisions in ADR-041.
 
+## v0.2.6 — Desktop feedback fixes (2027-01-01)
+
+- **Quake hide race and ghost close icon (#46, #47)**: the Settings "Hide Quake window" action consumes the blur auto-hide caused by that click once, so hiding no longer bounces into a summon; the Quake pane header is opaque and no longer shows the hovered red close button of the main window underneath as a ghost X.
+- **Tray icon and Quake system backdrop blur (#48, #49)**: the tray icon is a full-color PNG bitmap instead of an SVG tinted black as a monochrome template by NSH; when a material is active the Quake root view enables view-level `windows.backdrop.material: "blur"` (HostBackdropBrush) so the terminal body reveals real system backdrop blur; normal windows keep window-level Mica / Mica Alt.
+- **Main-window close hides to tray (#50)**: `application.quitMode` is now `explicit` with `Application.setQuitMode("explicit")` at startup; the main window's X / Alt+F4 only hides to the tray and keeps sessions and the Quake hotkey alive, and only tray "Quit Nori" or forced-update exit ends the process explicitly.
+- **Verification**: `App.test.tsx` 17 passed (the main-window close case covers hide-to-tray and explicit quit), `DesktopFeatures.test.tsx --target windows --headless` 3 passed (adding the Settings hide-race regression); decisions in ADR-042.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

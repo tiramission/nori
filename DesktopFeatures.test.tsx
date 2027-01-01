@@ -192,6 +192,29 @@ test("quake panel opens as a top-anchored borderless window, toggles visibility 
   await bridge("toggleQuake", {});
   await a.wait(400);
 
+  // Regression (#46): with hide-on-blur enabled (the default), clicking the Settings
+  // button blurs Quake and auto-hides it before onPress runs. That auto-hide belongs to
+  // the "收起 Quake 窗口" click, so the Settings action must keep it hidden instead of
+  // toggling it back on; the next click summons it again.
+  await bridge("setConfig", { patch: { quakeHideOnBlur: true } });
+  const shownRace: any = await bridge("showQuake", {});
+  await a.wait(600);
+  expect(shownRace.visible).toBe(true);
+  await bridge("focusWindow", { id: "main" });
+  await a.wait(300);
+  expect(a.window("quake").state()?.visible).toBe(false);
+  const afterCollapse: any = await bridge("toggleQuakeFromSettings", {});
+  await a.wait(350);
+  expect(afterCollapse.visible).toBe(false);
+  expect(a.window("quake").state()?.visible).toBe(false);
+  const afterReopen: any = await bridge("toggleQuakeFromSettings", {});
+  await a.wait(600);
+  expect(afterReopen.visible).toBe(true);
+  expect(a.window("quake").state()?.visible).toBe(true);
+  await bridge("toggleQuake", {});
+  await a.wait(400);
+  await bridge("setConfig", { patch: { quakeHideOnBlur: false } });
+
   // Typing `exit` in the Quake shell closes the panel and resets its workspace;
   // the next invocation opens a fresh shell.
   const shown3: any = await bridge("showQuake", {});
