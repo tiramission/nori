@@ -85,6 +85,7 @@ import { collectLeaves, encodingLabel, shortCwd, transportLabel } from "./src/ty
 import { Badge, Btn, contrastText, materialColor, tip, ToolButton, withAlpha } from "./src/ui";
 import { Icon } from "./src/Icon";
 import type { IconName } from "./src/Icon";
+import { installTray } from "./src/tray";
 
 let savedWindowRef: WindowRef | null = null;
 
@@ -798,6 +799,12 @@ function MainShell(props: { winId?: string } = {}) {
     void cfg.quakeEnabled;
     void cfg.quakeHotkey;
     queueMicrotask(() => syncQuakeShortcut());
+  });
+
+  // System tray menu + single-instance lifecycle, installed once by the main window.
+  effect(() => {
+    if (winId !== "main") return;
+    return installTray();
   });
 
   // Poll OSC 52 clipboard updates emitted by terminal applications.

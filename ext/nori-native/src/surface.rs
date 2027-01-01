@@ -129,6 +129,15 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             }
         }
     });
+    // Force a repaint when the window material switches between solid and
+    // translucent: the canvas background fill is skipped or restored depending
+    // on this prop, and a prop change alone must not leave a stale opaque frame.
+    let transparent_prop = props.transparent_background;
+    effect(move || {
+        let _ = transparent_prop.get();
+        tick.update(|t| *t = t.wrapping_add(1));
+    });
+
     let canvas_w = signal(0.0_f32);
     let canvas_h = signal(0.0_f32);
     view().w_full().h_full().overflow_hidden().child(

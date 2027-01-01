@@ -6,6 +6,7 @@
   "entry": "App.tsx",
   "icon": "assets/icon.svg",
   "application": { "quitMode": "lastWindowClosed" },
+  "singleInstance": true,
   "capabilities": {
     "application": true,
     "windows": { "kinds": ["normal", "panel"], "max": 12 },
