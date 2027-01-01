@@ -171,12 +171,13 @@ function Uninstall-FixturePackage {
   }
 }
 
-function Write-E2eSpec([string]$manifestUrl, [string]$markerPath, [string]$errPath) {
+function Write-E2eSpec([string]$manifestUrl, [string]$markerPath, [string]$errPath, [string]$tracePath) {
   $spec = [ordered]@{
     manifestUrl = $manifestUrl
     autoApply = $true
     markerPath = $markerPath
     errorReportPath = $errPath
+    tracePath = $tracePath
     exitAfterMarker = $false
   }
   $dir = Join-Path $env:LOCALAPPDATA "Packages\$installedPFN\LocalCache\Roaming\Nori"
@@ -411,7 +412,8 @@ http.createServer((req, res) => {
 
     $marker = Join-Path $WorkDir "positive-marker.json"
     $err = Join-Path $WorkDir "positive-error.txt"
-    $dataDir = Write-E2eSpec "http://127.0.0.1:$Port/latest.json" $marker $err
+    $trace = Join-Path $WorkDir "positive-trace.txt"
+    $dataDir = Write-E2eSpec "http://127.0.0.1:$Port/latest.json" $marker $err $trace
     Write-Output "Wrote update E2E spec to $dataDir"
 
     $launchAt = Get-Date
@@ -465,7 +467,8 @@ http.createServer((req, res) => {
 
     $marker2 = Join-Path $WorkDir "negative-marker.json"
     $err2 = Join-Path $WorkDir "negative-error.txt"
-    $dataDir2 = Write-E2eSpec "http://127.0.0.1:$Port/latest-bad.json" $marker2 $err2
+    $trace2 = Join-Path $WorkDir "negative-trace.txt"
+    $dataDir2 = Write-E2eSpec "http://127.0.0.1:$Port/latest-bad.json" $marker2 $err2 $trace2
     Launch-PackagedApp $aumid2
     $oldMarker2 = Wait-ForCondition {
       $j = Read-JsonIfExists $marker2
@@ -480,14 +483,23 @@ http.createServer((req, res) => {
       return $null
     } 60 "updater error report for invalid MSIX"
     $stillOld = Get-InstalledFixturePackage $VersionOld
-    $allAlive = @(Get-TestNoriProcesses)
+    # Old process may be in the middle of a force-shutdown/restart cycle right after the error is
+    # written; allow up to 5s for the app (old version) to be running again before asserting.
+    $aliveAny = @()
+    $aliveSw = [Diagnostics.Stopwatch]::StartNew()
+    while ($aliveSw.Elapsed.TotalSeconds -lt 5) {
+      $aliveAny = @(Get-TestNoriProcesses)
+      if ($aliveAny.Count -gt 0) { break }
+      Start-Sleep -Milliseconds 300
+    }
+    $allAlive = @($aliveAny)
     $aliveOld = @($allAlive | Where-Object { $_.Id -eq [int]$oldMarker2.pid })
     $marker2Now = Read-JsonIfExists $marker2
     $aliveNewPid = if ($marker2Now) { @($allAlive | Where-Object { $_.Id -eq [int]$marker2Now.pid }).Count } else { 0 }
     $mentionsMsix = ($errText -match "MSIX|更新包|更新失败|0x8")
-    # After a rejected update the app may be force-closed and restarted at the old version; the contract
-    # is "error surfaced, old version intact, app usable", not necessarily the same PID.
-    $ok2 = ($mentionsMsix -and $stillOld -and (($aliveOld.Count + $aliveNewPid + $allAlive.Count) -gt 0))
+    # After a rejected update the contract is "error surfaced, old version intact, app usable";
+    # the running process may be a relaunched instance with a new PID.
+    $ok2 = ($mentionsMsix -and $stillOld -and ($allAlive.Count -gt 0))
     $diagDetail = "error report: $($errText.Substring(0, [Math]::Min(220, $errText.Length))); still installed=$($stillOld.Version); samePidAlive=$($aliveOld.Count -ge 1); anyFixtureProcesses=$($allAlive.Count); markerPid=$($oldMarker2.pid); markerNowPid=$(if ($marker2Now) { $marker2Now.pid } else { 'none' })"
     if (-not $ok2) { Collect-Diagnostics "negative-failure" }
     Add-Result "msix-invalid-package-error-not-hanging" ([bool]$ok2) $diagDetail

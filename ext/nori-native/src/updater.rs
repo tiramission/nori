@@ -42,11 +42,23 @@ struct E2eUpdateSpec {
     auto_apply: Option<bool>,
     marker_path: Option<String>,
     error_report_path: Option<String>,
+    trace_path: Option<String>,
     exit_after_marker: Option<bool>,
 }
 
 fn parse_e2e_update_spec(text: &str) -> E2eUpdateSpec {
     serde_json::from_str(text).unwrap_or_default()
+}
+
+/// Appends a diagnostic line to the optional E2E trace file so CI can inspect the MSIX update
+/// lifecycle even when the packaged process is terminated by Windows deployment.
+fn e2e_trace(msg: &str) {
+    let Some(path) = e2e_var("NORI_E2E_TRACE_PATH").filter(|s| !s.trim().is_empty()) else {
+        return;
+    };
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "[{}] {msg}", now_ms());
+    }
 }
 
 fn e2e_update_spec() -> &'static E2eUpdateSpec {
@@ -75,6 +87,7 @@ pub fn e2e_var(key: &str) -> Option<String> {
             .map(|b| if b { "1" } else { "0" }.to_string()),
         "NORI_E2E_MARKER_PATH" => spec.marker_path.clone(),
         "NORI_E2E_ERROR_REPORT_PATH" => spec.error_report_path.clone(),
+        "NORI_E2E_TRACE_PATH" => spec.trace_path.clone(),
         "NORI_E2E_EXIT_AFTER_MARKER" => spec
             .exit_after_marker
             .map(|b| if b { "1" } else { "0" }.to_string()),
@@ -1002,6 +1015,7 @@ fn set_state<F: FnOnce(&mut UpdateState)>(f: F) {
 }
 
 fn set_error(msg: &str) {
+    e2e_trace(&format!("set_error: {msg}"));
     set_state(|s| {
         s.status = "error".into();
         s.error = msg.to_string();
@@ -1175,11 +1189,20 @@ fn run_download_and_apply() -> Result<(), String> {
                 s.staged_path = dest.to_string_lossy().into_owned();
             });
             apply_msix_package_update(&dest)?;
-            // Deployment normally terminates this process before returning; if it completed
-            // without shutdown, exit cleanly so the registered restart relaunches the new build.
-            log::info!("MSIX 自更新部署返回成功，等待 700ms 后退出当前进程以触发重启");
-            std::thread::sleep(Duration::from_millis(700));
-            log::info!("MSIX 自更新进程主动退出 (pid={})", std::process::id());
+            e2e_trace("apply_msix_package_update returned Ok; waiting for OS shutdown/relaunch");
+            // Deployment normally terminates this process before returning (and the restart
+            // registration relaunches the new build). If deployment completed while this process
+            // is still alive, give Windows a short moment to shut it down; otherwise explicitly
+            // relaunch the newly installed package and exit so the update never strands the user
+            // on a closed app.
+            std::thread::sleep(Duration::from_millis(1500));
+            e2e_trace("still alive after 1500ms; invoking explicit package relaunch");
+            relaunch_current_package_after_update();
+            std::thread::sleep(Duration::from_millis(500));
+            e2e_trace(&format!(
+                "exiting old process (pid={}) after explicit relaunch",
+                std::process::id()
+            ));
             run_registered_exit_cleanup();
             std::process::exit(0);
         }
@@ -1284,10 +1307,20 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
     }
     // For non-UWP MSIX apps, RegisterApplicationRestart must be called before deployment starts
     // so Windows relaunches the app after the forced shutdown + package update.
+    e2e_trace(&format!("apply_msix start path={uri_text}"));
     unsafe {
         match RegisterApplicationRestart(PCWSTR::null(), REGISTER_APPLICATION_RESTART_FLAGS(0)) {
-            Ok(()) => log::info!("已注册 MSIX 更新后自动重启 (RegisterApplicationRestart=Ok)"),
-            Err(e) => log::warn!("注册 MSIX 更新后自动重启失败: {}", msix_error_text(&e)),
+            Ok(()) => {
+                log::info!("已注册 MSIX 更新后自动重启 (RegisterApplicationRestart=Ok)");
+                e2e_trace("RegisterApplicationRestart=Ok");
+            }
+            Err(e) => {
+                log::warn!("注册 MSIX 更新后自动重启失败: {}", msix_error_text(&e));
+                e2e_trace(&format!(
+                    "RegisterApplicationRestart=Err {}",
+                    msix_error_text(&e)
+                ));
+            }
         }
     }
 
@@ -1309,6 +1342,7 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
     let op = pm
         .AddPackageByUriAsync(&uri, &opts)
         .map_err(|e| format!("启动 MSIX 更新失败: {}", msix_error_text(&e)))?;
+    e2e_trace("AddPackageByUriAsync started");
     // ForceTargetAppShutdown asks Windows to close this very process before deployment can
     // finish. Wait with a bounded poll instead of an unbounded join: during a successful
     // update the deployment service terminates us and this loop never returns, while a
@@ -1319,12 +1353,12 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
         .unwrap_or(120_000)
         .clamp(5_000, 600_000);
     let started = Instant::now();
-    loop {
+    let final_status = loop {
         let status = op
             .Status()
             .map_err(|e| format!("查询 MSIX 更新状态失败: {}", msix_error_text(&e)))?;
         if status != AsyncStatus::Started {
-            break;
+            break status;
         }
         if started.elapsed() >= Duration::from_millis(timeout_ms) {
             return Err(format!(
@@ -1333,7 +1367,11 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
             ));
         }
         std::thread::sleep(Duration::from_millis(150));
-    }
+    };
+    e2e_trace(&format!(
+        "AddPackageByUriAsync completed: status={final_status:?} elapsedMs={}",
+        started.elapsed().as_millis()
+    ));
     let result = op
         .GetResults()
         .map_err(|e| format!("MSIX 更新被 Windows 拒绝: {}", msix_error_text(&e)))?;
@@ -1348,6 +1386,12 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
         ext as u32,
         err_text
     );
+    e2e_trace(&format!(
+        "GetResults: elapsedMs={} ext=0x{:08X} err={:?}",
+        started.elapsed().as_millis(),
+        ext as u32,
+        err_text
+    ));
     if ext < 0 || !err_text.trim().is_empty() {
         return Err(if !err_text.trim().is_empty() {
             format!("MSIX 更新失败: {}", err_text.trim())
@@ -1358,6 +1402,33 @@ fn apply_msix_package_update(msix_path: &Path) -> Result<(), String> {
     log::info!("MSIX 自更新部署已提交: {uri_text}");
     Ok(())
 }
+
+/// Launches the freshly installed package through Explorer's AppsFolder activation, which runs
+/// outside this process's package identity and therefore always resolves the new package version.
+#[cfg(windows)]
+fn relaunch_current_package_after_update() {
+    let Some(pfn) = crate::sys::package_family_name() else {
+        e2e_trace("relaunch skipped: no package family name");
+        return;
+    };
+    let aumid = format!("shell:AppsFolder\\{pfn}!App");
+    match std::process::Command::new("explorer.exe")
+        .arg(&aumid)
+        .spawn()
+    {
+        Ok(_) => {
+            log::info!("已请求重新启动更新后的 MSIX 应用: {aumid}");
+            e2e_trace(&format!("relaunch spawned: {aumid}"));
+        }
+        Err(e) => {
+            log::warn!("重新启动更新后的 MSIX 应用失败: {e}");
+            e2e_trace(&format!("relaunch spawn failed: {e}"));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn relaunch_current_package_after_update() {}
 
 #[cfg(not(windows))]
 fn apply_msix_package_update(_msix_path: &Path) -> Result<(), String> {

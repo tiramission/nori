@@ -92,6 +92,8 @@ jobs:
             C:\mt-msix-e2e\negative-error.txt
             C:\mt-msix-e2e\positive-marker.json
             C:\mt-msix-e2e\negative-marker.json
+            C:\mt-msix-e2e\positive-trace.txt
+            C:\mt-msix-e2e\negative-trace.txt
             C:\mt-msix-e2e\diagnostics\**
           if-no-files-found: ignore
           retention-days: 14
