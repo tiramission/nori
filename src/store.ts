@@ -109,7 +109,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.5",
+      version: "0.2.6",
       systemDark: true,
       backdropSupported: true,
     };
@@ -119,7 +119,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.5";
+export const appVersion = initialCs.version || "0.2.6";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -400,6 +400,8 @@ export const configNotice = signal<string>("");
 
 /** Quake-style dropdown window state (opt-in, default off). */
 export const quakeVisible = signal<boolean>(false);
+/** Timestamp of the last automatic hide-on-blur, used to disambiguate the Settings button click. */
+let quakeAutoHiddenAt = 0;
 export const quakeStatus = signal<"off" | "registering" | "registered" | "failed" | "unsupported">("off");
 export const quakeStatusDetail = signal<string>("");
 let quakeHotkeyActive = "";
@@ -487,6 +489,7 @@ export function positionQuakeWindow(): void {
 }
 
 export function showQuakeWindow(): void {
+  quakeAutoHiddenAt = 0;
   const w = ensureQuakeWindow();
   if (!w) return;
   positionQuakeWindow();
@@ -501,11 +504,40 @@ export function showQuakeWindow(): void {
   } catch { /* ignore */ }
 }
 
-export function hideQuakeWindow(): void {
+export function hideQuakeWindow(reason: "user" | "blur" = "user"): void {
+  quakeAutoHiddenAt = reason === "blur" ? Date.now() : 0;
   const w = windowRefs.get("quake");
   quakeVisible.set(false);
   if (!w) return;
   try { w.hide(); } catch { /* ignore */ }
+}
+
+/**
+ * Settings → "收起 Quake 窗口 / 测试呼出 Quake 窗口" button.
+ *
+ * Clicking the button in the main window moves focus away from Quake before
+ * onPress runs. With quakeHideOnBlur on (the default), that focus change has
+ * already auto-hidden the panel, so a plain visibility toggle would read
+ * "hidden" and show it again — the click meant to collapse Quake looked like
+ * it did nothing. If the panel was auto-hidden by this very click, consume
+ * that event and stay hidden; the next click opens Quake as expected.
+ */
+export function toggleQuakeFromSettings(): void {
+  const w = windowRefs.get("quake");
+  let visible = quakeVisible();
+  try {
+    const st = w?.state();
+    if (st) visible = st.visible;
+  } catch { /* use tracked visibility */ }
+  if (visible) {
+    hideQuakeWindow();
+    return;
+  }
+  if (quakeAutoHiddenAt && Date.now() - quakeAutoHiddenAt < 1200) {
+    quakeAutoHiddenAt = 0;
+    return;
+  }
+  showQuakeWindow();
 }
 
 export function toggleQuakeWindow(): void {
@@ -530,6 +562,7 @@ export function toggleQuakeWindow(): void {
 
 /** Close and reset the Quake panel after every shell in it exited (typing `exit`). */
 function closeQuakeAfterExit(): void {
+  quakeAutoHiddenAt = 0;
   quakeVisible.set(false);
   const w = windowRefs.get("quake");
   windowRefs.delete("quake");
@@ -1159,9 +1192,22 @@ export function launchWorkspaceTemplate(templateId: string, confirmed = false): 
   });
 }
 
-/** Ask to close the whole window, routing through the running-task confirmation. */
+/**
+ * Ask to close a window, routing through the running-task confirmation.
+ * Closing the main window hides it to the tray instead of terminating the
+ * process: sessions, secondary windows and the Quake hotkey stay alive, and
+ * only the tray's "退出 Nori" (or another explicit quit) ends the app.
+ */
 export function requestWindowClose(windowId?: string): void {
   const target = windowId ?? resolveWorkspaceId();
+  if (target === "main") {
+    if (updateState().status === "applying") {
+      closeWindowCleanly("main");
+      return;
+    }
+    hideMainWindowToTray();
+    return;
+  }
   return withWindow(target, () => {
     if (updateState().status === "applying") {
       closeWindowCleanly(target);
@@ -1452,7 +1498,9 @@ export function toggleFullscreen(): void {
 
 let registeredMainWindow: WindowRef | null = null;
 let testWindowCloseHook: (() => void) | null = null;
+let testWindowHideHook: (() => void) | null = null;
 let testWindowCloseCalls = 0;
+let testWindowHideCalls = 0;
 
 /** Remember the main window handle so global close actions work outside render context. */
 export function registerMainWindow(w: WindowRef | null): void {
@@ -1465,15 +1513,22 @@ export function registerMainWindow(w: WindowRef | null): void {
   }
 }
 
-/** Test-only hook: lets headless tests assert window-close requests without killing the app. */
+/** Test-only hook: lets headless tests assert window-close/hide requests without killing the app. */
 export function installTestWindowCloseHook(): void {
   testWindowCloseHook = () => {
     testWindowCloseCalls += 1;
+  };
+  testWindowHideHook = () => {
+    testWindowHideCalls += 1;
   };
 }
 
 export function testWindowCloseCount(): number {
   return testWindowCloseCalls;
+}
+
+export function testWindowHideCount(): number {
+  return testWindowHideCalls;
 }
 
 function WindowGetRef(id?: string) {
@@ -1509,6 +1564,7 @@ export function closeWindowCleanly(windowId?: string): void {
     windowRefs.delete(id);
     workspaces.delete(id);
   }
+  // Explicit quit (tray "退出 Nori", forced update exit): tear down every window/session.
   Term.closeAllSessions();
   if (testWindowCloseHook) {
     testWindowCloseHook();
@@ -1517,6 +1573,9 @@ export function closeWindowCleanly(windowId?: string): void {
   windowRefs.delete("main");
   const w = WindowGetRef("main");
   if (w) w.close();
+  // quitMode is "explicit" so hiding/closing windows keeps the tray app alive;
+  // this path ends the process on purpose.
+  try { Application.quit(); } catch { /* nothing left to close */ }
 }
 
 export function checkUpdatesManual(): void {
@@ -1978,6 +2037,10 @@ export function focusMainWindow(): void {
 
 /** Hide the main window to the tray while keeping Nori and its Quake hotkey alive. */
 export function hideMainWindowToTray(): void {
+  if (testWindowHideHook) {
+    testWindowHideHook();
+    return;
+  }
   const w = windowRefs.get("main") ?? registeredMainWindow ?? WindowGetRef("main");
   if (!w) return;
   try {

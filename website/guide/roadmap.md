@@ -92,6 +92,13 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **圆角框线中心线修复（#44）**：`boxdraw::arc_prims()` 改为与直线/直角一致的单元格中心线坐标系（`cx = w/2`、`cy = h/2`），圆角半径钳制在 `min(w,h)/2 - t/2` 内，四角 `╭ ╮ ╯ ╰` 的横/竖线臂在中心线与单元格边缘衔接；弧线采样加密并重叠，消除与相邻 `─` / `│` 之间的缺口，修复 Rich 默认圆角面板与表格边框断裂。
 - **验证**：`cargo test --lib` 90 passed / 1 ignored，新增 `rounded_corners_align_with_cell_centerlines` 校验中心线线臂、弧线与两臂重叠、相邻弧线采样无间隙；决策见 ADR-041。
 
+## v0.2.6 — 桌面反馈修复（2027-01-01）
+
+- **Quake 收起竞态与重影关闭图标（#46、#47）**：设置页「收起 Quake 窗口」单次消费本次点击触发的失焦自动隐藏，不再收起变呼出；Quake 面板标题栏改为不透明，不再透出下层主窗口悬停的红色关闭按钮形成重影 X。
+- **托盘图标与 Quake 系统背景模糊（#48、#49）**：托盘图标改用彩色 PNG 位图，避免 NSH 把 SVG 当单色模板染黑；Quake 根视图在材质激活时启用视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush），终端正文透出真实系统背景模糊；普通窗口继续使用窗口级 Mica / Mica Alt。
+- **关闭主窗口隐藏到托盘（#50）**：`application.quitMode` 改为 `explicit` 并在启动时调用 `Application.setQuitMode("explicit")`；主窗口 X / Alt+F4 仅隐藏到托盘并保留会话与 Quake 热键，仅托盘「退出 Nori」或强制更新退出显式结束进程。
+- **验证**：`App.test.tsx` 17 passed（主窗口关闭用例覆盖隐藏到托盘与显式退出）、`DesktopFeatures.test.tsx --target windows --headless` 3 passed（新增设置页收起竞态回归）；决策见 ADR-042。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

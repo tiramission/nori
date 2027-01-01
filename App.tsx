@@ -12,7 +12,7 @@ import {
 import { Button } from "nsh/base";
 import type { ViewRef } from "nsh";
 import type { WindowMode, WindowRef } from "nsh/desktop";
-import { Window, currentWindow } from "nsh/desktop";
+import { Application, Window, currentWindow } from "nsh/desktop";
 import { homedir } from "os";
 import { Term } from "nori-native";
 import iconSvg from "./assets/icon.svg";
@@ -827,6 +827,7 @@ function MainShell(props: { winId?: string } = {}) {
   return (
     <View
       testID="app-root"
+      windows={winId === "quake" && materialActive() ? { backdrop: { material: "blur" } } : undefined}
       onMouseEnter={() => setActiveWindowId(winId)}
       onPressDown={() => setActiveWindowId(winId)}
       onLayout={(e) => {
@@ -1004,6 +1005,9 @@ installTestBridge();
 
 // Apply saved theme appearance on boot.
 import { setColorScheme } from "nsh";
+// Closing the main window hides Nori to the tray; only an explicit quit
+// (tray "退出 Nori", forced update exit) ends the process.
+try { Application.setQuitMode("explicit"); } catch { /* non-desktop host */ }
 {
   const th = config().theme;
   if (th && th !== "system") {
@@ -1030,7 +1034,7 @@ function WindowContent(props: { winId: string }) {
         if (e.focused) setActiveWindowId(winId);
         withWindow(winId, () => windowFocused.set(!!e.focused));
         if (winId === "quake" && !e.focused && config().quakeHideOnBlur) {
-          try { if (w.state()?.visible) hideQuakeWindow(); } catch { /* ignore */ }
+          try { if (w.state()?.visible) hideQuakeWindow("blur"); } catch { /* ignore */ }
         }
       });
       w.on("modeChange", (e) => {

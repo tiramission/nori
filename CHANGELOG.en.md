@@ -7,6 +7,22 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2027-01-01
+
+> This release fixes five desktop issues: the Quake hide-button race, the ghost close icon in Quake's top-right corner, the black tray icon, missing system backdrop blur in the Quake terminal, and closing the main window quitting the process.
+
+### Fixed
+- **Settings "Hide Quake window" race (#46)**: clicking the main-window button blurred Quake and auto-hid it before `onPress` ran, and the visibility toggle then summoned it again. New `toggleQuakeFromSettings()` records the blur auto-hide timestamp and consumes it once within a 1.2 s window, so that click keeps Quake hidden and the next click opens it.
+- **Ghost close icon in Quake's top-right corner (#47)**: the Quake pane header now uses an opaque `surfaceAlt` background instead of 78% transparency, so the hovered red close button of the main window behind it no longer bleeds through as a pale-pink/white X overlapping the pane's own grey X.
+- **Black tray icon (#48)**: NSH on Windows treats SVG tray icons as monochrome templates painted in the taskbar text color. Added a full-color bitmap `assets/tray.png` (128×128, transparent rounded corners, exported from the app icon) and switched `src/tray.ts` to the PNG; menu items still use Lucide line icons.
+- **Quake terminal without system backdrop blur (#49)**: Quake is a borderless `panel` with `frame: "none"`, where window-level DWM Mica does not apply. When a material is active the Quake root view now asks for NSH's view-level `windows={{ backdrop: { material: "blur" } }}` (HostBackdropBrush, Windows 11 22000+), and the terminal canvas keeps `transparentBackground` so the terminal body reveals real desktop blur. The main and secondary normal windows keep window-level Mica / Mica Alt.
+- **Closing the main window quit the process (#50)**: `nsh.json` now sets `application.quitMode: "explicit"` and startup calls `Application.setQuitMode("explicit")`; the main window's close button / Alt+F4 hides it to the tray, keeping every terminal session, secondary window and the Quake hotkey alive without an exit prompt. Tray → Quit Nori and forced-update exit still tear down sessions/windows and call `Application.quit()` explicitly; `closeWindowCleanly("main")` also quits explicitly under the explicit mode.
+
+### Tests and verification
+- `App.test.tsx`: **17 passed**; the main-window close case now verifies that idle and active-child closes only hide to the tray without closing the window or killing tasks, and that explicit `quitNori` closes the window and terminates sessions.
+- `DesktopFeatures.test.tsx --target windows --headless`: **3 passed**; the Quake case adds a regression check that after blur auto-hide the Settings action keeps Quake hidden and a second click opens it again.
+- `nsh check` passes; `DesktopFeatures` runs on the real Windows host to confirm the Quake window and bridge calls do not regress.
+
 ## [0.2.5] - 2027-01-01
 
 > This release fixes the centerline coordinates for self-drawn rounded box-drawing characters, restoring complete rounded panels and table borders from Rich and similar tools.

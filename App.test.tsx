@@ -681,17 +681,19 @@ test("active child close confirmation modal, Ctrl+C interrupt, shell exit placeh
   await execAtPrompt(app, runSid, 'Write-Output ("AFTER_" + "RESTART_OK")', "AFTER_RESTART_OK", 25000);
 }, 150000);
 
-test("window close button flow: idle closes immediately, active child asks confirmation and Escape cancels", async () => {
+test("main window close hides to tray without killing tasks; explicit quit closes and terminates them", async () => {
   const app = sharedApp!;
   const hook = await bridge(app, "installCloseHook");
   const baseCalls = Number(hook.windowCloseCalls || 0) || 0;
+  const baseHides = Number(hook.windowHideCalls || 0) || 0;
   await resetWorkspace(app);
 
-  // Idle window: close request goes straight through to the window hook (after releasing idle sessions).
+  // Closing the idle main window hides it to the tray: no process/window close, no confirmation.
   await bridge(app, "requestWindowClose");
   await app.wait(150);
   const afterIdle = await state(app);
-  expect(Number(afterIdle.windowCloseCalls)).toBe(baseCalls + 1);
+  expect(Number(afterIdle.windowHideCalls)).toBe(baseHides + 1);
+  expect(Number(afterIdle.windowCloseCalls)).toBe(baseCalls);
   expect(app.shows("id:close-confirm-modal")).toBe(false);
 
   // Open a fresh tab/shell for the active-child part of the flow.
@@ -705,27 +707,25 @@ test("window close button flow: idle closes immediately, active child asks confi
     15000
   );
 
-  // Running child: close request must be held behind the confirmation modal.
+  // A running child does not block hiding: close-to-tray keeps the shell and its child alive,
+  // shows no "退出 Nori" confirmation, and never closes the native window.
   await execAtPrompt(app, sid, "ping -n 90 127.0.0.1");
   await waitForState(app, (st) => st.metas[sid] && st.metas[sid].hasChild === true, "ping child for window close", 15000);
   await bridge(app, "requestWindowClose");
-  await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
-  expect(app.texts("id:close-confirm-modal").join(" ")).toContain("退出 Nori");
-  await app.keyboard.press("escape");
-  await app.wait(200);
+  await app.wait(250);
   expect(app.shows("id:close-confirm-modal")).toBe(false);
-  expect(Number((await state(app)).windowCloseCalls)).toBe(baseCalls + 1);
-  expect((await state(app)).metas[sid].running).toBe(true);
+  const afterBusyHide = await state(app);
+  expect(Number(afterBusyHide.windowHideCalls)).toBe(baseHides + 2);
+  expect(Number(afterBusyHide.windowCloseCalls)).toBe(baseCalls);
+  expect(afterBusyHide.metas[sid].running).toBe(true);
 
-  // Confirming terminates child sessions and then closes the window once.
-  await bridge(app, "requestWindowClose");
-  await app.waitFor("id:close-confirm-modal", { timeout: 5000 });
-  await app.keyboard.press("enter");
+  // Only explicit quit (tray "退出 Nori") closes the app window and terminates the child session once.
+  await bridge(app, "quitNori");
   await app.wait(600);
-  const afterConfirm = await state(app);
+  const afterQuit = await state(app);
   expect(app.shows("id:close-confirm-modal")).toBe(false);
-  expect(Number(afterConfirm.windowCloseCalls)).toBe(baseCalls + 2);
-  expect(!afterConfirm.metas[sid] || !afterConfirm.metas[sid].running).toBe(true);
+  expect(Number(afterQuit.windowCloseCalls)).toBe(baseCalls + 1);
+  expect(!afterQuit.metas[sid] || !afterQuit.metas[sid].running).toBe(true);
 }, 90000);
 
 test("custom-drawn titlebar profile/tab menus, update mirror config validation and persistence", async () => {

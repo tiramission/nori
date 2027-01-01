@@ -1,11 +1,11 @@
 {
   "name": "Nori",
   "id": "io.github.tiramission.nori",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "build": 1,
   "entry": "App.tsx",
   "icon": "assets/icon.svg",
-  "application": { "quitMode": "lastWindowClosed" },
+  "application": { "quitMode": "explicit" },
   "singleInstance": true,
   "capabilities": {
     "application": true,

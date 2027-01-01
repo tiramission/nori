@@ -341,3 +341,15 @@
   - 圆弧用步长不超过 `0.35 * t` 的密集采样图元并保持相邻图元重叠，线宽 `s = t.max(1.0)`，确保低字号下无断点。
   - 新增 `rounded_corners_align_with_cell_centerlines` 单元测试，断言四个圆角的线臂位于中心线并抵达对应边缘、弧线与两臂重叠、相邻弧线采样无间隙；既有全字符越界/有效图元测试继续覆盖所有 U+2500–259F。
 - **后果与约束**：不改变非圆角框线与块元素的行为；自绘方案在任意字体和 DPI 下表现一致，后续新增框线几何必须遵循同一中心线规范并在单测中校验衔接而非只校验边界。
+
+## ADR-042 — v0.2.6 Quake 收起竞态、面板标题栏、托盘 PNG、视图级背景模糊与关闭到托盘
+
+- **状态**：Accepted（2027-01-01）
+- **背景**：v0.2.6 修复用户反馈的五个桌面问题（#46–#50）：设置页收起 Quake 无效、Quake 右上角透出主窗口关闭按钮、Windows 托盘图标变黑块、Quake 终端区域没有系统背景模糊、关闭主窗口直接结束进程。
+- **决策**：
+  - **Quake 收起竞态（#46）**：`hideQuakeWindow(reason)` 在 `reason: "blur"` 时记录 `quakeAutoHiddenAt`；设置页按钮改调 `toggleQuakeFromSettings()`：可见则隐藏；不可见且距上次失焦自动隐藏在 1.2s 内则视为本次点击的本意是收起（单次消费时间戳并保持隐藏）；否则呼出。`showQuakeWindow()` 与 `closeQuakeAfterExit()` 清空时间戳。
+  - **Quake 面板标题栏不透明（#47）**：`PaneView` 中 `resolveWorkspaceId() === "quake"` 时标题栏使用不透明 `U().surfaceAlt`，其余窗口继续使用 `materialColor(...)` 半透明标题栏。原因：Quake 为半透明无边框面板并叠在主窗口上方，78% 标题栏会透出下层主窗口被悬停的红色关闭按钮与白色 X，形成错位重影。
+  - **托盘图标改用 PNG（#48）**：NSH 0.12.0 Windows 托盘将 SVG 视为 `template` 图标并以任务栏文字颜色整体着色，导致彩色应用 SVG 变成纯黑圆角方块；新增 `assets/tray.png`（128×128、透明圆角、由应用图标高精度缩放导出），`src/tray.ts` 以 `import trayPng from "../assets/tray.png"` 传入。菜单项仍保留 Lucide SVG。
+  - **Quake 视图级系统背景模糊（#49）**：窗口级 `backdrop: "window"` 的 DWM Mica 对 `kind: "panel"` + `frame: "none"` 的 Quake 不生效（半透明处只会透出未模糊的下层窗口）。材质激活时给 Quake 的 `app-root` 视图设置 `windows={{ backdrop: { material: "blur" } }}`（NSH `WindowsBackdrop` → `CompositionBackdropBrush` + `DWMWA_USE_HOSTBACKDROPBRUSH`，Win11 22000+），配合 `TerminalSurface` 的 `transparentBackground` 让终端正文显示真实背景模糊；主窗口与次级普通窗口仍使用窗口级 Mica / Mica Alt。此决策细化了 ADR-031/ADR-040 的材质实现，不改变用户的 `windowBackdrop` 配置值。
+  - **关闭主窗口隐藏到托盘（#50）**：`nsh.json` 的 `application.quitMode` 由 `lastWindowClosed` 改为 `explicit`，并在 `App.tsx` 启动时调用 `Application.setQuitMode("explicit")` 双保险。`requestWindowClose("main")` 在非更新应用状态直接调用 `hideMainWindowToTray()`，不再弹退出确认、不关闭会话/次级窗口/Quake；托盘单击、`reopen`、`secondInstance` 仍通过 `focusMainWindow()` 显示并聚焦主窗口。`quitNori()` 与更新 `applying` 路径继续调用 `closeWindowCleanly("main")`，清理全部会话与窗口后显式 `Application.quit()`。此决策取代 ADR-034/ADR-040 中“关闭主窗口即退出进程”的旧约束。
+- **后果与约束**：关闭主窗口不再退出进程，Nori 会驻留托盘并保持终端任务与 Quake 全局热键运行，用户需通过托盘「退出 Nori」显式退出；主窗口与次级普通窗口材质保持 Mica / Mica Alt 语义，Quake 面板使用 Acrylic 风格的系统背景模糊；托盘彩色 PNG 图标与真实桌面模糊效果仍需 Windows 11 实机视觉确认，自动化测试覆盖 Quake 收起竞态、主窗口隐藏/显式退出状态机与既有回归。

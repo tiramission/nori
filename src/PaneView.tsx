@@ -34,6 +34,7 @@ import {
   profileFor,
   refreshMetas,
   requestClosePane,
+  resolveWorkspaceId,
   restartPane,
   runCommand,
   searchOpen,
@@ -515,7 +516,13 @@ export function PaneView(props: PaneProps) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          backgroundColor: materialColor(props.isFocused ? U().surfaceAlt : U().surface, props.isFocused ? 0.78 : 0.72),
+          // The Quake panel floats over other windows and uses a see-through
+          // native backdrop. Keep its header opaque: a translucent header let
+          // the main window's hovered close button show through as a second,
+          // misaligned X (issue #47). The terminal body below carries the blur.
+          backgroundColor: resolveWorkspaceId() === "quake"
+            ? U().surfaceAlt
+            : materialColor(props.isFocused ? U().surfaceAlt : U().surface, props.isFocused ? 0.78 : 0.72),
           paddingLeft: 10,
           paddingRight: 5,
           borderBottomWidth: 1,
