@@ -1,5 +1,10 @@
 # Features Guide
 
+## Font zoom and grid refit (v0.3.1)
+
+- **Zoom shortcuts:** `Ctrl+=` increases font size, `Ctrl+-` decreases it and `Ctrl+0` resets to the default 14; shortcut normalization uses NSH canonical key names (`plus` / `minus`), while historical `ctrl+equal` config values remain valid.
+- **Automatic grid refit on font changes:** after changing font size, line height or font family, the terminal immediately recalculates columns and rows from the new line height and resizes the PTY; at the 8px floor rows grow to fill the pane bottom, up to 500 rows.
+
 ## Workspace sidebar, theme hot reload and SSH (v0.3.0)
 
 - **Workspace sidebar:** main windows ≥ 860px wide show a 232px sidebar to the left of the terminal, toggled by the title-bar Sidebar button or `Ctrl+Shift+B` (`sidebarVisible` persisted). "Tabs & splits" lists every tab and its split panes for one-click switching or focusing, with a server icon and running dot on SSH panes; "Remote hosts" groups saved SSH hosts and offers quick connect and manage buttons, an empty-state "Add host" action and a warning when `ssh.exe` is missing. Settings/About, narrow windows and the Quake panel hide the sidebar automatically.

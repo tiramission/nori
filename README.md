@@ -52,6 +52,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **v0.2.0 P0 终端协议**：OSC 133 语义提示符与退出码/提示符跳转、OSC 8 超链接悬停与 `Ctrl+单击` 确认打开、DEC 1004 焦点上报与 DEC 2026 同步输出、框线/块元素矢量绘制、Auto 编码滑窗评分、NSH `windowControl` 窗口按钮与 Win11 Snap Layouts、全屏沉浸模式、OSC 52 剪贴板写入策略（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-035）。
 - **v0.2.1 多窗口与工作区模板**：按窗口隔离的工作区与 session v2（自动迁移 v1）、标签原生拖拽排序/拖入/拖出与窗口配额、命名工作区模板、设置中的「窗口与工作区」页签，以及 MSIX 自更新有界等待与重启修复（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-037）。
 - **v0.2.2 IME 候选框锚点与 Quake 下拉终端**：焦点窗格级 IME 光标锚点（内边距/DPI/多窗口前台窗口匹配）、真实 Windows target 验证的 IME 诊断接口；默认关闭的 Quake 无边框下拉终端（Ctrl+反引号 全局热键、贴顶满宽或居中、失焦隐藏、不占普通窗口配额、设置页状态徽标与测试按钮），详见 [CHANGELOG](CHANGELOG.md) 与 ADR-038。
+- **v0.3.1 字号缩放修复**：修复 `Ctrl+=` 无法放大字体（快捷键归一化为 NSH 规范键名 `plus`，兼容 `ctrl+equal` / `ctrl+=` / `ctrl+plus`）与字体缩小到 8px 后终端底部留白（字号/行高/字体族变化后重新计算并重排网格，行数上限提至 500）；详见 [CHANGELOG](CHANGELOG.md)（#60、#61）。
 - **v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1**：主窗口 ≥860px 时左侧显示可折叠工作区侧栏（标签、分屏窗格与远程主机快速导航，`Ctrl+Shift+B`，`sidebarVisible` 持久化，#56）；`themes/` 目录 JSON 主题动态注册、损坏隔离与 1.8 秒热重载，设置页支持打开目录/重新加载/导出模板/诊断列表（#55）；终端右键「导出回滚快照」返回文件名、行数与字节数 toast（#57）；基于系统 OpenSSH 的 SSH 主机簿、`~/.ssh/config` 导入、快速连接与一键 SSH 标签/分屏会话，支持 SSH 配置别名直连或 `-p/-i/user@host` 参数（#58）；详见 [CHANGELOG](CHANGELOG.md) 与 ADR-044。
 - **v0.2.7 材质可靠性与终端背景遮罩**：修复实色状态下创建过的 Quake 在切到 Mica / Mica Alt 后材质永久失效（`ensureQuakeWindow()` 始终以 `transparent: true` 创建 Quake，使其一开始就建立合成表面，实色由不透明根视图覆盖）；新增终端背景遮罩 `materialOverlayOpacity`（默认 0.5，0% 纯材质 / 100% 等同实色终端背景），材质激活时把当前主题 `terminal.background` 以 `#RRGGBBAA` 叠在材质之上，设置 → 外观与字体提供 0%–100% 快捷选项（#52）；详见 [CHANGELOG](CHANGELOG.md) 与 ADR-043。
 - **v0.2.6 桌面反馈修复**：设置页「收起 Quake 窗口」不再被失焦自动隐藏竞态反转为呼出（#46）；Quake 面板标题栏改为不透明，不再透出主窗口悬停的关闭按钮形成重影 X（#47）；托盘图标改用彩色 PNG，避免 NSH 把 SVG 当单色模板渲染成黑块（#48）；Quake 根视图启用 NSH 视图级系统背景模糊（`windows.backdrop.material: "blur"`），终端正文真正透出 Acrylic 模糊，普通窗口继续使用窗口级 Mica / Mica Alt（#49）；`quitMode` 改为 `explicit`，关闭主窗口隐藏到托盘并保留会话与 Quake 热键，仅托盘「退出 Nori」/ 强制更新退出显式结束进程（#50）；详见 [CHANGELOG](CHANGELOG.md) 与 ADR-042。
@@ -73,18 +74,19 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **产品级视觉与可访问性**：工具栏使用清晰的中文动作名（分屏 / 命令 / 搜索 / 设置 / 关于）；统一按钮、标签页、主题卡片、编码分段控件与开关的悬停、按下和键盘聚焦态；八款内置主题全部通过 WCAG AA 文字对比度校验（含 `Nori Aurora` 深色、`Nori Paper` 浅色与跟随系统）。
 - **工作台体验**：字体/字号/行距、光标样式、回滚行数、快捷键表与 JSON 编辑、工作区恢复、首次欢迎卡（键帽化快捷键提示）、关于页（版本、构建信息、开源许可、传输通道诊断、检查更新）、结构化本地日志、Shell 退出占位卡片一键重启；窄窗口（700×500）与高 DPI 下保持完整对齐。
 - **v0.3.0 工作台增强**：可折叠工作区侧栏（标签、分屏、SSH 主机与运行状态）、`themes/` 自定义主题 JSON 热加载与诊断、结构化回滚快照导出，以及基于系统 OpenSSH 的 SSH 主机簿 / `~/.ssh/config` 导入 / 快速连接 / 一键 SSH 标签与分屏会话（Phase 1，不保存密码或私钥）。
+- **v0.3.1 字号缩放与自动重排**：`Ctrl+=` 放大字体（`Ctrl+-` 缩小、`Ctrl+0` 重置），字号变化后终端网格立即按新字号重排并同步 PTY 尺寸，缩到 8px 也会填满窗格底部。
 - **可靠的签名自更新与自定义镜像**：更新请求显式接入系统原生 TLS 后端（Windows SChannel），修复「未配置 TLS 后端」导致检查更新失败的问题；关于页可配置自定义 GitHub 镜像（`https://` 前缀如 `https://ghproxy.net/`、含 `{url}` 的模板，或完整 `latest.json` 地址），检查更新与下载资产按「官方源 → 自定义镜像 → 官网镜像」依次尝试，非法地址拒绝保存，所有来源仍须通过 Ed25519 清单签名与 SHA-256 校验。
 - **资源管理器集成**：目录与背景右键“在此处打开 Nori”（`HKCU\Software\Classes\...`，免管理员；安装版自动写入，绿色版可在设置一键开关）。
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.3.0）：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.3.1）：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.3.0-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.3.0-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.3.0-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.3.1-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.3.1-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.3.1-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -95,13 +97,13 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.3.0-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.3.1-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.3.0-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.3.1-windows-x86_64.msix
   ```
 
 > **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.2.0`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
@@ -157,7 +159,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml
 cargo clippy --manifest-path ext/nori-native/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path ext/nori-native/Cargo.toml --all -- --check
 
-# 无头 TSX 端到端集成测试（17 个场景：PTY/管道会话、横纵分屏拖拽、VT、IME 桥、粘贴保护、关闭确认、菜单与方向键、终端跨行拖拽选区、窗口背景材质、镜像持久化、命令面板、吞吐、布局、字体选择与图标）
+# 无头 TSX 端到端集成测试（18 个场景：PTY/管道会话、横纵分屏拖拽、VT、IME 桥、粘贴保护、关闭确认、菜单与方向键、终端跨行拖拽选区、窗口背景材质、镜像持久化、命令面板、吞吐、布局、字体选择与图标、字号缩放与网格重排）
 $env:NSH_RUSTC_CACHE = "0"
 nsh test App.test.tsx --headless --reporter default
 
@@ -173,7 +175,7 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.3.0 -Build 1 `
+  -Version 0.3.1 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -183,16 +185,16 @@ nsh build
 ### 本地端到端自更新测试
 
 ```powershell
-# 使用 0.1.11 与本地 0.3.0 便携包（-Version010 0.1.11 -Version011 0.3.0），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 使用 0.1.11 与本地 0.3.1 便携包（-Version010 0.1.11 -Version011 0.3.1），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
 # 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.3.0
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.3.1
 ```
 
 ## 仓库结构
 
 ```text
 App.tsx                       入口挂载与顶层布局（标题栏 / 标签栏 / 状态栏 / 空态 / 错误兜底）
-App.test.tsx                  17 个端到端无头集成测试
+App.test.tsx                  18 个端到端无头集成测试
 NativeShot.test.tsx           离屏真实 Win32 Direct2D 截图与全屏 TUI 验证测试
 src/
   ui.tsx                      设计系统原语（按钮、图标按钮、徽标、键帽、开关、对比度工具）
@@ -235,7 +237,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`）：PR（仅 `base=main`、非 draft，新提交自动取消旧运行）与 `main` push 先由轻量 `changes` job 按改动路径分类。仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才并行运行 `windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）与 `windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）。各 Windows job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时）；PR 只读缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入，`workflow_dispatch` 可强制运行全部 job。`release-cache.yml` 独立负责在依赖/打包/发布工作流变更 push 到 `main` 或手动触发时预热 release runner 缓存，PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.3.0 已知限制（如实披露）
+## v0.3.1 已知限制（如实披露）
 
 - **SSH Phase 1 依赖系统 OpenSSH 客户端**：Nori 不内嵌 SSH 协议栈也不捆绑 `ssh.exe`；需在 Windows「设置 → 应用 → 可选功能」启用「OpenSSH 客户端」（Windows 10 1809+ 自带）。认证、主机指纹校验、2FA 与 ProxyJump 全部由 OpenSSH 与 `~/.ssh/config` 处理，Nori 只保存主机记录与启动参数。SFTP 文件管理、端口转发 UI、内置密钥生成与 SSH 专用状态栏不在 Phase 1 范围。本机 `condrv` 不可用走管道回退时 `ssh.exe` 不会分配伪终端；真实 ConPTY 主机不受影响。
 - **自定义主题范围**：仅监听配置同级 `themes/` 目录的顶层 `*.json`（不递归），后台每 1.8 秒比对一次指纹，修改保存后最多约 2 秒生效；主题格式限于 Nori 调色板字段，不改变终端布局、字体或图标。

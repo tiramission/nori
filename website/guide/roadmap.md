@@ -114,6 +114,12 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **SSH 主机管理与一键会话（#58，系统 OpenSSH Phase 1）**：基于 Windows 可选功能「OpenSSH 客户端」（`ssh.exe`）的主机簿，最多 64 台主机，字段含名称、主机、用户、端口、私钥、SSH 配置别名、分组与备注；支持直连参数 `[-p 端口] [-i 私钥] [user@]host` 或 `~/.ssh/config` 别名模式，导入 `~/.ssh/config` 静态 `Host` 块，快速连接支持 `ssh://`/IPv6/端口校验，一键打开 SSH 标签或分屏（服务器图标与 `主机 · SSH · target` 标签，会话恢复保留 SSH 语义，重启菜单显示「重新连接 SSH」），另提供打开 `.ssh` 目录与复制公钥；不保存密码、口令或私钥。Phase 2 规划 SFTP、端口转发 UI、密钥生成与 SSH 专用状态栏。
 - **修复与验证**：修复 `PopupMenuHost` 键盘绑定 effect 误订阅 tabs/config 导致后台刷新重置高亮的问题；Rust 单测 99 passed / 1 ignored，`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed；真实 Windows 11 宿主验证侧栏、主题热加载与损坏隔离/删除回退、真实 `ssh.exe` 一键 SSH 标签、导出 toast 与 Mica 回归；决策见 ADR-044。
 
+## v0.3.1 — 字号缩放与网格重排修复（2027-01-02）
+
+- **`Ctrl+=` 无法放大字体（#60）**：`App.tsx` 的快捷键归一化曾把 `=` 映射成 NSH `keymap` 不识别的 `equal`，导致默认 `zoomIn` 绑定被静默忽略；现统一映射为规范键名 `plus`，并兼容旧配置的 `ctrl+equal` / `ctrl+=` / `ctrl+plus` 写法。
+- **字体缩小后终端内容无法到达底部（#61）**：`PaneView` 在字号、行高或字体族变化后按新字号计算期望行高并调用 `fitGrid()` 重排网格（立即一次 + 画布重绘实测单元格宽度后一次），行数上限由 200 提高到 500；8px 最小字号下网格行数自动填满窗格底部并同步 PTY resize。
+- **验证**：`App.test.tsx` 新增回归用例（模拟 `Ctrl+=` 验证字号 +1 与落盘，8px 下校验行数与窗格可用高度匹配且底部余量小于一行），`App.test.tsx` 18 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`cargo test` 99 passed / 1 ignored；真实 Windows 11 build 26300 宿主验证 8px 下网格由 118×36 自动重排为 207×65 并截图核对底部填满。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

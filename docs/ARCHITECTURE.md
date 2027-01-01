@@ -127,11 +127,16 @@ ext/nori-native/src/
 ## 验证与测试策略
 
 - **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、窗口背景材质归一化与旧字段兼容、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码（含 Windows `\\?\` verbatim 路径与 `\\?\UNC\` 回归）、OSC 133 提示符标记与裁剪/reflow、OSC 8 链接与协议校验、DEC 1004/2026、`boxdraw.rs` 几何图元、Auto 编码滑窗评分、OSC 52 策略与粘贴预览格式化。
-- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化与终端跨行拖拽选区，共 **17 个**端到端用例。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化、终端跨行拖拽选区与字号缩放/网格重排，共 **18 个**端到端用例。
 - **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
+
+## v0.3.1 字号缩放与网格重排修复
+
+- **快捷键归一化（`App.tsx`）**：`normalizeKeymapStroke()` 将 `=`/`+`/`equal`/`plus` 统一映射为 NSH `keymap` 规范键名 `plus`，`-`/`minus` 映射 `minus`，`esc` 映射 `escape`，既兼容旧配置又让默认 `zoomIn` 真正注册生效。
+- **字号变化后重排网格（`src/PaneView.tsx`）**：`cellSize()` 按当前配置字号与行高计算期望行高，仅当原生 `Term.cellMetricsJson()` 的行高与之匹配时才采用其实测单元格宽度，否则以 `fontSize * 0.6` 估算，避免画布尚未重绘时沿用旧行高；字号/行高/字体族/全屏变化 effect 在 0ms 与 80ms 各调用一次 `fitGrid()`（首次用精确行高立即重排，80ms 后在画布重绘得出新实测 cellWidth 再校正列数），并刷新分页原点与按需 IME 锚点；`fitGrid()` 行数上限由 200 提高到 500。`App.test.tsx` 新增回归用例覆盖 `Ctrl+=` 放大与 8px 网格铺底。
 
 ## v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1
 

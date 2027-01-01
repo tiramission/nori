@@ -7,6 +7,19 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2027-01-02
+
+> This release fixes two font-zoom bugs: `Ctrl+=` could not increase the font size, and shrinking the font left blank space at the bottom because the terminal grid was not refitted.
+
+### Fixed
+- **`Ctrl+=` did not increase the font size (#60)**: `App.tsx` normalized `=` to `equal`, which NSH's `keymap` does not recognize; `keymap.label/bind("ctrl+equal")` threw and was silently ignored, so the default `zoomIn` binding was never registered. It now maps to NSH's canonical key name `plus` and keeps accepting historical `ctrl+equal` / `ctrl+=` / `ctrl+plus` spellings in config. `Ctrl+=` increases the font size by 1 and persists it.
+- **Terminal content did not reach the bottom after shrinking the font (#61)**: `PaneView` now recomputes line height and calls `fitGrid()` after font size, line height or font family changes (once immediately and once after the canvas repaints measured cell metrics), and derives the expected line height from the configured size and multiplier so stale canvas metrics cannot keep the old row count. At the 8px floor the row count grows to fill the pane bottom and the PTY is resized in sync; the row clamp was raised from 200 to 500 for very large windows with tiny fonts.
+
+### Tests & verification
+- New `App.test.tsx` end-to-end regression: simulates `Ctrl+=` and checks font size +1 and disk persistence; sets 8px and checks rows grow, match the expected count from the pane's usable height and leave less than one row of unused height at the bottom; `App.test.tsx` **18 passed**.
+- `cargo test` **99 passed / 0 failed / 1 ignored**; `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `nsh check` pass; `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx --target windows --headless` 3 passed.
+- Verified on a real Windows 11 build 26300 host (`nsh run . -v` + file bridge) that at 8px the grid refits from 118×36 to 207×65 and fills the terminal bottom, with screenshot inspection; `Ctrl+=` zoom is covered by the NSH keyboard-event regression test; website `npm --prefix website run build` and `node scripts/check-links.mjs` pass.
+
 ## [0.3.0] - 2027-01-02
 
 > First milestone of v0.3.x: adds a workspace sidebar, hot-reloaded custom themes, richer scrollback snapshot export, and SSH host management with one-click sessions via the system OpenSSH client (Phase 1).

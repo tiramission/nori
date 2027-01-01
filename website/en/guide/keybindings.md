@@ -22,8 +22,8 @@ Nori ships 23 default keybindings stored in `config.json` under `keybindings`. A
 | `focusUp` | `Alt+Up` | Move focus to the pane above |
 | `focusDown` | `Alt+Down` | Move focus to the pane below |
 | `settings` | `Ctrl+Alt+S` | Open the Settings center |
-| `zoomIn` | `Ctrl+Equal` | Increase font size |
-| `zoomOut` | `Ctrl+Minus` | Decrease font size |
+| `zoomIn` | `Ctrl+=` | Increase font size |
+| `zoomOut` | `Ctrl+-` | Decrease font size |
 | `zoomReset` | `Ctrl+0` | Reset font size to default (14) |
 | `toggleFullscreen` | `Alt+Enter` | Toggle window fullscreen (`Esc` or the top-right button exits while fullscreen) |
 | `previousPrompt` | `Ctrl+Shift+Up` | Jump to previous OSC 133 prompt |
