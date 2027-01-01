@@ -63,6 +63,9 @@ fn default_opacity() -> f32 {
 fn default_window_backdrop() -> String {
     "solid".into()
 }
+fn default_material_overlay_opacity() -> f32 {
+    0.5
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -162,6 +165,11 @@ pub struct AppConfig {
     /// (Windows 11 build 22621+ system backdrops through NSH's `backdrop` attribute).
     #[serde(default = "default_window_backdrop")]
     pub window_backdrop: String,
+    /// Opacity (0.0–1.0) of the theme's terminal background color layered over the
+    /// window material while it is active. `0.0` = pure material, `1.0` = opaque
+    /// terminal background (readability layer, default 0.5).
+    #[serde(default = "default_material_overlay_opacity")]
+    pub material_overlay_opacity: f32,
     /// OSC 52 clipboard write policy: `"allow"` (default, compatible) or `"deny"`.
     #[serde(default = "default_clipboard_write")]
     pub clipboard_write: String,
@@ -252,6 +260,7 @@ impl AppConfig {
             update_mirror_url: String::new(),
             window_opacity: default_opacity(),
             window_backdrop: default_window_backdrop(),
+            material_overlay_opacity: default_material_overlay_opacity(),
             clipboard_write: default_clipboard_write(),
             keybindings: default_keybindings(),
             max_windows: default_max_windows(),
@@ -287,6 +296,10 @@ impl AppConfig {
             _ => "solid",
         }
         .into();
+        if !self.material_overlay_opacity.is_finite() {
+            self.material_overlay_opacity = default_material_overlay_opacity();
+        }
+        self.material_overlay_opacity = self.material_overlay_opacity.clamp(0.0, 1.0);
         self.clipboard_write = match self.clipboard_write.trim().to_ascii_lowercase().as_str() {
             "deny" | "off" | "block" | "false" => "deny",
             _ => "allow",
@@ -769,6 +782,36 @@ mod tests {
             cfg.window_backdrop = raw.into();
             cfg.sanitize();
             assert_eq!(cfg.window_backdrop, want, "input {raw:?}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn material_overlay_opacity_defaults_clamps_and_serializes_camel_case() {
+        let dir = std::env::temp_dir().join(format!("nori-cfg-overlay-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+
+        // Older config.json without the field loads with the readable 50% default.
+        fs::write(&p, r#"{"windowBackdrop": "mica"}"#).unwrap();
+        let r = load_from_file(&p, sample_profiles());
+        assert_eq!(r.warning, None);
+        assert_eq!(r.config.material_overlay_opacity, 0.5);
+        let raw = serde_json::to_value(&r.config).unwrap();
+        assert_eq!(raw["materialOverlayOpacity"], serde_json::json!(0.5));
+
+        let mut cfg = AppConfig::with_profiles(sample_profiles());
+        for (raw, want) in [
+            (f32::NAN, 0.5),
+            (-0.4, 0.0),
+            (0.25, 0.25),
+            (0.75, 0.75),
+            (2.5, 1.0),
+        ] {
+            cfg.material_overlay_opacity = raw;
+            cfg.sanitize();
+            assert_eq!(cfg.material_overlay_opacity, want, "input {raw:?}");
         }
         let _ = fs::remove_dir_all(&dir);
     }

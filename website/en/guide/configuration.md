@@ -44,7 +44,8 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `autoCheckUpdates` | boolean | `true` | Check GitHub Releases `latest.json` once in background after startup |
 | `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
 | `updateMirrorUrl` | string | `""` | Optional custom GitHub mirror: `https://` prefix (e.g. `https://ghproxy.net/`), a template containing `{url}`, or a full `latest.json` URL; empty uses official sources only. Editable on the About page; invalid values are rejected on save |
-| `windowBackdrop` | string | `"solid"` | Window backdrop material: `"solid"` (default), `"mica"` (Windows 11 Mica) or `"mica-alt"` (Mica Alt). NSH 0.12.0 has no numeric whole-window alpha, only system materials; a material applies globally across the whole window including the terminal body (cards, menus and dialogs stay solid); requires Windows 11 build 22621+ and falls back to `solid` on older builds. Switchable in Settings → Appearance & Fonts |
+| `windowBackdrop` | string | `"solid"` | Window backdrop material: `"solid"` (default), `"mica"` (Windows 11 Mica, desktop-wallpaper material with lighter tint) or `"mica-alt"` (Mica Alt, stronger tabbed-layer tint). NSH 0.12.0 has no numeric whole-window alpha, only system materials; main and secondary normal windows apply the material across the whole window including the terminal body, the Quake panel uses system backdrop blur, and cards, menus and dialogs stay solid; requires Windows 11 build 22621+ and falls back to `solid` on older builds. Switchable in Settings → Appearance & Fonts |
+| `materialOverlayOpacity` | number | `0.5` | Terminal background overlay opacity (0–1, clamped): while a material is active, the current theme's terminal background is layered onto the material at this opacity to keep text readable over busy wallpapers; `0` is pure material and `1` makes the terminal body match the solid theme background. Affects only the terminal body — title bar, status bar and Settings keep the plain material; ignored in `solid` mode. Settings → Appearance & Fonts offers 0% / 25% / 50% / 75% / 100% presets |
 | `windowOpacity` | number | `1` | Legacy compatibility field; NSH 0.12.0 has no numeric whole-window alpha dimming API and Nori no longer uses it to control the window |
 | `maxWindows` | number | `8` | Maximum number of normal windows (2–12, matching `windows.max: 12` in `nsh.json`); the Quake window does not count toward this quota |
 | `workspaceTemplates` | object[] | `[]` | Named workspace templates: at most 32 templates, 16 tabs per template, 1–16 panes per tab; entries include `id`, `name`, `tabs` (`profileId`/`cwd`/`panes`/`direction` `"column"` or `"row"`), also editable in Settings -> Windows & Workspaces |
@@ -92,6 +93,7 @@ Each item in `profiles` supports:
   "updateChannel": "stable",
   "updateMirrorUrl": "",
   "windowBackdrop": "solid",
+  "materialOverlayOpacity": 0.5,
   "windowOpacity": 1,
   "profiles": [
     {

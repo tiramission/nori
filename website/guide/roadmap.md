@@ -99,6 +99,13 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **关闭主窗口隐藏到托盘（#50）**：`application.quitMode` 改为 `explicit` 并在启动时调用 `Application.setQuitMode("explicit")`；主窗口 X / Alt+F4 仅隐藏到托盘并保留会话与 Quake 热键，仅托盘「退出 Nori」或强制更新退出显式结束进程。
 - **验证**：`App.test.tsx` 17 passed（主窗口关闭用例覆盖隐藏到托盘与显式退出）、`DesktopFeatures.test.tsx --target windows --headless` 3 passed（新增设置页收起竞态回归）；决策见 ADR-042。
 
+## v0.2.7 — 材质可靠性与终端背景遮罩（2027-01-01）
+
+- **Quake 材质永久失效修复（#52）**：NSH 0.12.0 仅在窗口创建时决定是否建立 WUC 合成表面，`panel` 类的 Quake 在实色状态下创建后 `see_through=false`，之后切到 Mica / Mica Alt 只更新 DWM 属性，视图级 blur 永远不生效；`ensureQuakeWindow()` 现在始终以 `transparent: true` 创建 Quake，实色由不透明根视图覆盖，材质由系统模糊 + 遮罩叠加，实色下打开过的 Quake 切材质后立即恢复模糊。
+- **终端背景遮罩（`materialOverlayOpacity`）**：材质激活时终端正文按 0–1 不透明度叠加当前主题 `terminal.background`（默认 0.5），解决纯材质下壁纸杂乱导致文字可读性差的问题；设置 → 外观与字体新增 0% / 25% / 50% / 75% / 100% 选项，Rust `AppConfig` 负责默认值、范围钳制与非有限值回退。
+- **Mica 与 Mica Alt**：Mica 以桌面壁纸取色、着色更轻；Mica Alt（WinUI 的 Tabbed 变体）叠加更强着色，用于带标签页层次的窗口，Nori 中表现为更浓的材质底色；Quake 统一使用视图级系统背景模糊。
+- **验证**：真实 Windows 11 build 26300 逐像素验证（实色下 Quake `#0B1020` 不透明；切 Mica 后 `#0F1420` 带模糊；主窗口 Mica + 50% 遮罩 `#121923` = 0.5×`#0B1020` + 0.5×`#1A2226`；0% 为 `#1A2226`；100% 为 `#0B1020`）；`cargo test` 91 passed / 1 ignored、`App.test.tsx` 等自动化测试全部通过；决策见 ADR-043。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

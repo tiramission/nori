@@ -29,6 +29,7 @@ import {
   windowFocused,
   windowFullScreen,
   materialActive,
+  materialOverlayOpacity,
   metas,
   pasteClipboard,
   profileFor,
@@ -686,7 +687,12 @@ export function PaneView(props: PaneProps) {
         style={{
           flex: 1,
           position: "relative",
-          backgroundColor: materialActive() ? "transparent" : C().background,
+          // Material mode keeps the window backdrop visible, but layers the
+          // theme's terminal background over it at the user-configured opacity
+          // so text stays readable on busy wallpapers (0% = pure material).
+          backgroundColor: materialActive()
+            ? (materialOverlayOpacity() > 0 ? withAlpha(C().background, materialOverlayOpacity()) : "transparent")
+            : C().background,
           overflow: "hidden",
           paddingLeft: TERM_PAD_L,
           paddingRight: TERM_PAD_R,

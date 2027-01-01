@@ -7,6 +7,24 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7] - 2027-01-01
+
+> This release fixes Quake permanently losing its material after being created in solid mode and adds a terminal background overlay so a material and a terminal background color can be configured together for readability over busy wallpapers.
+
+### Fixed
+- **Quake material permanently broken (#52)**: NSH 0.12.0 decides whether to create the WUC composition surface only once inside `Window.open()` (`composed = compose_normal || see_through`), and `panel` windows never take `compose_normal`. A Quake created while `windowBackdrop=solid` therefore has `see_through=false`; switching to Mica / Mica Alt later only updates DWM attributes without recreating the composition surface, so the view-level `windows.backdrop.material: "blur"` never takes effect (real-host pixel sampling showed the terminal area stuck at opaque `#FFFFFF`). `ensureQuakeWindow()` now always opens Quake with `transparent: true`, so the composition surface exists from creation; solid mode covers it with the opaque root view, and material mode layers system backdrop blur plus the terminal overlay. A Quake opened in solid mode shows blur immediately after switching to a material, without restarting or recreating the window.
+- **Material descriptions and copy**: Settings and docs now clearly distinguish Mica (desktop-wallpaper mica · lighter tint) from Mica Alt (tabbed-layer mica · stronger tint, WinUI's Tabbed variant); the Settings subtitle notes that the Quake panel uses system backdrop blur.
+
+### Added
+- **Terminal background overlay (`materialOverlayOpacity`)**: while a material is active, the terminal body container layers the active theme's `terminal.background` as `#RRGGBBAA` over the material at the chosen opacity, fixing poor readability when the wallpaper is busy with pure material: `0%` is pure material, `100%` equals the solid terminal background, default `50%`. It affects only the terminal body (shared by the main window and Quake); title bar, status bar, Settings and cards keep plain material or solid colors; ignored in `solid` mode.
+- **Settings "Terminal background overlay" options**: Settings → Appearance & Fonts adds `0% pure material / 25% / 50% / 75% / 100% solid` presets below the window backdrop material, applied immediately and persisted to `config.json`; disabled in solid mode or when the system lacks material support. Rust `AppConfig` adds `material_overlay_opacity: f32` (default 0.5, `sanitize()` clamps to 0.0–1.0 and falls back to 0.5 for non-finite values), with the TS `materialOverlayOpacity` computed clamping likewise.
+- **Test bridge and diagnostics**: `testBridge` `materialState` and `setConfig` now return `overlayOpacity` and `terminalBg` so automated tests and the real host can read the current material and overlay state.
+
+### Tests and verification
+- Rust (`ext/nori-native`): `cargo test` **91 passed / 0 failed / 1 ignored** (including the new `material_overlay_opacity_defaults_clamps_and_serializes_camel_case`: missing legacy field defaults to 0.5, camelCase `materialOverlayOpacity` serialization, NaN→0.5, -0.4→0, 2.5→1); `cargo clippy --all-targets -- -D warnings` passes.
+- `nsh check` passes; `App.test.tsx --headless`: **17 passed** (the window backdrop case adds `materialOverlayOpacity` default, 0%/100%/50% Settings persistence and exact normalized `#rrggbbaa` `term-input-*` background assertions); `WorkspaceFeatures.test.tsx`: **3 passed**; `DesktopFeatures.test.tsx --target windows --headless`: **3 passed**.
+- Pixel-level checks on real Windows 11 (build 26300, NSH 0.12.0): in dark Nori Aurora solid mode a created Quake had an opaque `#0B1020` terminal area; after switching Settings to Mica and reopening the same Quake it measured about `#0F1420` with visible desktop backdrop blur (previously `#FFFFFF`); the main window under Mica with 50% overlay measured `#121923`, exactly 0.5 × `#0B1020` + 0.5 × Mica `#1A2226`; 0% measured `#1A2226`, 100% measured `#0B1020`; switching back to solid gave an opaque `#0B1020` Quake; `config.json` persisted `materialOverlayOpacity`.
+
 ## [0.2.6] - 2027-01-01
 
 > This release fixes five desktop issues: the Quake hide-button race, the ghost close icon in Quake's top-right corner, the black tray icon, missing system backdrop blur in the Quake terminal, and closing the main window quitting the process.

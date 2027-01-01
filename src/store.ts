@@ -93,6 +93,7 @@ function loadInitialConfig(): ConfigState {
       updateMirrorUrl: "",
       windowOpacity: 1.0,
       windowBackdrop: "solid",
+      materialOverlayOpacity: 0.5,
       clipboardWrite: "allow",
       keybindings: { ...DEFAULT_KEYBINDINGS },
       maxWindows: 8,
@@ -109,7 +110,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.2.6",
+      version: "0.2.7",
       systemDark: true,
       backdropSupported: true,
     };
@@ -119,7 +120,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.2.6";
+export const appVersion = initialCs.version || "0.2.7";
 
 let allPalettesCache: Palette[] | null = null;
 export function allPalettes(): Palette[] {
@@ -175,6 +176,11 @@ const initialBackdropAttr = targetWindowBackdropAttr(initialCs);
 export const windowBackdropAttr = signal<WindowBackdropAttr>(initialBackdropAttr);
 /** True while translucent material surfaces are shown. */
 export const materialActive = signal<boolean>(initialBackdropAttr !== "none");
+/** Opacity (0–1) of the theme terminal background layered over the material; default 0.5. */
+export const materialOverlayOpacity = computed<number>(() => {
+  const n = Number(config().materialOverlayOpacity);
+  return Number.isFinite(n) ? clamp(n, 0, 1) : 0.5;
+});
 let backdropTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Push the current backdrop attribute to every open native window, so
@@ -467,6 +473,11 @@ function ensureQuakeWindow(): WindowRef | null {
       maximizable: false,
       taskbar: false,
       activate: true,
+      // NSH only creates the DWM composition surface when the window opens:
+      // `panel` windows are not composed by default, so a Quake created while
+      // the material setting is "solid" could never show a backdrop added later.
+      // Always opt into composition; the opaque root View covers it in solid mode.
+      transparent: true,
       defaultPosition: { x: b.x, y: b.y },
       defaultSize: { width: b.width, height: b.height },
       backdrop: windowBackdropAttr(),

@@ -71,7 +71,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_
 
 从 0.2.x 开始，所有功能、修复、调研和发布准备都先用 issue 跟踪，再由分支与 Pull Request 合入 `main`，不直接向 `main` 推送功能提交。
 
-- **里程碑**：`v0.2.0`（终端兼容性与输入质量）、`v0.2.1`（工作区、多窗口与更新验证）、`v0.2.2`（输入细节与 Quake）、`v0.2.3`（Sixel/Kitty 与连字条件项）、`v0.2.4`（Quake 与全局材质修复、托盘单实例、更新说明 Markdown）、`v0.2.5`（圆角框线字符中心线修复）、`v0.2.6`（Quake 收起竞态/标题栏/托盘 PNG/视图级背景模糊/关闭到托盘）。每个里程碑有 `[Tracking]` issue 汇总范围与发布出口。
+- **里程碑**：`v0.2.0`（终端兼容性与输入质量）、`v0.2.1`（工作区、多窗口与更新验证）、`v0.2.2`（输入细节与 Quake）、`v0.2.3`（Sixel/Kitty 与连字条件项）、`v0.2.4`（Quake 与全局材质修复、托盘单实例、更新说明 Markdown）、`v0.2.5`（圆角框线字符中心线修复）、`v0.2.6`（Quake 收起竞态/标题栏/托盘 PNG/视图级背景模糊/关闭到托盘）、`v0.2.7`（Quake 始终合成修复材质永久失效 + 终端背景遮罩）。每个里程碑有 `[Tracking]` issue 汇总范围与发布出口。
 - **标签**：优先级 `p0` / `p1` / `p2`，领域 `terminal` / `workspace` / `input` / `ci` / `docs` / `security`，类型沿用 `bug` / `enhancement` / `documentation`，调研加 `spike`。新 issue 请从模板创建并挂到对应里程碑。
 - **分支命名**：`feat/<issue或主题>`、`fix/<issue或主题>`、`docs/<主题>`、`chore/<主题>`；一个分支只做一件事，必要时在分支内小步提交。
 - **提交 PR**：PR 模板必须填写概述、`Closes #N`（或 `Refs #N`）与验证结果；需要关闭的 issue 在 PR 合并后自动关闭。PR 通过 `windows-rust` 与 `windows-nsh` 两个必需状态检查后合并，合并后自动删除 head branch。

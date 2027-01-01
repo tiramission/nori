@@ -51,15 +51,22 @@
 - **#49 Quake 终端无系统背景模糊**：Quake（`panel` + `frame: "none"`）窗口级 Mica 不生效，材质激活时给 Quake 根视图启用视图级 `windows={{ backdrop: { material: "blur" } }}`（HostBackdropBrush），配合 `TerminalSurface` 透明背景显示真实模糊；主窗口与次级普通窗口保持窗口级 Mica / Mica Alt。
 - **#50 关闭主窗口直接退出进程**：`nsh.json` 的 `application.quitMode` 改为 `explicit`，启动时调用 `Application.setQuitMode("explicit")`；主窗口关闭/Alt+F4 改为隐藏到托盘，保留全部会话、次级窗口与 Quake 热键且不弹退出确认；托盘「退出 Nori」与更新强制退出路径继续清理全部会话/窗口并显式 `Application.quit()`。
 - **发布验收**：PR #51（`https://github.com/tiramission/nori/pull/51`）CI 全绿（run `53149888467`：`windows-rust`、`windows-nsh-check`、`windows-nsh-test` 与聚合 `windows-nsh`）后 squash 合并为 `e2e6635`，Issue #46–#50 全部自动关闭；annotated tag `v0.2.6` 的 Release 工作流 run `53150980923` 成功，`gh release view v0.2.6` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.2.6-setup.exe`、`Nori-0.2.6-windows-x86_64.msix`、`Nori-0.2.6-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；线上 `latest.json` 解析版本 `0.2.6`；Pages run `53152172030` 部署成功且官网导航/roadmap 已含 v0.2.6。
-## 本地验证（0.2.1–0.2.6）
 
-- Rust（`ext/nori-native`）：`cargo test --lib` **90 passed / 0 failed / 1 ignored**（含 v0.2.5 圆角框线中心线单测）；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
+## 里程碑：v0.2.7 材质可靠性与终端背景遮罩（待发布）
+
+- 通过 GitHub Issue #52 与 PR 推进；ADR-043 记录本轮决策。
+- **#52 Quake 材质永久失效修复**：NSH 0.12.0 `app_window::open()` 只在创建窗口时计算 `composed = compose_normal || see_through`，`panel` 类 Quake 不参与 `compose_normal`；在 `windowBackdrop=solid` 时创建的 Quake `see_through=false`，之后切到 Mica / Mica Alt 只更新 DWM 属性而不重建 WUC 合成表面，视图级 `windows.backdrop.material: "blur"` 永远不生效（真实 Windows 11 build 26300 实测终端区停在 `#FFFFFF`）。`ensureQuakeWindow()` 的 `Window.open(...)` 现在始终传 `transparent: true`，实色由不透明根视图 `ui().bg` 覆盖，材质模式由系统背景模糊 + 终端遮罩叠加。
+- **#52 终端背景遮罩（`materialOverlayOpacity`）**：Rust `AppConfig` 新增 `material_overlay_opacity: f32`（默认 0.5，`sanitize()` 钳制到 0.0–1.0、非有限值回退 0.5，camelCase 序列化为 `materialOverlayOpacity`），新增单测 `material_overlay_opacity_defaults_clamps_and_serializes_camel_case`；TS 侧 `materialOverlayOpacity` computed 同步钳制。材质激活时 `PaneView` 的 `term-input-*` 容器以 `#RRGGBBAA` 叠加当前主题 `terminal.background`（0% 纯材质、100% 等同实色终端背景，默认 50%），`TerminalSurface` 透明画布不变；设置 → 外观与字体新增「终端背景遮罩」0% / 25% / 50% / 75% / 100% 快捷选项，实色或系统不支持材质时禁用；Mica / Mica Alt 描述改为「桌面壁纸云母材质 · 着色更轻」「标签页层次云母材质 · 着色更强」；`testBridge` 的 `materialState` 与 `setConfig` 增加 `overlayOpacity` 与 `terminalBg`。
+
+## 本地验证（0.2.1–0.2.7）
+
+- Rust（`ext/nori-native`）：`cargo test --lib` **91 passed / 0 failed / 1 ignored**（含 v0.2.5 圆角框线中心线单测与 v0.2.7 遮罩配置默认值/钳制/camelCase 单测）；`cargo fmt --all -- --check` 通过；`cargo clippy --all-targets -- -D warnings` 通过（0 warning）。
 - `nsh check --format json`：`ok=true`、`errors=0`、`warnings=0`。
-- `nsh test App.test.tsx --headless`：**17 passed**（主窗口关闭用例覆盖 v0.2.6 隐藏到托盘 / 显式退出）；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板含 v0.2.4 失焦收起、exit 关闭重建、v0.2.6 失焦自动隐藏后设置页收起保持隐藏与再次点击呼出断言、v2 多窗口恢复与关闭隔离）。
-- 探针 `scripts/spike/ligature-probe.test.tsx`：在真实 Windows target 通过并输出实测 JSON（约 3m7s）。
-- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.5/v0.2.6 未重新生成截图）。
-- 官网：`npm --prefix website run build` 通过（v0.2.6 为 6.28s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、1004 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
-- 版本号在发布 PR 统一更新为 `0.2.6`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
+- `nsh test App.test.tsx --headless`：**17 passed**（窗口材质用例新增 v0.2.7 `materialOverlayOpacity` 默认值、0%/100%/50% 设置项持久化与 `term-input-*` 背景 `#rrggbbaa` 精确断言）；`WorkspaceFeatures.test.tsx`：**3 passed**；`DesktopFeatures.test.tsx --target windows --headless`：**3 passed**（次级窗口/跨窗口移标签、Quake 面板含失焦收起、exit 关闭重建、设置页收起竞态、v2 多窗口恢复与关闭隔离）。
+- 真实 Windows 11 build 26300（NSH 0.12.0，`nsh run . -v`）逐像素验证：暗色 Nori Aurora 实色模式下创建 Quake 终端区为不透明 `#0B1020`；设置页切到 Mica 并重新呼出同一 Quake 后终端区约 `#0F1420` 且可见桌面背景模糊（修复前该路径为 `#FFFFFF`）；主窗口 Mica + 50% 遮罩实测 `#121923` = 0.5×`#0B1020` + 0.5×Mica `#1A2226`；0% 为 `#1A2226`；100% 为 `#0B1020`；切回实色后 Quake 为不透明 `#0B1020`；`config.json` 正确持久化 `materialOverlayOpacity`；设置页 0% / 100% / 50% 选项点击均即时生效。
+- 官网：`npm --prefix website run build` 通过（构建 8.43s）；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、1008 个 href/src 属性（553 个内部目标）**，canonical/hreflang/资源/锚点与版本一致性全部通过。
+- 截图：沿用 v0.2.2 版本的官网截图与 `og-image.png`（v0.2.5/v0.2.6/v0.2.7 未重新生成截图）。
+- 版本号在发布 PR 统一更新为 `0.2.7`：`nsh.json`、`ext/nori-native/Cargo.toml`、`ext/nori-native/Cargo.lock`、`nsh.lock`、`website/package.json`、`website/package-lock.json`、`src/store.ts`、`scripts/verify-local-packages.ps1` 与截图 fixtures。
 
 ## CI 与发布验收
 
@@ -72,6 +79,6 @@
 
 - 未购买商业 EV/OV 代码签名证书：Inno 安装包与绿色便携 `.exe` 首次运行可能出现 Windows SmartScreen 提示；MSIX 侧载需用户自行按说明导入随附 `Nori.cer`。Nori 自身绝不修改证书信任库。
 - MSIX 0.1.9 自更新缺陷：`0.1.9` 在自更新时把 `fs::canonicalize()` 返回的 `\\?\` 扩展长度路径编码成非法的 `file://%3F/...`，导致下载与校验通过后仍报 `HRESULT 0x80070057`；`0.1.11` 已修复。若仍在使用 MSIX 0.1.9，请手动安装一次新版本后再使用应用内自更新。
-- 窗口背景材质：NSH 0.12.0 的 Win32 宿主不提供整窗数值 Alpha（0–100% 不透明度）接口；可用的系统级能力是创建期 `transparent`、可运行时切换的窗口级 `backdrop`（Win11 build 22621+ 映射 DWM Mica / Mica Alt / Acrylic）以及视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Win11 22000+）。主窗口与次级普通窗口使用窗口级 Mica / Mica Alt，材质覆盖包括终端正文在内的整个窗口；Quake 无边框面板改用视图级系统背景模糊，面板标题栏保持不透明；设置卡片、菜单、命令面板与弹窗保持实色；切换采用两阶段过渡避免闪烁。`windowOpacity` 仅为兼容旧 `config.json` 保留。
+- 窗口背景材质：NSH 0.12.0 的 Win32 宿主不提供整窗数值 Alpha（0–100% 不透明度）接口；可用的系统级能力是创建期 `transparent`、可运行时切换的窗口级 `backdrop`（Win11 build 22621+ 映射 DWM Mica / Mica Alt / Acrylic）以及视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Win11 22000+）。主窗口与次级普通窗口使用窗口级 Mica / Mica Alt（Mica 以桌面壁纸取色、着色更轻；Mica Alt 为 WinUI 的 Tabbed 变体、着色更强），材质覆盖包括终端正文在内的整个窗口；Quake 无边框面板在创建时始终请求 `transparent: true` 以建立合成表面（v0.2.7 修复实色下创建后材质永久失效），改用视图级系统背景模糊，面板标题栏保持不透明。材质激活时终端正文默认叠加 50% 主题背景遮罩（`materialOverlayOpacity`，0–1 钳制；0% 纯材质、100% 等同实色终端背景），仅作用于终端正文；设置卡片、菜单、命令面板与弹窗保持实色；切换采用两阶段过渡避免闪烁。`windowOpacity` 仅为兼容旧 `config.json` 保留。
 - 本机开发环境的 `condrv` 不可用（`CreatePseudoConsole` 返回 `0x80070006`），本地 CLI 测试走 `pipe-fallback`；健康的 Windows 默认使用真实 ConPTY，并由云端 CI 在 `windows-latest` 以 `NORI_REQUIRE_REAL_CONPTY=1` 验证。
 - 旧 `/nori/zh/` 书签会跳转到 `/nori/`；旧 `/nori/zh/guide/*.html` 深层链接不做逐页重定向（见 ADR-023）。

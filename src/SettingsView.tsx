@@ -26,6 +26,7 @@ import {
   closeSettings,
   backdropSupported,
   materialActive,
+  materialOverlayOpacity,
   windowBackdropChoice,
   newWindow,
   moveTabToNewWindow,
@@ -141,15 +142,16 @@ function SmallButton(props: {
   );
 }
 
-function ChoiceChip(props: { label: string; testId: string; selected: boolean; onPress: () => void }) {
+function ChoiceChip(props: { label: string; testId: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <Button
       testID={props.testId}
       role="radio"
       selected={props.selected}
+      disabled={props.disabled}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: props.selected ? U().accentSoft : U().hover }}
-      activeStyle={{ opacity: 0.84 }}
+      hoverStyle={{ backgroundColor: props.disabled ? undefined : (props.selected ? U().accentSoft : U().hover) }}
+      activeStyle={{ opacity: props.disabled ? 1 : 0.84 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(U().accent, 0.6), outlineOffset: 1 }}
       style={{
         height: 32,
@@ -158,11 +160,12 @@ function ChoiceChip(props: { label: string; testId: string; selected: boolean; o
         borderWidth: 1,
         borderColor: props.selected ? U().accent : U().border,
         backgroundColor: props.selected ? U().accentSoft : U().surfaceAlt,
+        opacity: props.disabled ? 0.45 : 1,
         alignItems: "center",
         justifyContent: "center",
         marginRight: 8,
         marginBottom: 4,
-        cursor: "pointer",
+        cursor: props.disabled ? "default" : "pointer",
         flexShrink: 0,
       }}
     >
@@ -435,13 +438,13 @@ export function SettingsView() {
 
                 <SectionCard
                   title="窗口背景材质"
-                  subtitle="通过 NSH 的 Windows 11 系统背景材质（Mica / Mica Alt）把桌面壁纸透出到整个窗口——包括终端正文；切换平滑生效并写入 config.json"
+                  subtitle="通过 Windows 11 系统背景材质（Mica / Mica Alt）把桌面壁纸透出到整个窗口，Quake 面板使用系统背景模糊；可在下方为终端叠加主题背景色遮罩以提升可读性。切换平滑生效并写入 config.json"
                 >
                   <View testID="window-backdrop-options" style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 4 }}>
                     {[
                       { id: "solid" as const, label: "实色", desc: "默认 · 不透明实色" },
-                      { id: "mica" as const, label: "Mica", desc: "桌面壁纸云母材质" },
-                      { id: "mica-alt" as const, label: "Mica Alt", desc: "标签页层次云母材质" },
+                      { id: "mica" as const, label: "Mica", desc: "桌面壁纸云母材质 · 着色更轻" },
+                      { id: "mica-alt" as const, label: "Mica Alt", desc: "标签页层次云母材质 · 着色更强" },
                     ].map((opt) => {
                       const active = windowBackdropChoice() === opt.id;
                       const disabled = opt.id !== "solid" && !backdropSupported();
@@ -519,6 +522,39 @@ export function SettingsView() {
                       );
                     })}
                   </View>
+                  {(() => {
+                    const overlayDisabled = windowBackdropChoice() === "solid" || !backdropSupported();
+                    return (
+                      <View testID="material-overlay-options" style={{ marginTop: 4, marginBottom: 4 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+                          <Text style={{ fontSize: 12, color: U().textSecondary, width: 96 }}>终端背景遮罩</Text>
+                          {[0, 25, 50, 75, 100].map((pct) => {
+                            const value = pct / 100;
+                            const active = Math.abs(materialOverlayOpacity() - value) < 0.005;
+                            return (
+                              <ChoiceChip
+                                label={pct === 0 ? "0% 纯材质" : pct === 100 ? "100% 实色" : `${pct}%`}
+                                testId={`material-overlay-${pct}`}
+                                selected={active}
+                                disabled={overlayDisabled}
+                                onPress={() => {
+                                  if (overlayDisabled) return;
+                                  if (savePatch({ materialOverlayOpacity: value })) {
+                                    showToast(`终端背景遮罩已设为 ${pct}%`, "success");
+                                  }
+                                }}
+                              />
+                            );
+                          })}
+                        </View>
+                        <Text style={{ fontSize: 11, color: U().textMuted, lineHeight: 17, marginTop: 2 }}>
+                          {overlayDisabled
+                            ? "当前为实色或系统不支持材质，遮罩仅在 Mica / Mica Alt 下生效。"
+                            : `材质激活时在终端正文叠加当前主题的终端背景色（当前 ${Math.round(materialOverlayOpacity() * 100)}%）；数值越高文字越清晰、材质透出越少，0% 为纯材质，100% 等同实色终端背景。`}
+                        </Text>
+                      </View>
+                    );
+                  })()}
                   <View style={{ flexDirection: "row", alignItems: "flex-start", marginTop: 2 }}>
                     <Icon name={backdropSupported() ? "monitor" : "triangle-alert"} size={13} color={backdropSupported() ? U().textMuted : U().warning} style={{ marginTop: 2, marginRight: 6 }} />
                     <Text style={{ fontSize: 11, color: backdropSupported() ? U().textMuted : U().warning, flex: 1, lineHeight: 17 }}>

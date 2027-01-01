@@ -99,6 +99,13 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Main-window close hides to tray (#50)**: `application.quitMode` is now `explicit` with `Application.setQuitMode("explicit")` at startup; the main window's X / Alt+F4 only hides to the tray and keeps sessions and the Quake hotkey alive, and only tray "Quit Nori" or forced-update exit ends the process explicitly.
 - **Verification**: `App.test.tsx` 17 passed (the main-window close case covers hide-to-tray and explicit quit), `DesktopFeatures.test.tsx --target windows --headless` 3 passed (adding the Settings hide-race regression); decisions in ADR-042.
 
+## v0.2.7 — Material reliability and terminal background overlay (2027-01-01)
+
+- **Quake material permanently broken fix (#52)**: NSH 0.12.0 decides whether to create the WUC composition surface only at window creation; a `panel` Quake created in solid mode has `see_through=false`, so later Mica / Mica Alt switches only update DWM attributes and view-level blur never takes effect. `ensureQuakeWindow()` now always creates Quake with `transparent: true`; solid mode covers it with the opaque root view and material mode layers system blur plus the overlay, so a Quake opened under solid immediately shows blur after switching material.
+- **Terminal background overlay (`materialOverlayOpacity`)**: while a material is active, the terminal body layers the active theme's `terminal.background` at a 0–1 opacity (default 0.5), fixing poor readability over busy wallpapers with pure material; Settings → Appearance & Fonts adds 0% / 25% / 50% / 75% / 100% presets and Rust `AppConfig` handles defaults, clamping and non-finite fallback.
+- **Mica vs Mica Alt**: Mica tints the wallpaper lightly; Mica Alt (WinUI's Tabbed variant) layers a stronger tint for windows with tabbed layers and reads denser in Nori; Quake always uses view-level system backdrop blur.
+- **Verification**: pixel-level checks on real Windows 11 build 26300 (Quake opaque `#0B1020` under solid; `#0F1420` with blur after switching to Mica; main window under Mica + 50% overlay `#121923` = 0.5 × `#0B1020` + 0.5 × `#1A2226`; 0% = `#1A2226`; 100% = `#0B1020`); `cargo test` 91 passed / 1 ignored and the `App.test.tsx` suite pass; decisions in ADR-043.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

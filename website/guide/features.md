@@ -22,7 +22,7 @@ Nori 用**二叉分屏树**（`leaf` 持有 `sessionId` + `paneId`，`split` 持
 
 - **托盘菜单与单实例：** Nori 启用 `singleInstance`，重复启动会唤起并聚焦已有主窗口而不是再开一个进程抢占 Quake 热键；托盘图标（v0.2.6 起为彩色 PNG 位图）菜单提供「显示主窗口 / 隐藏主窗口 / 新建窗口 / 设置 / 退出 Nori」，菜单项图标统一使用 Lucide 资源。自 v0.2.6 起 `quitMode: "explicit"`：关闭主窗口（X / Alt+F4）直接隐藏到托盘并保留全部终端会话与 Quake 热键，不再弹出退出确认；托盘「隐藏主窗口」同样保留 Quake 全局热键，「退出 Nori」会清理全部终端会话、次级窗口与 Quake 面板并显式退出进程。
 - **Quake 收起与退出：** 设置页的收起按钮按窗口可见性切换，不要求 Quake 同时保持焦点，并记录失焦自动隐藏时间戳避免“点击收起反被呼出”；在 Quake 内执行 `exit` 使全部 Shell 退出后，面板自动关闭并清理工作区，下一次呼出重新创建干净 Shell。
-- **全局 Mica 材质与 Quake 模糊：** 主窗口与次级普通窗口使用窗口级 Mica / Mica Alt（`backdrop: "window" | "sidebar"`），标题栏、标签栏、状态栏、窗格标题与终端正文都会透出系统材质；Quake 作为 `panel` + `frame: "none"` 无边框窗口无法使用窗口级 Mica，材质激活时其根视图启用 NSH 视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush），终端正文透出真实桌面模糊，同时面板标题栏保持不透明避免下层窗口控件透出。切换材质保持防闪烁的两阶段过渡。
+- **全局 Mica 材质与 Quake 模糊：** 主窗口与次级普通窗口使用窗口级 Mica / Mica Alt（`backdrop: "window" | "sidebar"`），标题栏、标签栏、状态栏、窗格标题与终端正文都会透出系统材质；Quake 作为 `panel` + `frame: "none"` 无边框窗口无法使用窗口级 Mica，材质激活时其根视图启用 NSH 视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush），终端正文透出真实桌面模糊，同时面板标题栏保持不透明避免下层窗口控件透出。自 v0.2.7 起 Quake 创建时即请求透明合成表面（`transparent: true`），即使先在实色模式下打开过 Quake，之后切到 Mica / Mica Alt 也能正常显示模糊；材质激活时终端正文默认叠加 50% 主题背景遮罩（可在设置里调 0%–100%）。切换材质保持防闪烁的两阶段过渡。
 - **更新说明 Markdown：** 关于页的更新说明按 Markdown 渲染标题、列表、粗体、行内代码/代码块、链接与表格，可选中复制并在限定高度的滚动区内浏览。
 ## 输入法（IME）与 Quake 下拉终端
 
@@ -39,6 +39,13 @@ Nori 用**二叉分屏树**（`leaf` 持有 `sessionId` + `paneId`，`split` 持
 - **Quake 收起竞态与重影关闭图标：** 设置页「收起 Quake 窗口」会单次消费本次点击触发的失焦自动隐藏，不再点了收起反而重新呼出；Quake 面板标题栏改为不透明，不再透出下层主窗口悬停的红色关闭按钮。
 - **托盘图标与系统背景模糊：** 托盘图标改用彩色 PNG 位图（不再被 NSH 当作 SVG 单色模板染黑）；Quake 根视图在材质激活时启用视图级 `windows.backdrop.material: "blur"`，终端正文透出真实系统背景模糊。
 - **关闭主窗口隐藏到托盘：** `application.quitMode` 改为 `"explicit"`，主窗口 X / Alt+F4 仅隐藏到托盘并保留全部会话与 Quake 热键；只有托盘「退出 Nori」或强制更新退出会显式结束进程。
+
+## 材质可靠性与终端背景遮罩（v0.2.7）
+
+- **Quake 材质永久失效修复：** NSH 0.12.0 只在创建窗口时决定一次是否建立 WUC 合成表面，Quake（`panel`）在实色状态下创建后不会合成，之后切到 Mica / Mica Alt 只改 DWM 属性、视图级 blur 永远不生效（实测终端区停在 `#FFFFFF`）。现在 `ensureQuakeWindow()` 创建 Quake 时始终传 `transparent: true`，实色模式由不透明根视图覆盖，材质模式再由系统模糊与遮罩叠加，实色下创建过的 Quake 切到材质也能立即显示模糊。
+- **终端背景遮罩（`materialOverlayOpacity`）：** 材质与终端背景色可同时配置：材质激活时，终端正文容器按所选不透明度叠加当前主题的 `terminal.background`（0% 纯材质、50% 默认、100% 等同实色终端背景），标题栏/状态栏/设置页保持纯材质。设置 → 外观与字体新增 0% / 25% / 50% / 75% / 100% 快捷选项，并写入 `config.json`；Rust 侧把值钳制在 0–1，非有限值回退 0.5。
+- **Mica 与 Mica Alt 的差别：** Mica 以桌面壁纸取色、着色更轻，适合作为整窗背景；Mica Alt（原 Tabbed）叠加更强的着色，是 WinUI 给带标签页层次窗口使用的变体，在 Nori 中表现为更浓的材质底色。Quake 面板两种材质下统一使用视图级系统背景模糊。
+- **真实 Windows 11 逐像素验证：** Windows 11 build 26300 实测：实色下创建 Quake 时终端区为不透明 `#0B1020`；切到 Mica 并重新呼出后终端区为 `#0F1420` 左右并可见背景模糊；主窗口 Mica + 50% 遮罩为 `#121923`（精确等于 0.5×`#0B1020` + 0.5×Mica `#1A2226`），0% 为 `#1A2226`，100% 为 `#0B1020`。决策见 ADR-043。
 
 ## 图形协议与连字（v0.2.3 调研结论）
 
@@ -118,4 +125,4 @@ Nori 内置 8 套精心调配的配色（含完整 ANSI 0–15 色、亮色变�
 
 `theme: "system"`（默认）跟随 Windows 应用模式亮/暗设置自动切换界面和终端调色板。默认「实色」模式下所有 UI 表面使用实色填充以保证 Windows ClearType 字体边缘锐利；需要透出桌面壁纸时可在设置 → 外观与字体选择 **窗口背景材质**。
 
-> **关于窗口背景材质：** NSH 0.12.0 不提供整窗 0–100% 数值 alpha / 分层窗口调光接口，但公开支持 `transparent` 透明合成、窗口级 `backdrop` 系统背景材质（Mica / Mica Alt，Windows 11 build 22621+）与视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Windows 11 build 22000+）。Nori 提供 **实色（默认）/ Mica / Mica Alt** 三选一，写入 `config.json` 的 `windowBackdrop`：主窗口与次级普通窗口的标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景都会透出窗口级系统材质；Quake 无边框面板无法使用窗口级 Mica，材质激活时其根视图改用视图级系统背景模糊，面板标题栏保持不透明避免下层窗口控件透出；设置卡片、菜单与弹窗保持实色，确保表单与浮层可读；切换材质采用两阶段过渡（先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免背景闪烁。`windowOpacity` 仅作为旧配置兼容字段保留。旧版 Windows 会自动回退为实色并禁用材质选项。
+> **关于窗口背景材质：** NSH 0.12.0 不提供整窗 0–100% 数值 alpha / 分层窗口调光接口，但公开支持 `transparent` 透明合成、窗口级 `backdrop` 系统背景材质（Mica / Mica Alt，Windows 11 build 22621+）与视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Windows 11 build 22000+）。Nori 提供 **实色（默认）/ Mica / Mica Alt** 三选一，写入 `config.json` 的 `windowBackdrop`：Mica 以桌面壁纸取色、着色更轻，Mica Alt 叠加更强着色（WinUI 的标签页层次变体）；主窗口与次级普通窗口的标题栏、标签栏、状态栏、窗格标题、终端正文与设置/关于页背景都会透出窗口级系统材质；Quake 无边框面板无法使用窗口级 Mica，材质激活时其根视图改用视图级系统背景模糊，面板标题栏保持不透明避免下层窗口控件透出；设置卡片、菜单与弹窗保持实色，确保表单与浮层可读。终端正文另有 **终端背景遮罩**（`materialOverlayOpacity`，默认 0.5）：把当前主题的终端背景色按该不透明度叠在材质之上（0% 纯材质、100% 等同实色终端背景），解决杂乱壁纸下文字可读性问题，设置 → 外观与字体 提供 0% / 25% / 50% / 75% / 100% 选项。切换材质采用两阶段过渡（先挂载原生 backdrop 再透明化表面，切回实色先重绘不透明表面再移除 backdrop），避免背景闪烁。`windowOpacity` 仅作为旧配置兼容字段保留。旧版 Windows 会自动回退为实色并禁用材质选项。
