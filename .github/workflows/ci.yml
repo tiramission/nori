@@ -103,17 +103,8 @@ jobs:
             nori-rust-v2-${{ runner.os }}-
             nori-rust-v1-${{ runner.os }}-
 
-      - name: Reuse exact cache hit (normalize source timestamps)
-        if: steps.cache.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stamp = [datetime]'2000-01-01T00:00:00Z'
-          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
-            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
-          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
-          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
-          exit 0
+      - name: Normalize source timestamps
+        uses: ./.github/actions/normalize-source-mtimes
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -184,21 +175,13 @@ jobs:
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
             C:\mt\.nsh
             C:\mt\target\describe
-          key: nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-
             nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-
 
-      - name: Reuse exact cache hit (normalize source timestamps)
-        if: steps.cache.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stamp = [datetime]'2000-01-01T00:00:00Z'
-          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
-            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
-          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
-          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
-          exit 0
+      - name: Normalize source timestamps
+        uses: ./.github/actions/normalize-source-mtimes
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -242,7 +225,7 @@ jobs:
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
             C:\mt\.nsh
             C:\mt\target\describe
-          key: nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
 
   windows-nsh-test:
     name: windows-nsh-test (headless UI + ConPTY suite)
@@ -277,21 +260,13 @@ jobs:
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
             C:\mt\.nsh
             C:\mt\target\debug
-          key: nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-nsh-test-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-nsh-test-v3-nsh0.12.0-${{ runner.os }}-
             nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-
 
-      - name: Reuse exact cache hit (normalize source timestamps)
-        if: steps.cache.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stamp = [datetime]'2000-01-01T00:00:00Z'
-          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
-            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
-          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
-          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
-          exit 0
+      - name: Normalize source timestamps
+        uses: ./.github/actions/normalize-source-mtimes
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -322,7 +297,7 @@ jobs:
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
             C:\mt\.nsh
             C:\mt\target\debug
-          key: nori-nsh-test-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-nsh-test-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
 
   windows-nsh:
     name: windows-nsh (nsh check, nsh build, nsh test on real ConPTY)
@@ -367,3 +342,4 @@ jobs:
 
       - name: Verify internal links, anchors and assets
         run: node scripts/check-links.mjs
+

@@ -8,6 +8,7 @@ on:
       - 'nsh.json'
       - 'nsh.lock'
       - 'scripts/install-nsh.ps1'
+      - '.github/actions/**'
       - '.github/workflows/release-cache.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -53,22 +54,14 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\target\runner
-          key: nori-runner-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-runner-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-runner-v3-nsh0.12.0-${{ runner.os }}-
             nori-runner-v2-nsh0.12.0-${{ runner.os }}-
             nori-runner-v1-nsh0.12.0-${{ runner.os }}-
 
-      - name: Reuse exact cache hit (normalize source timestamps)
-        if: steps.cache.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stamp = [datetime]'2000-01-01T00:00:00Z'
-          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
-            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
-          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
-          Write-Output "Normalized $($files.Count) source timestamps for exact cache hit"
-          exit 0
+      - name: Normalize source timestamps
+        uses: ./.github/actions/normalize-source-mtimes
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -96,4 +89,5 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\target\runner
-          key: nori-runner-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-runner-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+
