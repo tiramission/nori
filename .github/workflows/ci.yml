@@ -183,6 +183,12 @@ jobs:
       - name: Normalize source timestamps
         uses: ./.github/actions/normalize-source-mtimes
 
+      - name: Debug NSH cache
+        shell: pwsh
+        run: |
+          Write-Output "tsbuildinfo=$(Test-Path C:\mt\.nsh\tsc.tsbuildinfo) describe=$(Test-Path C:\mt\.nsh\describe-cache.json) stat=$(Test-Path C:\mt\.nsh\describe-stat-cache.json) target=$(Test-Path C:\mt\target\describe)"
+          if (Test-Path C:\mt\.nsh\describe-cache.json) { $d = Get-Content C:\mt\.nsh\describe-cache.json -Raw | ConvertFrom-Json; Write-Output "env_hash=$($d.env_hash) fp=$($d.fingerprint)" }
+          if (Test-Path C:\mt\.nsh\tsc.tsbuildinfo) { $j = Get-Content C:\mt\.nsh\tsc.tsbuildinfo -Raw | ConvertFrom-Json; Write-Output "ts_files=$($j.fileNames.Count) ts_version=$($j.version)" }
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
         run: |
