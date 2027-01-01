@@ -46,6 +46,20 @@ jobs:
           Write-Output "Copied repository to $dest (short path avoids Windows 32,767-char command line limit)"
           exit 0
 
+      - name: Restore NSH check cache from default branch (Cargo registry, TypeScript 7, .nsh, describe target)
+        id: check-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
+            C:\mt\.nsh
+            C:\mt\target\describe
+          key: nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          restore-keys: |
+            nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-
+            nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-
       - name: Restore release runner cache (Cargo registry + runner target)
         id: cache
         uses: actions/cache/restore@v6

@@ -180,6 +180,19 @@ jobs:
             nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-
             nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-
 
+      - name: Restore Cargo check cache (registry + nori-native target)
+        id: rust-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            C:\mt\ext\nori-native\target
+          key: nori-rust-v2-${{ runner.os }}-${{ hashFiles('ext/nori-native/**') }}
+          restore-keys: |
+            nori-rust-v2-${{ runner.os }}-
+            nori-rust-v1-${{ runner.os }}-
+
       - name: Normalize source timestamps
         uses: ./.github/actions/normalize-source-mtimes
 
