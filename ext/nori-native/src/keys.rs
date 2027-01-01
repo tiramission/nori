@@ -305,6 +305,11 @@ pub fn encode_mouse(
     }
 }
 
+/// Focus In / Focus Out reports for DEC private mode 1004 (`CSI I` / `CSI O`).
+pub fn encode_focus_report(focused: bool) -> &'static [u8] {
+    if focused { b"\x1b[I" } else { b"\x1b[O" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,5 +453,11 @@ mod tests {
         );
         let x10 = encode_mouse(2, 0, 0, false, false, false, false, false, false, 0);
         assert_eq!(x10, vec![0x1b, b'[', b'M', 32 + 2, 33, 33]);
+    }
+
+    #[test]
+    fn focus_reports_are_xterm_focus_in_and_out() {
+        assert_eq!(encode_focus_report(true), b"\x1b[I");
+        assert_eq!(encode_focus_report(false), b"\x1b[O");
     }
 }

@@ -49,6 +49,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **TSX 负责壳**：标签栏、分屏容器、命令面板、回滚搜索栏、设置中心、欢迎卡片、右键菜单、关闭确认框、关于/更新视图全部用 TSX + NSH 的 `signal` / `computed` / `effect` / `mount` 编写（不是 React DOM，不写 `useState`），并统一复用 `src/ui.tsx` 中的按钮、图标按钮、徽标、键帽、开关与对比度工具。
 - **Rust `nshm` 负责核**（`ext/nori-native`，crate `nori-native`）：ConPTY（`CreatePseudoConsole` 返回 `0x80070006` 等失败时自动回退重定向管道）、VT500/xterm 解析、屏幕网格、回滚缓冲、脏行合并、宽字符处理、GBK/CP936 ↔ UTF-8 编解码、键盘/鼠标输入编码与缓冲搜索全部在原生线程完成。
 - **批量快照渲染**：Rust 读线程在后台解析输出并按帧预算合并刷新，`TerminalSurface` 原生组件绘制网格文本与属性，不做逐字符跨 JS 桥通信。
+- **v0.2.0 P0 终端协议**：OSC 133 语义提示符与退出码/提示符跳转、OSC 8 超链接悬停与 `Ctrl+单击` 确认打开、DEC 1004 焦点上报与 DEC 2026 同步输出、框线/块元素矢量绘制、Auto 编码滑窗评分、NSH `windowControl` 窗口按钮与 Win11 Snap Layouts、全屏沉浸模式、OSC 52 剪贴板写入策略（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-035）。
 
 ## 核心特性
 

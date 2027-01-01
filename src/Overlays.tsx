@@ -3,6 +3,9 @@ import type { ScrollRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import {
   acceptCloseConfirm,
+  acceptLinkConfirm,
+  cancelLinkConfirm,
+  linkConfirm,
   cancelPendingPaste,
   closeSearchBar,
   commandOpen,
@@ -793,6 +796,114 @@ export function ToastBanner() {
           >
             <Icon name={toastIcon()} size={14} color={toneColor()} style={{ marginRight: 8 }} />
             <Text style={{ fontSize: 12, color: U().text, numberOfLines: 2 }}>{toastMessage()}</Text>
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** Explicit consent dialog for opening OSC 8 hyperlinks in the system browser. */
+export function LinkConfirmDialog() {
+  effect(() => {
+    if (!linkConfirm()) return;
+    const c1 = keymap.bind("escape", () => cancelLinkConfirm(), { when: "always" });
+    return () => {
+      c1();
+    };
+  });
+
+  return (
+    <>
+      {linkConfirm() ? (
+        <View
+          testID="link-confirm-backdrop"
+          onPress={() => cancelLinkConfirm()}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(3,7,15,0.52)",
+            zIndex: 660,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <View
+            testID="link-confirm-modal"
+            onPress={() => {}}
+            role="alertdialog"
+            style={{
+              width: 460,
+              maxWidth: "92%",
+              backgroundColor: U().elevated,
+              borderWidth: 1,
+              borderColor: U().border,
+              borderRadius: 14,
+              padding: 24,
+              boxShadow: "0 28px 72px -18px rgba(0,0,0,0.7)",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+              <View
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 14,
+                  backgroundColor: withAlpha(U().accent, 0.16),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 10,
+                  flexShrink: 0,
+                }}
+              >
+                <Icon name="external-link" size={15} color={U().accent} />
+              </View>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: U().text, flex: 1 }}>
+                在浏览器中打开外部链接？
+              </Text>
+            </View>
+            <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 18 }}>
+              该链接来自终端输出，仅支持 http / https / mailto 协议。请确认链接来源可信后再打开。
+            </Text>
+            <View
+              style={{
+                marginTop: 12,
+                marginBottom: 16,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                borderRadius: 8,
+                backgroundColor: withAlpha(U().bg, 0.7),
+                borderWidth: 1,
+                borderColor: U().border,
+              }}
+            >
+              <Text
+                testID="link-confirm-url"
+                style={{ fontSize: 12, color: U().text, fontFamily: "Consolas, monospace", numberOfLines: 4 }}
+              >
+                {linkConfirm()?.url || ""}
+              </Text>
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center" }}>
+              <Btn
+                testId="link-confirm-cancel"
+                label="取消"
+                small
+                onPress={() => cancelLinkConfirm()}
+              />
+              <View style={{ width: 8 }} />
+              <Btn
+                testId="link-confirm-open"
+                label="打开链接"
+                icon="external-link"
+                variant="primary"
+                small
+                onPress={() => acceptLinkConfirm()}
+              />
+            </View>
           </View>
         </View>
       ) : null}

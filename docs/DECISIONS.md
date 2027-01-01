@@ -257,3 +257,18 @@
   - 保持 `store.requestWindowClose()` → `closeWindowCleanly()` 的顺序：先 `Term.closeAllSessions()` 释放 ConPTY/管道子进程，再 `w.close()`；`closeOnPress={false}` 与前台子进程确认框不变。
   - 验证：重新构建打包 0.1.11 后，用 `Start-Process` 启动便携版 `Nori.exe`，等待主窗口句柄，发送 `WM_CLOSE`，断言进程在 5 秒内退出、无残留 `Nori` 进程与窗口；`verify-local-packages.ps1` 新增 `portable-close-main-window-exits-process` 检查，自动启动解压后的便携版、等待主窗口、发送 `WM_CLOSE` 并断言 5 秒内退出，防止关窗退出语义回归。
 - **后果与约束**：关闭唯一主窗口即终止整个 Nori 进程，不再需要任务管理器手动结束，也不影响“运行中前台子进程需确认”的交互；当前 Nori 没有托盘/多窗口常驻需求，未来若加入托盘常驻需重新评估 `quitMode`。由于 0.1.10 尚未发布（Release 工作流在发布前已取消，未创建 Release），本次清理未发布的 `v0.1.10` 标签并把 MSIX URI 修复、材质全局化、防闪烁切换与关窗退出统一并入 `v0.1.11`；已发布 `v0.1.0`~`v0.1.9` 的 tag 与 Release 不改写、不删除。
+
+## ADR-035 — v0.2.0 P0 终端兼容性与交互增强
+
+- **状态**：Accepted（2027-01-01）
+- **背景**：v0.2.0 计划通过 GitHub Issue 推进，首批 P0（#3–#8）聚焦现代终端程序广泛依赖的协议与交互：shell 集成语义提示符（OSC 133）、可点击超链接（OSC 8）、焦点上报（DEC 1004）与同步输出（DEC 2026）、框线/块元素矢量绘制、自动编码切换稳定性，以及全屏与 Windows 11 Snap Layouts。v0.1.x 在 `docs/` 中已指导用户配置 OSC 133，但终端引擎此前未解析这些序列。
+- **决策**：
+  - **OSC 133（#3）**：`grid.rs` 为回滚与主屏行增加 `PromptMark`（A/B/C/D 标志、`exit` 退出码、`aid`），解析支持 `key=value` 与裸退出码，非法参数忽略；备用屏不写入标记；回滚裁剪与 resize/重排保留逻辑行首尾标记。引擎输出 `lastExitCode`/`synchronizedOutput` 到 `metaJson`，新增 `Term.promptsJson` 与 `Term.jumpPrompt`；默认快捷键 `Ctrl+Shift+Up` / `Ctrl+Shift+Down`（`previousPrompt` / `nextPrompt`，可在设置中改键），命令面板提供“跳转到上一个/下一个提示符”，状态栏显示最近退出码。
+  - **OSC 8（#4）**：`grid.rs` 链接表按 URL 去重并 GC 未引用项，单元格保存 link id；`engine::snapshot` 按行合并可见超链接区间（`RenderFrame.links`）避免逐单元格跨桥；悬停时画布显示下划线/高亮并自绘完整 URL 提示，`Ctrl+单击` 弹出统一风格确认框，用户确认后才调用新桥 `Term.openExternalUrl`。`links.rs` 仅允许 `http`/`https`/`mailto`，拒绝控制字符、`file:`、`javascript:`、`ms-*:`、`data:`、UNC/盘符路径与畸形地址；非 Ctrl 点击仍交给 TUI 鼠标上报。
+  - **DEC 1004 + DEC 2026（#5）**：`keys::encode_focus_report` 生成 `ESC[I`/`ESC[O`；`Term.setSessionFocus` 仅在会话启用 1004 且焦点实际变化时写入 PTY，窗口焦点、视图模式、弹窗与命令面板共同决定有效焦点。同步输出期间 `redraw_signature` 返回上一次已呈现签名以合并帧，超时 150ms 或 `CSI ? 2026 l` 后释放并标脏强制最终重绘；离开备用屏/重置时清理状态。
+  - **框线/块元素（#6）**：新增纯 Rust `boxdraw.rs`，把 U+2500–U+259F 的框线、双线、圆角弧线、虚线、对角线、块元素、阴影与象限块转换为单元格内矩形图元；`surface.rs` 跳过字体文字绘制并直接以矢量几何绘制，光标块覆盖时重绘几何，不依赖字体是否包含这些字形。
+  - **Auto 编码（#7）**：`encoding.rs` 的 Auto 模式在 512 字节滑窗上分别对 UTF-8 与 GBK 评分（有效字节率、字符质量、控制字符惩罚），带滞回阈值避免中文输出下抖动；跨块边界保持前缀字节，非法字节替换为 U+FFFD。
+  - **全屏与 Snap Layouts（#8）**：`WindowButton` 改为携带 `desktop={{ windowControl: "minimize" | "maximize" | "close" }}` 的 NSH 平台窗口控件，由平台执行命中测试与动作，Win11 悬停最大化按钮可弹出 Snap Layouts；不再手写 `minimize()/setMode()` 避免双触发。全屏模式隐藏标题栏与状态栏并沉浸式展示终端，Esc（无弹窗/面板时，会占用终端 Esc，此为该模式下的约定退出键）与右上角“退出全屏”浮动按钮均可退出，Alt+Enter 快捷键保持一致。
+  - **OSC 52 策略（#9）**：`AppConfig.clipboardWrite`（`allow` 默认保持兼容 / `deny`）经 sanitize 归一化；拒绝时引擎忽略 OSC 52 写入请求，设置 → 行为新增“允许 OSC 52 写入剪贴板”开关并持久化。
+  - **验证与限制**：Rust 新增/扩展 `boxdraw`、`vt`、`grid`、`links`、`keys`、`encoding`、`config`、`engine` 单元测试（`cargo test --lib` 86 passed / 1 ignored，`clippy -D warnings` 通过）；`nsh check`/`nsh build` 通过。Win11 Snap Layouts 悬停弹层属于系统交互，headless 环境无法模拟真机鼠标悬停，需在 Windows 11 真机按“悬停最大化按钮 → 出现 Snap Layouts → 选择布局”步骤手工验收；其余布局与按钮行为已由构建与类型检查覆盖。
+- **后果与约束**：不引入外部依赖或字体补丁，保持 NSH 0.12.0 Native 架构与既有更新/签名机制；全屏 Esc 退出为有意取舍并已写入文档；OSC 8 外链默认不自动打开，必须用户确认；已发布 tag/Release 不改写。

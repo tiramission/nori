@@ -458,6 +458,31 @@ impl Term {
         )
     }
 
+    /// Delivers focus in/out reports to sessions that enabled DEC 1004.
+    pub fn setSessionFocus(id: u32, focused: bool) -> bool {
+        engine::set_session_focus(id, focused)
+    }
+
+    /// OSC 8 link URL at a visible screen cell: `{"url":"..."}` or `{}`.
+    pub fn linkAtViewJson(id: u32, viewRow: u32, col: u32) -> String {
+        engine::link_at_view_json(id, viewRow, col)
+    }
+
+    /// OSC 133 prompt marker lines and the latest command exit code.
+    pub fn promptsJson(id: u32) -> String {
+        engine::prompts_json(id)
+    }
+
+    /// Scrolls to the previous (-1) or next (+1) prompt marker; returns the new scroll offset or -1.
+    pub fn jumpPrompt(id: u32, direction: i32) -> i32 {
+        engine::jump_prompt(id, direction)
+    }
+
+    /// Opens an http/https/mailto URL in the system default handler after validation.
+    pub fn openExternalUrl(url: String) -> Result<(), String> {
+        engine::open_external_url(&url)
+    }
+
     /// Writes UTF-8 text atomically (temp file + rename) for local test automation.
     pub fn bridgeFileWrite(path: String, content: String) -> Result<bool, String> {
         let p = std::path::PathBuf::from(&path);

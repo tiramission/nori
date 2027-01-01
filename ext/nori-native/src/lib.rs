@@ -4,11 +4,13 @@
 //! Pure Rust subsystems (`engine`, `pty`, `vt`, `grid`, `updater`, `config`, ...) are
 //! independently unit-tested with `cargo test`.
 
+pub mod boxdraw;
 pub mod config;
 pub mod encoding;
 pub mod engine;
 pub mod grid;
 pub mod keys;
+pub mod links;
 pub mod palette;
 pub mod paths;
 pub mod pty;

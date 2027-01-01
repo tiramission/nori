@@ -922,6 +922,15 @@ export function SettingsView() {
                   onToggle={() => savePatch({ bracketedPaste: !config().bracketedPaste })}
                 />
                 <ToggleRow
+                  label="允许 OSC 52 写入剪贴板"
+                  desc="允许终端程序（如 tmux、SSH 远端）请求写入系统剪贴板；关闭后将忽略这类请求"
+                  value={config().clipboardWrite !== "deny"}
+                  testId="toggle-clipboard-write"
+                  onToggle={() =>
+                    savePatch({ clipboardWrite: config().clipboardWrite === "deny" ? "allow" : "deny" })
+                  }
+                />
+                <ToggleRow
                   label="智能 Ctrl+C"
                   desc="有选区时复制到剪贴板；无选区时发送 ^C 中断信号"
                   value={config().smartCtrlC}

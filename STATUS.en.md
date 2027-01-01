@@ -1,10 +1,15 @@
 # Nori Project Status
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 This file tracks verified milestone and acceptance evidence for **Nori 0.1.11** (repository `tiramission/nori`, App ID `io.github.tiramission.nori`, site `https://tiramission.github.io/nori/` — Simplified Chinese first, English at `/nori/en/`, local path `C:\dev\nori`).
 
 > Chinese is the primary edition; see [STATUS.md](STATUS.md).
+
+## In progress: v0.2.0 P0 (branch `feat/0.2.0-p0-terminal-compat`)
+
+- Tracked through GitHub issues and milestones: P0 issues #3–#8 and #9 (OSC 133, OSC 8, DEC 1004 + 2026, box/block geometry, auto-encoding sliding window, fullscreen/Snap Layouts, OSC 52 policy); see ADR-035.
+- Local verification: `cargo fmt --all` / `cargo clippy --all-targets -- -D warnings` clean; `cargo test --manifest-path ext/nori-native/Cargo.toml --lib` **86 passed / 0 failed / 1 ignored**; `nsh check` and `nsh build` pass; `nsh test App.test.tsx --reporter default` **17 passed / 0 failed** (4m 23s, local pipe fallback); website build and link check pass. Windows 11 Snap Layouts hover flyout needs manual verification on real hardware and was not simulated headlessly here.
 
 ## Milestones
 
