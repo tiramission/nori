@@ -44,6 +44,11 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - 仓库文档、官网首页与指南、`scripts/make-release-notes.mjs` 与正式 Release Notes 全面中文优先，英文以 `*.en.md` 与详情折叠块作为清晰次要版本保留；官网补全截图切换 `tablist`/`tab`/`tabpanel` 语义与方向键切换、下载卡校验/证书链接、`:focus-visible` 焦点环与移动端按钮。
 - 11 张真实 Direct2D 截图重新生成并同步官网 6 张截图与 `og-image.png`；App 测试新增命令面板查询清空/重开、编码分段控件断言，Rust 新增调色板对比度与粘贴预览断言。
 
+## v0.2.0 — P0 终端兼容性与交互增强（开发中，Issues #3–#9）
+
+- **已落地**：OSC 133 语义提示符与退出码/提示符跳转；OSC 8 超链接悬停与 `Ctrl+单击` 确认打开；DEC 1004 焦点上报与 DEC 2026 同步输出；框线/块元素矢量绘制；Auto 编码 512 字节滑窗评分；NSH `windowControl` 窗口按钮与 Win11 Snap Layouts 支持；全屏沉浸模式与退出按钮；OSC 52 剪贴板写入策略与设置开关。
+- **手工验收**：Windows 11 真机悬停最大化按钮确认弹出 Snap Layouts；全屏下 `Esc` / 右上角按钮退出；OSC 8 链接确认框与受限协议拒绝。
+
 ## 近期计划 — v0.2.x
 
 - **ConPTY 可靠性与输入细节：**

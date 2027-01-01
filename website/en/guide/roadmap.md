@@ -44,6 +44,11 @@ Nori follows a disciplined, honest release cadence: features land only when they
 - Repository docs, website home/guides, `scripts/make-release-notes.mjs` and formal Release Notes are Chinese-first, with English `*.en.md` editions and a collapsed summary block as a clear secondary version; website adds `tablist`/`tab`/`tabpanel` semantics with arrow keys, checksum/certificate links per download card, `:focus-visible` rings and full-width mobile buttons.
 - All 11 real Direct2D screenshots recaptured and synced to the website (6 screenshots + `og-image.png`); App tests cover palette query clearing/reopen and segmented encoding switching; Rust adds palette contrast and paste preview assertions.
 
+## v0.2.0 — P0 terminal compatibility and interaction enhancements (in progress, Issues #3–#9)
+
+- **Landed**: OSC 133 semantic prompts with exit-code indicator and prompt jumping; OSC 8 hyperlinks with hover tooltip and `Ctrl+Click` confirmation; DEC 1004 focus reporting and DEC 2026 synchronized output; vector box/block drawing; auto-encoding 512-byte sliding-window scoring; NSH `windowControl` buttons with Windows 11 Snap Layouts; immersive fullscreen with exit button; OSC 52 clipboard write policy and settings toggle.
+- **Manual acceptance**: on real Windows 11 hover the maximize button to confirm Snap Layouts; exit fullscreen via `Esc` or the top-right button; verify the OSC 8 confirmation dialog and blocked protocols.
+
 ## Near-term — v0.2.x
 
 - **ConPTY reliability & input polish:**

@@ -2,6 +2,8 @@
 
 Nori automatically extracts the current working directory from **OSC 7** escape sequences and window titles from **OSC 0 / OSC 2**, showing them in tab labels, the pane header and session restore. Adding a small prompt hook makes working-directory tracking and shell prompts noticeably cleaner.
 
+Since v0.2.0 Nori also supports **OSC 133** semantic prompts (prompt markers and command exit codes, with `Ctrl+Shift+Up` / `Ctrl+Shift+Down` jumping and a status-bar exit-code indicator), **OSC 8** hyperlinks (hover shows the full URL; `Ctrl+Click` opens after confirmation and only http/https/mailto are allowed), **DEC 1004** focus reporting and **DEC 2026** synchronized output; **OSC 52** clipboard writes are allowed by default and can be disabled in Settings → Behavior.
+
 ## PowerShell 7 / Windows PowerShell `$PROFILE`
 
 Open your PowerShell profile in an editor:

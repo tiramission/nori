@@ -10,10 +10,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crate::boxdraw;
 use crate::engine;
 use crate::grid::{
     CursorShape, FLAG_BLINK, FLAG_BOLD, FLAG_INVISIBLE, FLAG_ITALIC, FLAG_REVERSE, FLAG_UNDERLINE_2,
 };
+use crate::links::is_safe_external_url;
 use crate::palette;
 
 /// Props for the native terminal surface.
@@ -40,6 +42,9 @@ pub struct TerminalSurfaceProps {
     /// (no opaque default-background fill). Used while a window material is active.
     #[prop(default)]
     pub transparent_background: Prop<bool>,
+    /// Hovered hyperlink cell as `"row:col"` (screen row, column), empty when none.
+    #[prop(default)]
+    pub hover_link: Prop<String>,
 }
 
 fn primary_family(family: &str) -> &str {
@@ -118,7 +123,7 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
         } else if blink_ref.elapsed() >= Duration::from_millis(530) {
             *blink_ref = Instant::now();
             let enabled = untracked(|| cursor_blink_prop.get());
-            if enabled {
+            if enabled && !engine::redraw_held(sid) {
                 *bo = !*bo;
                 tick.update(|t| *t = t.wrapping_add(1));
             }
@@ -177,6 +182,8 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
 
             let bg_default = palette::hex_to_u32(&pal.terminal.background);
             let sel_color = palette::hex_to_u32(&pal.terminal.selection);
+            let link_color = palette::hex_to_u32(&pal.terminal.bright_blue);
+            let hover_cell = parse_hover_cell(&props.hover_link.get());
 
             for (r_idx, row) in frame.view_rows.iter().enumerate() {
                 let y = r_idx as f32 * line_h;
@@ -269,6 +276,34 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                     }
                 }
 
+                // 3b) OSC 8 hyperlink affordances: subtle underline for safe links,
+                //     stronger accent underline + tint on the hovered link run.
+                for span in frame.links.iter().filter(|s| s.row == r_idx) {
+                    if !is_safe_external_url(&span.url) || span.col_end <= span.col_start {
+                        continue;
+                    }
+                    let hovered = hover_cell.is_some_and(|(hr, hc)| {
+                        hr == r_idx && hc >= span.col_start && hc < span.col_end
+                    });
+                    let x0 = span.col_start as f32 * cell_w;
+                    let lw = (span.col_end - span.col_start) as f32 * cell_w;
+                    if hovered {
+                        p = p
+                            .global_alpha(0.16)
+                            .fill_color(rgb(link_color))
+                            .fill_rect(x0, y, lw, line_h)
+                            .global_alpha(1.0)
+                            .fill_color(rgb(link_color))
+                            .fill_rect(x0, y + line_h - 2.0, lw, 2.0);
+                    } else {
+                        p = p
+                            .global_alpha(0.55)
+                            .fill_color(rgb(link_color))
+                            .fill_rect(x0, y + line_h - 1.5, lw, 1.0)
+                            .global_alpha(1.0);
+                    }
+                }
+
                 // Precompute 4 font variants and only emit .font/.fill_color when state changes.
                 let fonts = [
                     font_css(&family, fs, 0),
@@ -291,6 +326,11 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                         run_col += 1;
                         continue;
                     }
+                    if boxdraw::is_box_char(&c0.ch) {
+                        // Drawn as vector geometry in the dedicated pass below.
+                        run_col += 1;
+                        continue;
+                    }
                     let flags0 = c0.flags & (FLAG_BOLD | FLAG_ITALIC | FLAG_REVERSE);
                     let blink_hidden =
                         (c0.flags & FLAG_BLINK != 0) && blink_prop_on && !blink_on_now;
@@ -307,6 +347,7 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                             let cn_flags = cn.flags & (FLAG_BOLD | FLAG_ITALIC | FLAG_REVERSE);
                             if cn.width != 1
                                 || cn.ch.chars().count() != 1
+                                || boxdraw::is_box_char(&cn.ch)
                                 || cn_flags != flags0
                                 || engine::resolve_fg_bg(cn.fg, cn.bg, cn.flags, false, pal).0
                                     != fg0
@@ -350,6 +391,28 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
 
                     // 5) Per-column underline / double-underline / strikethrough geometry.
                     //    (batched contiguously per row below via a simple scan)
+                }
+
+                // 4b) Vector geometry for box-drawing and block-element characters.
+                for (bc, cell) in row.cells.iter().enumerate().take(cols) {
+                    if cell.width == 0 || !boxdraw::is_box_char(&cell.ch) {
+                        continue;
+                    }
+                    let blink_hidden =
+                        (cell.flags & FLAG_BLINK != 0) && blink_prop_on && !blink_on_now;
+                    if blink_hidden || cell.flags & FLAG_INVISIBLE != 0 {
+                        continue;
+                    }
+                    let (fg_c, _) = engine::resolve_fg_bg(cell.fg, cell.bg, cell.flags, false, pal);
+                    p = draw_box_geometry(
+                        p,
+                        &cell.ch,
+                        bc as f32 * cell_w,
+                        y,
+                        cell_w * (cell.width.max(1) as f32),
+                        line_h,
+                        fg_c,
+                    );
                 }
 
                 // Decorations (underline/double/strike) scanned cleanly per row span.
@@ -443,13 +506,25 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
                                 && !cell.ch.is_empty()
                                 && cell.width > 0
                             {
-                                let css = font_css(&family, fs, cell.flags);
                                 let ct = palette::hex_to_u32(&pal.terminal.cursor_text);
-                                p = p.font(&css).fill_color(rgb(ct)).fill_text(
-                                    &cell.ch,
-                                    cx,
-                                    cy + baseline,
-                                );
+                                if boxdraw::is_box_char(&cell.ch) {
+                                    p = draw_box_geometry(
+                                        p,
+                                        &cell.ch,
+                                        cx,
+                                        cy,
+                                        cell_w * (cell.width.max(1) as f32),
+                                        line_h,
+                                        ct,
+                                    );
+                                } else {
+                                    let css = font_css(&family, fs, cell.flags);
+                                    p = p.font(&css).fill_color(rgb(ct)).fill_text(
+                                        &cell.ch,
+                                        cx,
+                                        cy + baseline,
+                                    );
+                                }
                             }
                         } else {
                             p = draw_hollow_cursor(p, cx, cy, cell_w, line_h, cursor_hex);
@@ -476,4 +551,36 @@ fn draw_hollow_cursor(p: Painter, x: f32, y: f32, w: f32, h: f32, color: u32) ->
         .fill_rect(x, y + h - t, w, t)
         .fill_rect(x, y, t, h)
         .fill_rect(x + w - t, y, t, h)
+}
+
+fn parse_hover_cell(raw: &str) -> Option<(usize, usize)> {
+    let (r, c) = raw.trim().split_once(':')?;
+    Some((r.parse().ok()?, c.parse().ok()?))
+}
+
+/// Paints a box-drawing/block character as cell-local vector rectangles (foreground colour).
+fn draw_box_geometry(
+    mut p: Painter,
+    ch: &str,
+    x: f32,
+    y: f32,
+    cell_w: f32,
+    line_h: f32,
+    color: u32,
+) -> Painter {
+    let Some(prims) = boxdraw::shapes(ch, 0.0, 0.0, cell_w, line_h) else {
+        return p;
+    };
+    p = p.fill_color(rgb(color));
+    for prim in prims {
+        if (prim.alpha - 1.0).abs() > 0.001 {
+            p = p
+                .global_alpha(prim.alpha)
+                .fill_rect(x + prim.x, y + prim.y, prim.w, prim.h)
+                .global_alpha(1.0);
+        } else {
+            p = p.fill_rect(x + prim.x, y + prim.y, prim.w, prim.h);
+        }
+    }
+    p
 }

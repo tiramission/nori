@@ -2,6 +2,8 @@
 
 Nori 会自动解析终端输出中的 **OSC 7** 序列获取当前工作目录，通过 **OSC 0 / OSC 2** 获取窗口标题，并显示在标签页标题、面板标题栏和会话恢复状态中。添加一小段提示符钩子（Prompt Hook）可以让目录跟踪与提示符显示更准确。
 
+v0.2.0 起同时支持：**OSC 133** 语义提示符（记录提示符标记与命令退出码，支持 `Ctrl+Shift+Up` / `Ctrl+Shift+Down` 跳转，状态栏显示最近退出码）、**OSC 8** 超链接（悬停显示完整地址，`Ctrl+单击` 确认后打开，仅允许 http/https/mailto）、**DEC 1004** 焦点上报与 **DEC 2026** 同步输出；**OSC 52** 剪贴板写入默认允许，可在 设置 → 行为 中关闭。
+
 ## PowerShell 7 / Windows PowerShell `$PROFILE`
 
 打开你的 PowerShell 配置文件：

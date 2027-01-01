@@ -60,6 +60,8 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
   zoomOut: "ctrl+minus",
   zoomReset: "ctrl+0",
   toggleFullscreen: "alt+enter",
+  previousPrompt: "ctrl+shift+up",
+  nextPrompt: "ctrl+shift+down",
 };
 
 function loadInitialConfig(): ConfigState {
@@ -88,6 +90,7 @@ function loadInitialConfig(): ConfigState {
       updateMirrorUrl: "",
       windowOpacity: 1.0,
       windowBackdrop: "solid",
+      clipboardWrite: "allow",
       keybindings: { ...DEFAULT_KEYBINDINGS },
     };
     return {
@@ -235,6 +238,12 @@ export const imeState = signal<{ paneId: string; text: string } | null>(null);
 export const focusNonce = signal<number>(0);
 export const configNotice = signal<string>("");
 export const settingsTab = signal<string>("appearance");
+/** Whether the main window currently has OS keyboard focus (drives DEC 1004 reports). */
+export const windowFocused = signal<boolean>(true);
+/** Whether the main window is in fullscreen mode. */
+export const windowFullScreen = signal<boolean>(false);
+/** Pending external link confirmation (OSC 8 hyperlinks only open after explicit consent). */
+export const linkConfirm = signal<{ url: string } | null>(null);
 
 let nextTabNum = 1;
 let nextPaneNum = 1;
@@ -1008,6 +1017,8 @@ export const KEYBINDING_LABELS: Record<string, string> = {
   zoomOut: "减小字号",
   zoomReset: "恢复默认字号",
   toggleFullscreen: "切换全屏模式",
+  previousPrompt: "跳转到上一个提示符",
+  nextPrompt: "跳转到下一个提示符",
 };
 
 export function commandItems(): CommandItem[] {
@@ -1021,6 +1032,8 @@ export function commandItems(): CommandItem[] {
     { id: "next-tab", title: "下一个标签页", subtitle: "循环切换到下一个标签", keywords: "next tab 标签 切换", shortcut: shortcutDisplay(kb.nextTab), group: "标签与分屏" },
     { id: "prev-tab", title: "上一个标签页", subtitle: "循环切换到上一个标签", keywords: "previous tab 标签 切换", shortcut: shortcutDisplay(kb.prevTab), group: "标签与分屏" },
     { id: "search", title: "搜索回滚缓冲区", subtitle: "高亮匹配内容并支持上一个/下一个跳转", keywords: "search find 查找 搜索", shortcut: shortcutDisplay(kb.search), group: "终端" },
+    { id: "prev-prompt", title: "跳转到上一个提示符", subtitle: "按 OSC 133 提示符标记向前跳转", keywords: "prompt previous jump 提示符 上一个", shortcut: shortcutDisplay(kb.previousPrompt), group: "终端" },
+    { id: "next-prompt", title: "跳转到下一个提示符", subtitle: "按 OSC 133 提示符标记向后跳转", keywords: "prompt next jump 提示符 下一个", shortcut: shortcutDisplay(kb.nextPrompt), group: "终端" },
     { id: "export-buffer", title: "导出当前回滚缓冲区", subtitle: "将终端历史文本保存为 .txt 文件", keywords: "export save buffer txt log 导出", group: "终端" },
     { id: "restart-shell", title: "重启当前 Shell 进程", subtitle: "在原工作目录重新拉起当前会话", keywords: "restart reload shell 重启", group: "终端" },
     { id: "copy", title: "复制选中内容", subtitle: "将终端选区写入系统剪贴板", keywords: "copy clipboard 复制", shortcut: shortcutDisplay(kb.copy), group: "终端" },
@@ -1156,6 +1169,12 @@ export function runCommand(id: string): void {
     case "search":
       openSearchBar();
       break;
+    case "prev-prompt":
+      jumpPrompt(-1);
+      break;
+    case "next-prompt":
+      jumpPrompt(1);
+      break;
     case "export-buffer":
       exportCurrentBuffer();
       break;
@@ -1234,6 +1253,42 @@ export function cancelCloseConfirm(): void {
   confirmClose.set(null);
 }
 
+/** Jumps the active terminal viewport to the previous/next OSC 133 prompt marker. */
+export function jumpPrompt(direction: number): void {
+  if (viewMode() !== "terminal" || commandOpen() || confirmClose() || linkConfirm()) return;
+  const sid = activeSessionId();
+  if (sid === null) return;
+  try {
+    const result = Term.jumpPrompt(sid, direction);
+    if (result >= 0) {
+      refreshMetas();
+    }
+  } catch {
+    // Session closed or bridge unavailable.
+  }
+}
+
+export function requestOpenLink(url: string): void {
+  const clean = (url || "").trim();
+  if (!clean) return;
+  linkConfirm.set({ url: clean });
+}
+
+export function cancelLinkConfirm(): void {
+  linkConfirm.set(null);
+}
+
+export function acceptLinkConfirm(): void {
+  const req = linkConfirm();
+  linkConfirm.set(null);
+  if (!req) return;
+  try {
+    Term.openExternalUrl(req.url);
+  } catch (err) {
+    showToast("无法打开链接：" + String(err), "error");
+  }
+}
+
 export function openSettings(tab?: string): void {
   if (tab) settingsTab.set(tab);
   viewMode.set("settings");
@@ -1276,6 +1331,8 @@ export function dispatchAction(action: string): void {
     case "zoomOut": zoomFont(-1); break;
     case "zoomReset": savePatch({ fontSize: 14 }); break;
     case "toggleFullscreen": toggleFullscreen(); break;
+    case "previousPrompt": jumpPrompt(-1); break;
+    case "nextPrompt": jumpPrompt(1); break;
     default: break;
   }
 }

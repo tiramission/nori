@@ -7,6 +7,24 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — v0.2.0 P0
+
+### Added
+- **OSC 133 semantic prompts (#3)**: parse A/B/C/D marks with exit codes/`aid`, preserve marks across scrollback and reflow, isolate alt screen; command palette and `Ctrl+Shift+Up` / `Ctrl+Shift+Down` (`previousPrompt` / `nextPrompt`, remappable) jump between prompts; the status bar shows the latest exit code.
+- **OSC 8 hyperlinks (#4)**: visible links are underlined, hovering shows a self-drawn full-URL tooltip, and `Ctrl+Click` opens a confirmation dialog before calling `Term.openExternalUrl`; only `http`/`https`/`mailto` are allowed and dangerous or malformed URLs are rejected; plain clicks keep TUI mouse reporting.
+- **DEC 1004 focus reporting and DEC 2026 synchronized output (#5)**: sessions receive `ESC[I`/`ESC[O` based on effective focus; frames are coalesced during synchronized-output batches with a forced final repaint on `CSI ? 2026 l` or 150 ms timeout; alt screen/reset clears the state.
+- **Vector box/block drawing (#6)**: new `boxdraw.rs` renders U+2500–U+259F directly as geometry independent of terminal font coverage.
+- **OSC 52 clipboard write policy (#9)**: new `clipboardWrite` config (`allow` default / `deny`) and Settings → Behavior toggle; terminal clipboard writes are dropped when denied.
+
+### Changed
+- **Auto encoding sliding-window scoring (#7)**: 512-byte windows are scored as UTF-8 vs GBK with hysteresis, incomplete tails carry across chunks, and invalid bytes become U+FFFD.
+- **Fullscreen and Windows 11 Snap Layouts (#8)**: title-bar window buttons now use NSH `desktop={{ windowControl }}` platform controls so the maximize button triggers Windows 11 Snap Layouts on hover; fullscreen hides the title and status bars and exits via `Esc` (which consumes terminal Esc while fullscreen with no dialog open) or the top-right “Exit fullscreen” button.
+- **Docs**: ADR-035 (Chinese and English) records decisions and manual acceptance steps; website guides and configuration docs updated.
+
+### Tests
+- Rust: `cargo test --lib` **86 passed / 0 failed / 1 ignored**; `cargo clippy --all-targets -- -D warnings` clean; `nsh check` / `nsh build` pass. `nsh test App.test.tsx --reporter default` **17 passed / 0 failed** (4m 23s, local pipe fallback); website `npm run build` and `node scripts/check-links.mjs` pass. Windows 11 Snap Layouts hover flyout requires manual verification on real hardware.
+- Prompt navigation defaults to `Ctrl+Shift+Up` / `Ctrl+Shift+Down` so it does not consume `Ctrl+Up` / `Ctrl+Down` key input needed by terminal programs.
+
 ## [0.1.11] - 2026-12-31
 
 ### Fixed

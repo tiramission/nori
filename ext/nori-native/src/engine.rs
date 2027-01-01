@@ -178,6 +178,10 @@ pub struct SessionShared {
     pub pipe_local_echo: bool,
     /// Bounded first-chunk raw byte capture (<=8KB) for transport diagnostics.
     pub raw_head: Vec<u8>,
+    /// Last focus state delivered to this session (for deduping DEC 1004 reports).
+    pub focused: bool,
+    /// Last redraw signature handed to the native canvas (frozen during synchronized output).
+    pub presented_sig: u64,
 }
 
 pub struct LiveSession {
@@ -285,6 +289,8 @@ fn spawn_live_session(
         started_ms: now_ms(),
         pipe_local_echo: false,
         raw_head: Vec::new(),
+        focused: false,
+        presented_sig: 0,
     }));
     let closed = Arc::new(AtomicBool::new(false));
 
@@ -417,7 +423,9 @@ fn reader_loop(
                     }
                 }
                 for text in copies {
-                    if s.pending_clipboard.len() < 16 {
+                    if clipboard_write_allowed(&app_config().clipboard_write)
+                        && s.pending_clipboard.len() < 16
+                    {
                         s.pending_clipboard.push_back(text);
                     }
                 }
@@ -1132,6 +1140,8 @@ pub fn meta_json(id: u32) -> String {
         "generation": st.grid.generation,
         "usingAlt": st.grid.using_alt,
         "outputBytes": st.output_bytes,
+        "lastExitCode": st.grid.last_command_exit.map(|c| c as i64),
+        "synchronizedOutput": st.grid.modes.synchronized_output,
         "encoding": s.wire_encoding().label(),
         "transport": s.pty.transport_kind(),
         "profileId": s.profile.id,
@@ -1177,6 +1187,143 @@ pub fn poll_clipboard(id: u32) -> String {
             .unwrap_or_default()
     } else {
         String::new()
+    }
+}
+
+/// OSC 52 clipboard writes are allowed unless the user configured `clipboardWrite = "deny"`.
+fn clipboard_write_allowed(policy: &str) -> bool {
+    policy != "deny"
+}
+
+/// Delivers a DEC 1004 Focus In/Out report when this session has focus reporting enabled.
+/// Returns true when bytes were written to the PTY.
+pub fn set_session_focus(id: u32, focused: bool) -> bool {
+    let Some(s) = get_session(id) else {
+        return false;
+    };
+    let report = {
+        let mut st = lock(&s.state);
+        if st.focused == focused {
+            return false;
+        }
+        st.focused = focused;
+        if st.grid.modes.focus_reporting && !s.closed.load(Ordering::Relaxed) {
+            Some(crate::keys::encode_focus_report(focused))
+        } else {
+            None
+        }
+    };
+    match report {
+        Some(seq) => s.pty.write(seq).is_ok(),
+        None => false,
+    }
+}
+
+/// OSC 8 link at a visible screen cell (0-based screen row/col, scrollback-aware).
+pub fn link_at_view_json(id: u32, view_row: u32, col: u32) -> String {
+    let Some(s) = get_session(id) else {
+        return "{}".to_string();
+    };
+    let st = lock(&s.state);
+    let g = &st.grid;
+    let off = if g.using_alt {
+        0
+    } else {
+        st.scroll_offset.min(g.scrollback_len())
+    };
+    let first_abs = g.scrollback_len().saturating_sub(off);
+    let abs_line = first_abs + view_row as usize;
+    match g.link_at(abs_line, col as usize) {
+        Some(url) => json!({"url": url}).to_string(),
+        None => "{}".to_string(),
+    }
+}
+
+/// OSC 133 prompt marker lines and the latest command exit status.
+pub fn prompts_json(id: u32) -> String {
+    let Some(s) = get_session(id) else {
+        return json!({"prompts": [], "lastExitCode": null}).to_string();
+    };
+    let st = lock(&s.state);
+    let prompts = st.grid.prompt_lines();
+    json!({
+        "prompts": prompts,
+        "lastExitCode": st.grid.last_command_exit,
+        "usingAlt": st.grid.using_alt,
+        "scrollbackLen": st.grid.scrollback_len(),
+    })
+    .to_string()
+}
+
+/// Moves the viewport to the previous (-1) or next (+1) OSC 133 prompt marker.
+/// Returns the resulting scroll offset, or -1 when there is no target in that direction.
+pub fn jump_prompt(id: u32, direction: i32) -> i32 {
+    let Some(s) = get_session(id) else {
+        return -1;
+    };
+    let mut st = lock(&s.state);
+    if st.grid.using_alt {
+        return -1;
+    }
+    let prompts = st.grid.prompt_lines();
+    if prompts.is_empty() {
+        return -1;
+    }
+    let sb = st.grid.scrollback_len();
+    let off = st.scroll_offset.min(sb);
+    let reference = if off > 0 {
+        sb.saturating_sub(off)
+    } else {
+        st.grid.cursor_abs().0
+    };
+    let target = if direction < 0 {
+        prompts.iter().rev().find(|&&l| l < reference).copied()
+    } else {
+        prompts.iter().find(|&&l| l > reference).copied()
+    };
+    match target {
+        Some(line) => {
+            let new_off = sb.saturating_sub(line).min(sb);
+            st.scroll_offset = new_off;
+            new_off as i32
+        }
+        None if direction > 0 && off > 0 => {
+            // Past the last prompt: return to the live cursor at the bottom.
+            st.scroll_offset = 0;
+            0
+        }
+        None => -1,
+    }
+}
+
+/// Opens a validated external URL (http/https/mailto only) through the OS default handler.
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    let url = url.trim();
+    crate::links::validate_external_url(url)?;
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::{HSTRING, w};
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                &HSTRING::from(url),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize > 32 {
+            Ok(())
+        } else {
+            Err("无法调用系统默认浏览器打开该链接".to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Err("当前系统不支持打开外部链接".to_string())
     }
 }
 
@@ -1232,6 +1379,16 @@ pub struct RenderFrame {
     /// or line-range span) paired with whether it is the active match.
     pub matches: Vec<(MatchSpan, bool)>,
     pub bell_count: u64,
+    /// OSC 8 hyperlink runs in visible screen coordinates (row = 0-based view row).
+    pub links: Vec<LinkSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkSpan {
+    pub row: usize,
+    pub col_start: usize,
+    pub col_end: usize,
+    pub url: String,
 }
 
 pub fn snapshot(id: u32) -> Option<RenderFrame> {
@@ -1277,6 +1434,51 @@ pub fn snapshot(id: u32) -> Option<RenderFrame> {
         }
     }
 
+    // Collect visible OSC 8 hyperlink runs (merged per row; no per-cell bridge calls needed).
+    let mut links: Vec<LinkSpan> = Vec::new();
+    for (r_idx, row) in rows.iter().enumerate() {
+        let cols = g.cols.min(row.cells.len());
+        let mut col = 0usize;
+        while col < cols {
+            let cell = &row.cells[col];
+            let id = if cell.link != 0 {
+                cell.link
+            } else if cell.width == 0 && col > 0 {
+                row.cells[col - 1].link
+            } else {
+                0
+            };
+            if id == 0 {
+                col += 1;
+                continue;
+            }
+            let start = col;
+            col += 1;
+            while col < cols {
+                let c = &row.cells[col];
+                let cid = if c.link != 0 {
+                    c.link
+                } else if c.width == 0 && col > 0 {
+                    row.cells[col - 1].link
+                } else {
+                    0
+                };
+                if cid != id {
+                    break;
+                }
+                col += 1;
+            }
+            if let Some(url) = g.links.get(&id) {
+                links.push(LinkSpan {
+                    row: r_idx,
+                    col_start: start,
+                    col_end: col,
+                    url: url.clone(),
+                });
+            }
+        }
+    }
+
     Some(RenderFrame {
         cols: g.cols,
         rows: view_rows,
@@ -1294,6 +1496,7 @@ pub fn snapshot(id: u32) -> Option<RenderFrame> {
         selection: st.selection,
         matches,
         bell_count: g.bell_count,
+        links,
     })
 }
 
@@ -1707,7 +1910,16 @@ pub fn buffer_text(id: u32) -> String {
 /// Cheap scalar signature for canvas redraw scheduling (no row cloning).
 pub fn redraw_signature(id: u32) -> u64 {
     let Some(s) = get_session(id) else { return 0 };
-    let st = lock(&s.state);
+    let mut st = lock(&s.state);
+    if sync_gate(&mut st.grid, Instant::now()) == SyncGate::Hold {
+        return st.presented_sig;
+    }
+    let sig = compute_redraw_signature(&st);
+    st.presented_sig = sig;
+    sig
+}
+
+fn compute_redraw_signature(st: &SessionShared) -> u64 {
     let g = &st.grid;
     let sel_hash = st
         .selection
@@ -1723,6 +1935,36 @@ pub fn redraw_signature(id: u32) -> u64 {
         .wrapping_add(((g.cx as u64) << 10) ^ (g.cy as u64) << 22)
         .wrapping_add(st.search_active as u64)
         .wrapping_add(sel_hash)
+}
+
+/// Whether the surface must hold its current frame (a DEC 2026 synchronized-output batch is
+/// active and within its timeout). Expired batches are released and mark the grid dirty.
+pub fn redraw_held(id: u32) -> bool {
+    let Some(s) = get_session(id) else {
+        return false;
+    };
+    let mut st = lock(&s.state);
+    sync_gate(&mut st.grid, Instant::now()) == SyncGate::Hold
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SyncGate {
+    Hold,
+    Release,
+}
+
+/// Synchronized-output gate for frame scheduling: while a DEC 2026 batch is active and within
+/// its timeout the previous signature is held; on DECRST or timeout the batch ends (marking the
+/// grid dirty via `generation`) so the next signature forces exactly one repaint.
+fn sync_gate(grid: &mut crate::grid::Grid, now: Instant) -> SyncGate {
+    if grid.modes.synchronized_output {
+        if grid.sync_output_expired(now) {
+            grid.finish_synchronized_output();
+        } else {
+            return SyncGate::Hold;
+        }
+    }
+    SyncGate::Release
 }
 
 #[cfg(test)]
@@ -2215,5 +2457,29 @@ mod tests {
             "{\"type\":\"leaf\",\"paneId\":\"p1\",\"sessionId\":11,\"profileId\":\"powershell\"}";
         let next = split_tree_split_json(single, "p1", "row", "powershell", 12, "");
         assert!(next.contains("sessionId"));
+    }
+
+    #[test]
+    fn sync_output_gate_and_clipboard_policy_and_url_guard() {
+        let mut g = Grid::new(10, 3, 100);
+        let now = Instant::now();
+        assert_eq!(sync_gate(&mut g, now), SyncGate::Release);
+        g.set_mode(true, 2026, true);
+        let before_gen = g.generation;
+        assert_eq!(sync_gate(&mut g, now), SyncGate::Hold);
+        // Timeout releases the batch and marks the grid dirty for a final repaint.
+        let past = now + Duration::from_millis(200);
+        assert_eq!(sync_gate(&mut g, past), SyncGate::Release);
+        assert!(!g.modes.synchronized_output);
+        assert!(g.generation != before_gen);
+        // Explicit DECRST releases immediately.
+        g.set_mode(true, 2026, true);
+        g.set_mode(true, 2026, false);
+        assert_eq!(sync_gate(&mut g, now), SyncGate::Release);
+
+        assert!(clipboard_write_allowed("allow"));
+        assert!(!clipboard_write_allowed("deny"));
+        assert!(open_external_url("file:///C:/Windows/win.ini").is_err());
+        assert!(open_external_url("javascript:alert(1)").is_err());
     }
 }
