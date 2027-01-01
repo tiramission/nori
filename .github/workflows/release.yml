@@ -85,8 +85,9 @@ jobs:
             %LOCALAPPDATA%\nsh\typescript-7.1.2-win32-x64
             C:\mt\.nsh
             C:\mt\target\describe
-          key: nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-nsh-check-v3-nsh0.12.0-${{ runner.os }}-
             nori-nsh-check-v2-nsh0.12.0-${{ runner.os }}-
 
       - name: Restore release runner cache from default branch (Cargo registry + runner target)
@@ -97,22 +98,14 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             C:\mt\target\runner
-          key: nori-runner-v2-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
+          key: nori-runner-v3-nsh0.12.0-${{ runner.os }}-${{ hashFiles('ext/nori-native/**', 'nsh.json', 'nsh.lock') }}
           restore-keys: |
+            nori-runner-v3-nsh0.12.0-${{ runner.os }}-
             nori-runner-v2-nsh0.12.0-${{ runner.os }}-
             nori-runner-v1-nsh0.12.0-${{ runner.os }}-
 
-      - name: Reuse exact cache hits (normalize source timestamps)
-        if: steps.nsh-cache.outputs.cache-hit == 'true' && steps.runner-cache.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stamp = [datetime]'2000-01-01T00:00:00Z'
-          $files = Get-ChildItem -LiteralPath "C:\mt\ext\nori-native" -Recurse -File -Force |
-            Where-Object { $_.FullName -notmatch '\\target(\\|$)' }
-          foreach ($f in $files) { $f.LastWriteTimeUtc = $stamp }
-          Write-Output "Normalized $($files.Count) source timestamps for exact cache hits"
-          exit 0
+      - name: Normalize source timestamps
+        uses: ./.github/actions/normalize-source-mtimes
 
       - name: Install pinned NSH 0.12.0 + windows-linker
         shell: pwsh
@@ -285,3 +278,4 @@ jobs:
             Remove-Item -LiteralPath (Join-Path $env:RUNNER_TEMP "nori-secrets") -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
           }
           exit 0
+

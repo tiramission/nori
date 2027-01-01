@@ -75,7 +75,7 @@ cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_
 - **标签**：优先级 `p0` / `p1` / `p2`，领域 `terminal` / `workspace` / `input` / `ci` / `docs` / `security`，类型沿用 `bug` / `enhancement` / `documentation`，调研加 `spike`。新 issue 请从模板创建并挂到对应里程碑。
 - **分支命名**：`feat/<issue或主题>`、`fix/<issue或主题>`、`docs/<主题>`、`chore/<主题>`；一个分支只做一件事，必要时在分支内小步提交。
 - **提交 PR**：PR 模板必须填写概述、`Closes #N`（或 `Refs #N`）与验证结果；需要关闭的 issue 在 PR 合并后自动关闭。PR 通过 `windows-rust` 与 `windows-nsh` 两个必需状态检查后合并，合并后自动删除 head branch。
-- **版本与发布**：版本号（`nsh.json`、`Cargo.toml`、`website/package.json`）只在发布 PR 中统一更新；tag `vX.Y.Z` 触发 Release workflow。0.2.x 的功能 PR 不修改已发布 tag/Release。推送 tag 前，先等待发布提交在 `main` 上的 `CI`（`windows-nsh-check` / `windows-nsh-test`）与 `Release runner cache` 成功完成，使 tag Release 精确命中最新的 v2 缓存；若预热尚未完成，Release 会回退重建，产物一致但耗时会增加。
+- **版本与发布**：版本号（`nsh.json`、`Cargo.toml`、`website/package.json`）只在发布 PR 中统一更新；tag `vX.Y.Z` 触发 Release workflow。0.2.x 的功能 PR 不修改已发布 tag/Release。推送 tag 前，先等待发布提交在 `main` 上的 `CI`（`windows-nsh-check` / `windows-nsh-test`）与 `Release runner cache` 成功完成，使 tag Release 精确命中最新的 v3 缓存；若预热尚未完成，Release 会回退重建，产物一致但耗时会增加。
 
 ## 提交 Pull Request
 

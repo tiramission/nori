@@ -1,0 +1,29 @@
+name: Normalize source timestamps
+description: Pin tracked source file mtimes so restored Cargo and NSH caches stay fresh.
+
+inputs:
+  path:
+    description: Working tree containing the copied sources
+    required: false
+    default: C:\mt
+
+runs:
+  using: composite
+  steps:
+    - name: Pin tracked source timestamps
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        $root = "${{ inputs.path }}"
+        $stamp = [datetime]'2000-01-01T00:00:00Z'
+        $tracked = & git -C $env:GITHUB_WORKSPACE ls-files
+        if ($LASTEXITCODE -ne 0) { throw "git ls-files failed ($LASTEXITCODE)" }
+        $count = 0
+        foreach ($rel in $tracked) {
+          $file = Join-Path $root ($rel -replace '/', '\')
+          if (Test-Path -LiteralPath $file -PathType Leaf) {
+            (Get-Item -LiteralPath $file).LastWriteTimeUtc = $stamp
+            $count++
+          }
+        }
+        Write-Output "Normalized $count tracked source timestamps to a fixed baseline"
