@@ -1,6 +1,6 @@
 # 快捷键
 
-Nori 默认内置 20 组快捷键，存放在 `config.json` 的 `keybindings` 字段中。所有快捷键都可以在 **设置 → 快捷键（Shortcuts）** 中可视化查看和修改，也可以直接编辑 JSON。保存后立即对所有会话生效。
+Nori 默认内置 23 组快捷键，存放在 `config.json` 的 `keybindings` 字段中。所有快捷键都可以在 **设置 → 快捷键（Shortcuts）** 中可视化查看和修改，也可以直接编辑 JSON。保存后立即对所有会话生效。
 
 ## 默认快捷键一览
 
@@ -28,6 +28,7 @@ Nori 默认内置 20 组快捷键，存放在 `config.json` 的 `keybindings` �
 | `toggleFullscreen` | `Alt+Enter` | 切换窗口全屏（全屏时 `Esc` 或右上角按钮退出） |
 | `previousPrompt` | `Ctrl+Shift+Up` | 跳转到上一个 OSC 133 提示符 |
 | `nextPrompt` | `Ctrl+Shift+Down` | 跳转到下一个 OSC 133 提示符 |
+| `toggleSidebar` | `Ctrl+Shift+B` | 切换工作区侧栏显示（主窗口终端视图，宽度 ≥ 860px） |
 
 ## 终端内部的按键编码
 

@@ -207,6 +207,11 @@ impl Term {
         engine::export_buffer(id, &dest_path)
     }
 
+    /// Exports scrollback buffer and returns structured info JSON `{path, lines, bytes}`.
+    pub fn exportBufferInfo(id: u32, dest_path: String) -> Result<String, String> {
+        engine::export_buffer_info(id, &dest_path)
+    }
+
     /// Measures font metrics from the native canvas and shares cell geometry with IME layout.
     pub fn setCellMetrics(cell_w: f64, line_h: f64, ascent: f64) {
         engine::set_cell_metrics(cell_w as f32, line_h as f32, ascent as f32);
@@ -243,9 +248,69 @@ impl Term {
         engine::resolved_palette_json()
     }
 
-    /// Returns all 8 bundled palettes as JSON array.
+    /// Returns all bundled + hot-loaded user palettes as JSON array.
     pub fn palettesJson() -> String {
         engine::palettes_json()
+    }
+
+    /// Returns theme registry state JSON `{dir, builtinIds, themes, diagnostics}`.
+    pub fn themesStateJson() -> String {
+        engine::themes_state_json()
+    }
+
+    /// Cheap fingerprint of the user themes directory (for hot-reload polling).
+    pub fn themesFingerprint() -> String {
+        engine::themes_fingerprint()
+    }
+
+    /// Re-scans `themes/*.json`; returns state JSON plus `{themeReset, theme}`.
+    pub fn reloadThemesJson() -> String {
+        engine::reload_themes_json()
+    }
+
+    /// Ensures the user themes directory exists and opens it in Explorer.
+    pub fn openThemesDir() -> Result<String, String> {
+        engine::open_themes_dir()
+    }
+
+    /// Exports the active theme as an editable JSON template into `themes/`.
+    pub fn exportThemeTemplate() -> Result<String, String> {
+        engine::export_theme_template()
+    }
+
+    /// Returns SSH environment state JSON (`available`, `sshExe`, `sshDir`, `configPath`, `publicKeys`, ...).
+    pub fn sshStateJson() -> String {
+        crate::ssh::ssh_state_json()
+    }
+
+    /// Builds an ephemeral session Profile JSON for an SSH host (argv array, no shell string).
+    pub fn sshProfileJson(host_json: String) -> Result<String, String> {
+        crate::ssh::ssh_profile_json(&host_json)
+    }
+
+    /// Parses `~/.ssh/config` Host aliases into host record JSON array.
+    pub fn sshConfigHostsJson() -> Result<String, String> {
+        crate::ssh::import_ssh_config_json()
+    }
+
+    /// Sanitizes/validates one SSH host record JSON; returns `{ok, host|error}`.
+    pub fn sanitizeSshHostJson(host_json: String) -> String {
+        crate::ssh::sanitize_host_json(&host_json).to_string()
+    }
+
+    /// Parses quick-connect input (`[ssh://]user@host[:port]`) into `{ok, host, user, port|error}`.
+    pub fn parseSshTargetJson(input: String) -> String {
+        crate::ssh::parse_ssh_target_json(&input)
+    }
+
+    /// Ensures `~/.ssh` exists and opens it in Explorer.
+    pub fn openSshDir() -> Result<String, String> {
+        crate::ssh::open_ssh_dir()
+    }
+
+    /// Text of the user's preferred public key file (empty when none exists).
+    pub fn sshPublicKeyText() -> String {
+        crate::ssh::ssh_public_key_text()
     }
 
     /// Returns installed monospace font families actually present on the system.

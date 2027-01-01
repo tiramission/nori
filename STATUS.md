@@ -1,10 +1,19 @@
 # Nori 项目状态
 
-最近更新：2027-01-01
+最近更新：2027-01-02
 
-本文件记录 **Nori 0.2.x** 的里程碑进展与可复核的验收证据（仓库 `tiramission/nori`，App ID `io.github.tiramission.nori`，官网 `https://tiramission.github.io/nori/`，简体中文优先、英文位于 `/nori/en/`，本地开发路径 `C:\dev\nori`）。
+本文件记录 **Nori 0.3.x** 的里程碑进展与可复核的验收证据（仓库 `tiramission/nori`，App ID `io.github.tiramission.nori`，官网 `https://tiramission.github.io/nori/`，简体中文优先、英文位于 `/nori/en/`，本地开发路径 `C:\dev\nori`）。
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
+
+## 里程碑：v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1（进行中）
+
+- 跟踪 issue #54（Tracking）与子 issue #55–#58，里程碑 `v0.3.0`，分支 `feat/54-v0.3.0`；ADR-044 记录本轮决策。
+- **#55 主题热加载**：`ext/nori-native/src/palette.rs` 改为动态主题注册表（`bundled()` / `all()` / `by_id()` / `reload()` / `state()` / `fingerprint()`），启动与运行时扫描 `themes/` 目录（`runtime_themes_dir() = runtime_root_dir()/themes`，标准安装 `%APPDATA%\Nori\themes`，便携版随 `data\`）下的 `*.json` 单对象或数组；颜色 `#RRGGBB` 大写归一、`appearance: light|dark`、`id` 规则小写字母数字 `-_`、≤64 字符、禁止覆盖 8 款内置主题或重复；损坏文件隔离为 `ThemeDiagnostic {file, level, message}`，自定义主题低对比度警告。`engine.rs`/`term.rs` 暴露 `themes_state_json`、`themes_fingerprint`、`reload_themes_json`（当前主题失效时重置 `system` 并返回 `themeReset`）、`open_themes_dir`、`export_theme_template`；`store.ts` 以响应式 `themeState` 取代旧静态缓存，提供 `refreshThemeRegistry`、`pollThemesHotReload`（每 1.8 秒比对指纹）、`openThemesDirectory`、`exportThemeTemplate`、`isBuiltinTheme`。`SettingsView.tsx` 外观页显示「自定义」徽标、主题目录说明、打开目录/重新加载/导出模板按钮与诊断列表。
+- **#56 工作区侧栏**：新增 `src/Sidebar.tsx`（232px，`sidebarVisible` 默认 true），「标签与分屏」列出所有标签与分屏窗格（点击 `selectTab`/`focusPane`，SSH 行显示 server 图标与运行状态点），「远程主机」按分组列出 SSH 主机（快速连接、管理主机、空态添加、`ssh.exe` 缺失提示）。`App.tsx` 仅在主窗口终端视图且宽度 ≥ 860px 时渲染侧栏，标题栏新增「侧栏」按钮；`config.rs` 新增 `sidebar_visible` 与默认快捷键 `toggleSidebar = ctrl+shift+b`（23 项）；命令面板新增 `toggle-sidebar` 等命令。
+- **#57 回滚快照导出增强**：`engine.rs` 新增 `export_buffer_info(id, dest)` 返回 `{path, lines, bytes}`（内部共享 `build_export_buffer`，`export_buffer` 保持路径返回兼容）；`term.rs` 暴露 `exportBufferInfo`；`store.ts` `exportCurrentBuffer` 优先解析结构化结果，toast 显示「回滚已导出: 文件名 · N 行 / B」，回退 `exportBuffer`；`PopupMenu.tsx` 终端菜单在搜索与重启之间新增「导出回滚快照」。同时修复 `PopupMenuHost` 键盘绑定 effect 误订阅 tabs/config 导致后台刷新重置高亮的问题。
+- **#58 SSH 主机管理与一键会话（系统 OpenSSH Phase 1）**：新增 `ext/nori-native/src/ssh.rs`（`sanitize_hosts` 最多 64 台并清洗/去重/clamp 端口、`resolve_ssh_exe` 定位系统 `ssh.exe`、`build_ssh_args`/`build_profile_with_exe` 生成 `Profile{id:"ssh:<id>", icon:"server"}`、`parse_ssh_config` 导入静态 `Host` 块、`parse_ssh_target` 解析 `ssh://`/IPv6/端口并拒绝危险 token、`ssh_public_key_text` 优先 `id_ed25519.pub`、`open_folder_in_explorer`）；`config.rs` 新增 `ssh_hosts` 并通过 `sanitize()` 清洗，`term.rs` 暴露对应桥方法。`store.ts` 新增 `sshHosts`/`transientSshHosts`/`resolveLaunchProfile`/`connectSshHost`/`saveSshHost`/`deleteSshHost`/`openSshDirectory`/`copySshPublicKey`，`makeTab`/`splitPane`/`launchWorkspaceTemplate`/`remapTreeSessions` 统一解析 SSH Profile，不继承本地 cwd，缺失主机或无 `ssh.exe` 时回退默认本地 Shell。`SettingsView.tsx` 新增「SSH 主机」页签（状态卡、快速连接、导入 `~/.ssh/config`、打开目录、复制公钥、搜索、主机列表、新增/编辑表单）；`Overlays.tsx` 新增快速连接弹窗；`Sidebar.tsx`、Shell 菜单与命令面板提供一键连接；会话恢复保留 SSH 语义，重启菜单显示「重新连接 SSH」。
+- **本地验证（待发布后补全验收证据）**：Rust `cargo test` 99 passed / 0 failed / 1 ignored；`nsh check` 0 error；`App.test.tsx` 17 passed；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；真实 Windows 11 build 26300 宿主验证侧栏开关、主题热加载（写入/损坏隔离/删除回退 `system`）、SSH 设置页与真实 `ssh.exe` 一键 SSH 标签（本地回环连接被拒绝后显示退出码 255）、导出 toast（「回滚已导出: … · 36 行 / 84 B」）与 Mica 回归，验证后已清理临时主机/标签/主题/导出文件。
 
 ## 里程碑：v0.2.1 多窗口与工作区（已发布）
 
@@ -82,4 +91,6 @@
 - MSIX 0.1.9 自更新缺陷：`0.1.9` 在自更新时把 `fs::canonicalize()` 返回的 `\\?\` 扩展长度路径编码成非法的 `file://%3F/...`，导致下载与校验通过后仍报 `HRESULT 0x80070057`；`0.1.11` 已修复。若仍在使用 MSIX 0.1.9，请手动安装一次新版本后再使用应用内自更新。
 - 窗口背景材质：NSH 0.12.0 的 Win32 宿主不提供整窗数值 Alpha（0–100% 不透明度）接口；可用的系统级能力是创建期 `transparent`、可运行时切换的窗口级 `backdrop`（Win11 build 22621+ 映射 DWM Mica / Mica Alt / Acrylic）以及视图级 `windows.backdrop.material: "blur"`（HostBackdropBrush，Win11 22000+）。主窗口与次级普通窗口使用窗口级 Mica / Mica Alt（Mica 以桌面壁纸取色、着色更轻；Mica Alt 为 WinUI 的 Tabbed 变体、着色更强），材质覆盖包括终端正文在内的整个窗口；Quake 无边框面板在创建时始终请求 `transparent: true` 以建立合成表面（v0.2.7 修复实色下创建后材质永久失效），改用视图级系统背景模糊，面板标题栏保持不透明。材质激活时终端正文默认叠加 50% 主题背景遮罩（`materialOverlayOpacity`，0–1 钳制；0% 纯材质、100% 等同实色终端背景），仅作用于终端正文；设置卡片、菜单、命令面板与弹窗保持实色；切换采用两阶段过渡避免闪烁。`windowOpacity` 仅为兼容旧 `config.json` 保留。
 - 本机开发环境的 `condrv` 不可用（`CreatePseudoConsole` 返回 `0x80070006`），本地 CLI 测试走 `pipe-fallback`；健康的 Windows 默认使用真实 ConPTY，并由云端 CI 在 `windows-latest` 以 `NORI_REQUIRE_REAL_CONPTY=1` 验证。
+- SSH Phase 1（v0.3.0）依赖 Windows 可选功能「OpenSSH 客户端」，不内嵌 SSH 协议栈也不捆绑 `ssh.exe`；Nori 只保存主机记录与启动参数，认证/主机指纹/2FA/ProxyJump 由 OpenSSH 与 `~/.ssh/config` 处理；SFTP、端口转发 UI、密钥生成与 SSH 专用状态栏不在 Phase 1 范围。本机管道回退下 `ssh.exe` 不分配伪终端，真实 ConPTY 主机正常。
+- 主题热加载（v0.3.0）仅监听配置同级 `themes/` 顶层 `*.json`（不递归），1.8 秒轮询指纹，保存后最多约 2 秒生效。
 - 旧 `/nori/zh/` 书签会跳转到 `/nori/`；旧 `/nori/zh/guide/*.html` 深层链接不做逐页重定向（见 ADR-023）。

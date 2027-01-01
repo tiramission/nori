@@ -106,6 +106,14 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **Mica 与 Mica Alt**：Mica 以桌面壁纸取色、着色更轻；Mica Alt（WinUI 的 Tabbed 变体）叠加更强着色，用于带标签页层次的窗口，Nori 中表现为更浓的材质底色；Quake 统一使用视图级系统背景模糊。
 - **验证**：真实 Windows 11 build 26300 逐像素验证（实色下 Quake `#0B1020` 不透明；切 Mica 后 `#0F1420` 带模糊；主窗口 Mica + 50% 遮罩 `#121923` = 0.5×`#0B1020` + 0.5×`#1A2226`；0% 为 `#1A2226`；100% 为 `#0B1020`）；`cargo test` 91 passed / 1 ignored、`App.test.tsx` 等自动化测试全部通过；决策见 ADR-043。
 
+## v0.3.0 — 主题热加载、工作区侧栏、快照导出与 SSH Phase 1（2027-01-02）
+
+- **工作区侧栏（#56）**：主窗口宽度 ≥ 860px 时在终端左侧显示 232px 工作区侧栏，可用标题栏「侧栏」按钮或 `Ctrl+Shift+B` 开关（`sidebarVisible` 持久化）；「标签与分屏」列出全部标签与分屏窗格并支持一键切换/聚焦，SSH 标签显示服务器图标与运行状态点；「远程主机」按分组列出自定义 SSH 主机、快速连接、管理入口、空态引导与 `ssh.exe` 缺失提示。设置/关于页、窄窗口与 Quake 面板自动隐藏侧栏。
+- **主题热加载（#55）**：`palette.rs` 改为动态主题注册表，启动与运行时扫描配置同级 `themes/` 目录的 `*.json`（对象或数组），支持 `#RRGGBB` 颜色与 `appearance: light|dark`，`id` 仅限小写字母数字 `-_` 且 ≤64 字符、禁止覆盖内置主题或重复；损坏文件隔离为 `ThemeDiagnostic` 不拖垮其他主题，低对比度自定义主题警告；后台每 1.8 秒比对指纹热重载，设置 → 外观与字体提供打开主题目录、重新加载、导出当前主题模板与诊断列表，当前主题被删除或失效时自动回退 `system`。
+- **回滚快照导出增强（#57）**：终端右键菜单在搜索与重启之间新增「导出回滚快照」，原生 `export_buffer_info` 返回 `{path, lines, bytes}`，toast 显示文件名、行数与字节数。
+- **SSH 主机管理与一键会话（#58，系统 OpenSSH Phase 1）**：基于 Windows 可选功能「OpenSSH 客户端」（`ssh.exe`）的主机簿，最多 64 台主机，字段含名称、主机、用户、端口、私钥、SSH 配置别名、分组与备注；支持直连参数 `[-p 端口] [-i 私钥] [user@]host` 或 `~/.ssh/config` 别名模式，导入 `~/.ssh/config` 静态 `Host` 块，快速连接支持 `ssh://`/IPv6/端口校验，一键打开 SSH 标签或分屏（服务器图标与 `主机 · SSH · target` 标签，会话恢复保留 SSH 语义，重启菜单显示「重新连接 SSH」），另提供打开 `.ssh` 目录与复制公钥；不保存密码、口令或私钥。Phase 2 规划 SFTP、端口转发 UI、密钥生成与 SSH 专用状态栏。
+- **修复与验证**：修复 `PopupMenuHost` 键盘绑定 effect 误订阅 tabs/config 导致后台刷新重置高亮的问题；Rust 单测 99 passed / 1 ignored，`App.test.tsx` 17 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed；真实 Windows 11 宿主验证侧栏、主题热加载与损坏隔离/删除回退、真实 `ssh.exe` 一键 SSH 标签、导出 toast 与 Mica 回归；决策见 ADR-044。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。
@@ -114,8 +122,9 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 
 ## 中期规划 — v0.3.x
 
-- **主题生态：** 支持从用户目录热加载主题 JSON（`themes/*.json`），社区调色板无需重新编译即可分享。
-- **会话恢复增强：** 用户主动触发的回滚内容快照保存，以及标签/分屏树侧栏导航视图。
+- **SSH Phase 2：** 在 Phase 1 主机簿与一键会话基础上评估 SFTP 文件浏览、端口转发 UI、内置密钥生成（如 `ssh-keygen` 引导）与 SSH 专用状态栏。
+- **图形与连字调研落地：** 待 NSH 暴露同步纹理上传或字体特性开关后，重新评估 Sixel / Kitty 图形与固定网格连字。
+- **插件与桌面整合：** 工作区模板/侧栏进一步联动，以及更丰富的会话导航体验。
 - **代码签名改善：** 如果符合资格，申请开源代码签名赞助（例如 SignPath Foundation 等公益计划），尽量消除 SmartScreen 拦截体验；届时会同步、如实地更新 MSIX 与安装包签名链说明。
 - **Windows ARM64 原生构建：** 在确认 `nsh` 原生运行时 ARM64 构建链稳定后，在 CI 矩阵中加入 `aarch64-pc-windows-msvc` 目标。
 

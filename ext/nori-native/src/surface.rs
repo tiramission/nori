@@ -169,7 +169,7 @@ pub fn TerminalSurface(props: TerminalSurfaceProps) -> impl IntoElement {
             let (cell_w, line_h, baseline) = compute_metrics(&family, fs, lh_mult);
             engine::set_cell_metrics(cell_w, line_h, baseline);
 
-            let pal = engine::resolved_palette();
+            let pal = &engine::resolved_palette();
             let vw = _cw.max(1.0);
             let vh = _ch.max(1.0);
             let mut p = Painter::new()

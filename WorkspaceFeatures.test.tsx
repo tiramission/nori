@@ -215,3 +215,140 @@ test("IME candidate anchor follows the focused pane across split layouts and res
   const a3 = await readAnchor(paneA, layoutA!.x, layoutA!.y, layoutA!.width);
   expect(a3.x).toBeLessThan(a2.x - 50);
 }, 120000);
+
+test("v0.3.0 sidebar toggles, theme hot reload and snapshot export work end to end", async () => {
+  // Sidebar is visible by default on wide windows and hides/shows via the toggle command.
+  let s: any = await bridge(app!, "state", { windowId: "main" });
+  await bridge(app!, "setConfig", { patch: { sidebarVisible: true } });
+  await app!.wait(200);
+  s = await bridge(app!, "state", { windowId: "main" });
+  expect(s.config.sidebarVisible).toBe(true);
+  expect(app!.layout("id:sidebar")).not.toBeNull();
+
+  await bridge(app!, "runCommand", { id: "toggle-sidebar" });
+  await app!.wait(200);
+  s = await bridge(app!, "state", { windowId: "main" });
+  expect(s.config.sidebarVisible).toBe(false);
+  expect(app!.layout("id:sidebar")).toBeNull();
+
+  await bridge(app!, "runCommand", { id: "toggle-sidebar" });
+  await app!.wait(200);
+  s = await bridge(app!, "state", { windowId: "main" });
+  expect(s.config.sidebarVisible).toBe(true);
+  expect(app!.layout("id:sidebar")).not.toBeNull();
+
+  // Theme hot reload: write a valid custom theme, reload, select it, then remove it.
+  const themesDir = s.themeState.dir as string;
+  expect(themesDir.length).toBeGreaterThan(0);
+  const base = s.themeState.themes[0];
+  const custom = { ...base, id: "test-hot-theme", name: "热加载测试主题" };
+  const themeFile = `${themesDir.replace(/\\/g, "/")}/test-hot-theme.json`;
+  await bridge(app!, "fileWrite", { path: themeFile, content: JSON.stringify(custom, null, 2) });
+  const reloaded: any = await bridge(app!, "reloadThemes");
+  expect(reloaded.themeState.themes.some((p: any) => p.id === "test-hot-theme")).toBe(true);
+  expect(reloaded.themeState.diagnostics.length).toBe(0);
+  await bridge(app!, "setConfig", { patch: { theme: "test-hot-theme" } });
+  await app!.wait(100);
+  s = await bridge(app!, "state", { windowId: "main" });
+  expect(s.config.theme).toBe("test-hot-theme");
+
+  // Invalid file produces a diagnostic instead of breaking the registry.
+  const badFile = `${themesDir.replace(/\\/g, "/")}/broken-theme.json`;
+  await bridge(app!, "fileWrite", { path: badFile, content: "{ not valid json" });
+  const withBad: any = await bridge(app!, "reloadThemes");
+  expect(withBad.themeState.themes.some((p: any) => p.id === "test-hot-theme")).toBe(true);
+  expect(withBad.themeState.diagnostics.some((d: any) => d.level === "error" && String(d.file).includes("broken-theme"))).toBe(true);
+  await bridge(app!, "fileDelete", { path: badFile });
+
+  // Removing the active custom theme resets the config back to "system".
+  await bridge(app!, "fileDelete", { path: themeFile });
+  const afterDelete: any = await bridge(app!, "reloadThemes");
+  expect(afterDelete.result.themeReset).toBe(true);
+  expect(afterDelete.config.theme).toBe("system");
+  expect(afterDelete.themeState.themes.some((p: any) => p.id === "test-hot-theme")).toBe(false);
+  expect(afterDelete.themeState.diagnostics.length).toBe(0);
+
+  // Snapshot export returns structured path/lines/bytes info.
+  const exp: any = await bridge(app!, "exportBuffer", {});
+  expect(typeof exp.path).toBe("string");
+  expect(exp.path.endsWith(".txt")).toBe(true);
+  expect(exp.lines).toBeGreaterThanOrEqual(1);
+  expect(exp.bytes).toBeGreaterThan(0);
+  await bridge(app!, "exportCurrentBuffer", {});
+}, 120000);
+
+test("v0.3.0 SSH host book sanitizes hosts, builds system OpenSSH profiles and resolves quick targets", async () => {
+  const parsed: any = await bridge(app!, "parseSshTarget", { input: "ssh://alice@example.com:2222" });
+  expect(parsed.result.ok).toBe(true);
+  expect(parsed.result.user).toBe("alice");
+  expect(parsed.result.host).toBe("example.com");
+  expect(parsed.result.port).toBe(2222);
+  const badTarget: any = await bridge(app!, "parseSshTarget", { input: "-oProxyCommand=calc" });
+  expect(badTarget.result.ok).toBe(false);
+  const ipv6: any = await bridge(app!, "parseSshTarget", { input: "[::1]:2200" });
+  expect(ipv6.result.ok).toBe(true);
+  expect(ipv6.result.host).toBe("::1");
+  expect(ipv6.result.port).toBe(2200);
+
+  // Save a direct host; the sanitized record is persisted in config.sshHosts.
+  const saved: any = await bridge(app!, "saveSshHost", {
+    host: {
+      id: "qa-ssh",
+      name: "QA 测试主机",
+      host: "example.com",
+      user: "alice",
+      port: 2222,
+      identityFile: "",
+      sshConfigAlias: "",
+      group: "测试",
+      note: "unit test",
+    },
+  });
+  expect(saved.host).toBeTruthy();
+  expect(saved.host.id).toBe("qa-ssh");
+  expect(saved.config.sshHosts.length).toBe(1);
+  expect(saved.config.sshHosts[0].host).toBe("example.com");
+
+  // Invalid hosts are rejected and leave the stored list untouched.
+  const invalid: any = await bridge(app!, "saveSshHost", {
+    host: { id: "bad-ssh", name: "bad", host: "-oProxyCommand=calc", user: "", port: 22, identityFile: "", sshConfigAlias: "", group: "", note: "" },
+  });
+  expect(invalid.host).toBeNull();
+  expect(invalid.sshHosts.length).toBe(1);
+
+  const st: any = await bridge(app!, "sshState");
+  const available = st.sshState.available as boolean;
+  if (available) {
+    expect(String(st.sshState.sshExe).toLowerCase()).toContain("ssh");
+  }
+  const prof: any = await bridge(app!, "sshProfile", { hostJson: JSON.stringify(saved.host) });
+  if (available) {
+    expect(prof.error).toBeUndefined();
+    expect(prof.profile.id).toBe("ssh:qa-ssh");
+    expect(prof.profile.name).toBe("QA 测试主机");
+    expect(prof.profile.icon).toBe("server");
+    expect(prof.profile.args).toContain("-p");
+    expect(prof.profile.args).toContain("2222");
+    expect(prof.profile.args).toContain("alice@example.com");
+    expect(String(prof.profile.command).toLowerCase()).toContain("ssh");
+  } else {
+    expect(String(prof.error)).toContain("ssh.exe");
+  }
+
+  // Missing host id falls back to the default local shell instead of crashing.
+  const fc: any = await bridge(app!, "newTab", { profileId: "ssh:missing-host", windowId: "main" });
+  expect(fc.tabKey).toBeTruthy();
+  const defId = fc.snapshot.config.defaultProfileId as string;
+  expect(fc.snapshot.tabs.some((t: any) => t.profileId === "ssh:missing-host")).toBe(false);
+  expect(fc.snapshot.tabs[fc.snapshot.tabs.length - 1].profileId).toBe(defId);
+  await bridge(app!, "closeTab", { tabKey: fc.tabKey, windowId: "main" });
+
+  // Config SSH hosts survive reload through the config state JSON.
+  const rawState: any = await bridge(app!, "rawConfigState");
+  expect(rawState.config.sshHosts.length).toBe(1);
+  expect(rawState.config.sshHosts[0].id).toBe("qa-ssh");
+
+  const removed: any = await bridge(app!, "deleteSshHost", { id: "qa-ssh" });
+  expect(removed.ok).toBe(true);
+  expect(removed.sshHosts.length).toBe(0);
+}, 120000);

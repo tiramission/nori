@@ -2,7 +2,7 @@ import { signal, Text, View, Scroll, Clipboard } from "nsh";
 import type { JSX } from "nsh";
 import { Button, Input } from "nsh/base";
 import { Term } from "nori-native";
-import type { AppConfig, Profile } from "./types";
+import type { AppConfig, Profile, SshHost } from "./types";
 import { clamp, normalizeEncodingInput, splitArgs } from "./types";
 import {
   DEFAULT_KEYBINDINGS,
@@ -38,6 +38,21 @@ import {
   quakeStatusDetail,
   quakeVisible,
   toggleQuakeFromSettings,
+  themeState,
+  themeDiagnostics,
+  refreshThemeRegistry,
+  openThemesDirectory,
+  exportThemeTemplate,
+  isBuiltinTheme,
+  sshHosts,
+  sshStateSnapshot,
+  openSshQuickConnect,
+  saveSshHost,
+  deleteSshHost,
+  openSshDirectory,
+  copySshPublicKey,
+  connectSshHost,
+  newTab,
 } from "./store";
 import { Btn, IconBtn, contrastText, monoFont, ToggleSwitch, withAlpha } from "./ui";
 import { Icon } from "./Icon";
@@ -46,11 +61,12 @@ import { FontPicker, buildFontStack, primaryFontFamily } from "./FontPicker";
 
 const U = () => uiSig();
 
-type TabId = "appearance" | "profiles" | "behavior" | "keybindings" | "workspaces" | "system";
+type TabId = "appearance" | "profiles" | "ssh" | "behavior" | "keybindings" | "workspaces" | "system";
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "appearance", label: "外观与字体", icon: "palette" },
   { id: "profiles", label: "Shell 配置", icon: "terminal" },
+  { id: "ssh", label: "SSH 主机", icon: "server" },
   { id: "behavior", label: "终端行为", icon: "sliders-horizontal" },
   { id: "keybindings", label: "快捷键", icon: "keyboard" },
   { id: "workspaces", label: "窗口与工作区", icon: "columns-2" },
@@ -173,6 +189,357 @@ function ChoiceChip(props: { label: string; testId: string; selected: boolean; d
         {props.label}
       </Text>
     </Button>
+  );
+}
+
+function defaultSshDraft(): SshHost {
+  return {
+    id: "",
+    name: "",
+    host: "",
+    user: "",
+    port: 22,
+    identityFile: "",
+    sshConfigAlias: "",
+    group: "",
+    note: "",
+  };
+}
+
+function sshInputStyle() {
+  return {
+    backgroundColor: U().surfaceAlt,
+    borderWidth: 1,
+    borderColor: U().border,
+    borderRadius: 6,
+    color: U().text,
+    fontSize: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  };
+}
+
+function SshField(props: { label: string; hint?: string; children?: JSX.Element; width?: number }) {
+  return (
+    <View style={{ width: props.width ?? 220, marginRight: 12, marginBottom: 10 }}>
+      <Text style={{ fontSize: 11, fontWeight: "600", color: U().textSecondary, marginBottom: 4 }}>{props.label}</Text>
+      {props.children}
+      {props.hint ? <Text style={{ fontSize: 10, color: U().textMuted, marginTop: 3 }}>{props.hint}</Text> : null}
+    </View>
+  );
+}
+
+function SshSettingsPanel() {
+  const draft = signal<SshHost>(defaultSshDraft());
+  const editing = signal(false);
+  const search = signal("");
+  const message = signal("");
+  const info = () => sshStateSnapshot();
+
+  const setField = <K extends keyof SshHost>(key: K, value: SshHost[K]) => {
+    draft.update((d) => ({ ...d, [key]: value }));
+  };
+  const resetDraft = () => {
+    draft.set(defaultSshDraft());
+    editing.set(false);
+    message.set("");
+  };
+  const beginEdit = (h: SshHost) => {
+    draft.set({ ...h });
+    editing.set(true);
+    message.set("");
+  };
+
+  const submit = () => {
+    const d = draft();
+    if (!d.host.trim() && !d.sshConfigAlias.trim()) {
+      message.set("请填写主机地址，或填写 ~/.ssh/config 中的 Host 别名");
+      return;
+    }
+    const hostPort = Number(d.port);
+    const raw: SshHost = {
+      ...d,
+      id: d.id.trim() || `new-${Date.now().toString(36)}`,
+      port: Number.isFinite(hostPort) ? Math.round(hostPort) : 22,
+    };
+    const saved = saveSshHost(raw);
+    if (!saved) {
+      message.set("保存失败，请检查主机名/用户名是否包含空白或非法字符");
+      return;
+    }
+    const wasEditing = editing();
+    message.set("");
+    resetDraft();
+    showToast(wasEditing ? "已更新 SSH 主机" : "已添加 SSH 主机", "success");
+  };
+
+  const importConfig = () => {
+    try {
+      const raw = Term.sshConfigHostsJson();
+      const list = JSON.parse(raw) as SshHost[];
+      if (!Array.isArray(list)) throw new Error("无效的导入结果");
+      const existingAliases = new Set(sshHosts().map((h) => (h.sshConfigAlias || "").toLowerCase()).filter(Boolean));
+      const fresh = list.filter((h) => h.sshConfigAlias && !existingAliases.has(h.sshConfigAlias.toLowerCase()));
+      if (fresh.length === 0) {
+        showToast(list.length === 0 ? "~/.ssh/config 中没有可导入的 Host（会跳过通配符与 Match 块）" : "所有 Host 都已导入，无需重复添加", "info");
+        return;
+      }
+      if (savePatch({ sshHosts: [...sshHosts(), ...fresh] })) {
+        showToast(`已从 ~/.ssh/config 导入 ${fresh.length} 个主机（跳过 ${list.length - fresh.length} 个已存在）`, "success");
+      }
+    } catch (err) {
+      showToast("导入 ~/.ssh/config 失败: " + String(err), "warning");
+    }
+  };
+
+  const filteredHosts = () => {
+    const q = search().trim().toLowerCase();
+    const all = sshHosts();
+    if (!q) return all;
+    return all.filter((h) =>
+      [h.name, h.host, h.user, h.sshConfigAlias, h.group, h.note].join(" ").toLowerCase().includes(q)
+    );
+  };
+
+  const hostLabel = (h: SshHost) => h.name || h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host) || h.id;
+  const hostTarget = (h: SshHost) => {
+    if (h.sshConfigAlias) return `${h.sshConfigAlias} · ~/.ssh/config`;
+    const u = h.user ? `${h.user}@` : "";
+    const p = h.port && h.port !== 22 ? `:${h.port}` : "";
+    return `${u}${h.host}${p}`;
+  };
+
+  return (
+    <>
+      <SectionCard
+        title="SSH 主机管理"
+        subtitle="Phase 1：通过 Windows 自带 OpenSSH 客户端（ssh.exe）建立会话，认证、主机指纹校验、2FA、ProxyJump 与 ~/.ssh/config 均由 OpenSSH 原生处理。Nori 只保存主机记录与启动参数，不保存密码、口令或私钥。"
+      >
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+          <SmallButton label="SSH 快速连接" icon="server" testId="ssh-quick-open" primary onPress={() => openSshQuickConnect()} />
+          <SmallButton label="从 ~/.ssh/config 导入" icon="download" testId="ssh-import-config" onPress={importConfig} />
+          <SmallButton label="打开 .ssh 目录" icon="folder-open" testId="ssh-open-dir" onPress={() => openSshDirectory()} />
+          <SmallButton label="复制公钥" icon="copy" testId="ssh-copy-public-key" onPress={() => copySshPublicKey()} />
+          <SmallButton label="新增主机" icon="plus" testId="ssh-add-host" onPress={() => resetDraft()} />
+        </View>
+        <View
+          testID="ssh-status-card"
+          style={{
+            padding: 10,
+            borderRadius: 8,
+            backgroundColor: withAlpha(info().available ? U().success : U().warning, 0.08),
+            borderWidth: 1,
+            borderColor: withAlpha(info().available ? U().success : U().warning, 0.3),
+            marginBottom: 12,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Icon
+              name={info().available ? "circle-check" : "triangle-alert"}
+              size={14}
+              color={info().available ? U().success : U().warning}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={{ fontSize: 12, fontWeight: "600", color: U().text }}>
+              {info().available ? "已检测到系统 OpenSSH 客户端" : "未检测到 ssh.exe"}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 4, lineHeight: 17, fontFamily: monoFont, numberOfLines: 2 }}>
+            {info().available
+              ? info().sshExe
+              : "请在「设置 → 系统 → 可选功能」中启用「OpenSSH 客户端」，或把 ssh.exe 所在目录加入 PATH 后重试。"}
+          </Text>
+          <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 3, lineHeight: 17, numberOfLines: 1 }}>
+            SSH 目录：{info().sshDir || "~/.ssh"} · 配置文件{info().configExists ? "已就绪" : "不存在"} · 公钥 {info().publicKeys.length} 个
+            {info().publicKeys.length > 0 ? `（${info().publicKeys.slice(0, 3).join("、")}${info().publicKeys.length > 3 ? "…" : ""}）` : ""}
+          </Text>
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+          <Input
+            testID="ssh-host-search"
+            value={search()}
+            onChange={(e) => search.set(e.value)}
+            placeholder="搜索主机名称、地址、用户、分组或备注"
+            style={{ ...sshInputStyle(), width: 360, maxWidth: "100%" }}
+          />
+          <Text style={{ fontSize: 11, color: U().textMuted, marginLeft: 10 }}>
+            {filteredHosts().length} / {sshHosts().length} 台主机
+          </Text>
+        </View>
+
+        {filteredHosts().length === 0 ? (
+          <View style={{ padding: 16, borderRadius: 8, borderWidth: 1, borderStyle: "dashed", borderColor: U().border, marginBottom: 12 }}>
+            <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 18 }}>
+              {sshHosts().length === 0
+                ? "还没有 SSH 主机。点击「新增主机」手动添加，或用「从 ~/.ssh/config 导入」一次性导入现有 Host 别名，也可以直接快速连接。"
+                : "没有匹配当前搜索条件的主机。"}
+            </Text>
+          </View>
+        ) : (
+          <View style={{ marginBottom: 8 }}>
+            {filteredHosts().map((h) => (
+              <View
+                testID={`ssh-host-row-${h.id}`}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  paddingVertical: 9,
+                  paddingHorizontal: 10,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: U().border,
+                  backgroundColor: U().surfaceAlt,
+                  marginBottom: 6,
+                }}
+              >
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 14,
+                    backgroundColor: withAlpha(U().accent, 0.14),
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 10,
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon name="server" size={14} color={U().accent} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: U().text, numberOfLines: 1 }}>{hostLabel(h)}</Text>
+                    {h.group ? (
+                      <Text style={{ fontSize: 10, color: U().textMuted, marginLeft: 8 }}>{h.group}</Text>
+                    ) : null}
+                    {h.sshConfigAlias ? (
+                      <Text style={{ fontSize: 10, color: U().accent, marginLeft: 8 }}>~/.ssh/config</Text>
+                    ) : null}
+                  </View>
+                  <Text style={{ fontSize: 11, color: U().textSecondary, marginTop: 2, numberOfLines: 1, fontFamily: monoFont }}>
+                    {hostTarget(h)}{h.identityFile ? ` · 密钥 ${h.identityFile}` : ""}
+                  </Text>
+                  {h.note ? (
+                    <Text style={{ fontSize: 10, color: U().textMuted, marginTop: 2, numberOfLines: 1 }}>{h.note}</Text>
+                  ) : null}
+                </View>
+                <SmallButton label="连接" icon="server" testId={`ssh-connect-${h.id}`} primary onPress={() => connectSshHost(h)} style={{ marginRight: 4, marginBottom: 0 }} />
+                <SmallButton label="编辑" icon="pencil" testId={`ssh-edit-${h.id}`} onPress={() => beginEdit(h)} style={{ marginRight: 4, marginBottom: 0 }} />
+                <SmallButton
+                  label="删除"
+                  icon="trash-2"
+                  danger
+                  testId={`ssh-delete-${h.id}`}
+                  onPress={() => {
+                    if (deleteSshHost(h.id)) {
+                      if (draft().id === h.id) resetDraft();
+                      showToast(`已删除 SSH 主机 ${hostLabel(h)}`, "success");
+                    }
+                  }}
+                  style={{ marginRight: 0, marginBottom: 0 }}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title={editing() ? "编辑 SSH 主机" : "新增 SSH 主机"}
+        subtitle="直连模式使用 ssh.exe [-p 端口] [-i 私钥] [user@]host；若填写 SSH 配置别名，则以 ssh <别名> 启动并完全沿用 ~/.ssh/config 中的 HostName / User / Port / ProxyJump 等设置。"
+      >
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <SshField label="显示名称" width={220}>
+            <Input
+              testID="ssh-form-name"
+              value={draft().name}
+              onChange={(e) => setField("name", e.value)}
+              placeholder="例如：生产跳板机（留空自动生成）"
+              style={{ ...sshInputStyle(), width: 220 }}
+            />
+          </SshField>
+          <SshField label="SSH 配置别名（可选）" hint="填写后忽略右侧直连地址，直接 ssh <别名>" width={220}>
+            <Input
+              testID="ssh-form-alias"
+              value={draft().sshConfigAlias}
+              onChange={(e) => setField("sshConfigAlias", e.value)}
+              placeholder="~/.ssh/config 中的 Host，如 prod-bastion"
+              style={{ ...sshInputStyle(), width: 220 }}
+            />
+          </SshField>
+          <SshField label="主机地址 / IP" width={240}>
+            <Input
+              testID="ssh-form-host"
+              value={draft().host}
+              onChange={(e) => setField("host", e.value)}
+              placeholder="example.com 或 10.0.0.12（直连必填）"
+              style={{ ...sshInputStyle(), width: 240 }}
+            />
+          </SshField>
+          <SshField label="用户名" width={180}>
+            <Input
+              testID="ssh-form-user"
+              value={draft().user}
+              onChange={(e) => setField("user", e.value)}
+              placeholder="alice"
+              style={{ ...sshInputStyle(), width: 180 }}
+            />
+          </SshField>
+          <SshField label="端口" width={110}>
+            <Input
+              testID="ssh-form-port"
+              value={String(draft().port ?? 22)}
+              onChange={(e) => setField("port", Number(e.value.replace(/[^0-9]/g, "")) || 22)}
+              placeholder="22"
+              style={{ ...sshInputStyle(), width: 110 }}
+            />
+          </SshField>
+          <SshField label="私钥文件（可选）" hint="支持 ~/ 展开；留空由 ssh.exe 使用默认密钥与 ssh-agent" width={340}>
+            <Input
+              testID="ssh-form-identity"
+              value={draft().identityFile}
+              onChange={(e) => setField("identityFile", e.value)}
+              placeholder="~/.ssh/id_ed25519"
+              style={{ ...sshInputStyle(), width: 340 }}
+            />
+          </SshField>
+          <SshField label="分组（可选）" width={180}>
+            <Input
+              testID="ssh-form-group"
+              value={draft().group}
+              onChange={(e) => setField("group", e.value)}
+              placeholder="例如：生产 / 测试"
+              style={{ ...sshInputStyle(), width: 180 }}
+            />
+          </SshField>
+          <SshField label="备注（可选）" width={340}>
+            <Input
+              testID="ssh-form-note"
+              value={draft().note}
+              onChange={(e) => setField("note", e.value)}
+              placeholder="用途说明，会显示在侧栏悬浮提示中"
+              style={{ ...sshInputStyle(), width: 340 }}
+            />
+          </SshField>
+        </View>
+        {message() ? (
+          <Text testID="ssh-form-error" style={{ fontSize: 11, color: U().danger, marginBottom: 8 }}>{message()}</Text>
+        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+          <SmallButton
+            label={editing() ? "保存修改" : "添加主机"}
+            icon="check"
+            testId="ssh-form-save"
+            primary
+            onPress={submit}
+          />
+          {editing() ? (
+            <SmallButton label="取消编辑" icon="x" testId="ssh-form-cancel" onPress={resetDraft} />
+          ) : null}
+        </View>
+      </SectionCard>
+    </>
   );
 }
 
@@ -410,11 +777,31 @@ export function SettingsView() {
                           }}
                         >
                           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                            <Text style={{ fontSize: 12, fontWeight: "700", color: ink }}>
-                              {p.name}
-                            </Text>
+                            <View style={{ flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 }}>
+                              <Text style={{ fontSize: 12, fontWeight: "700", color: ink, numberOfLines: 1, flexShrink: 1 }}>
+                                {p.name}
+                              </Text>
+                              {!isBuiltinTheme(p.id) ? (
+                                <View
+                                  testID={`theme-custom-badge-${p.id}`}
+                                  style={{
+                                    marginLeft: 5,
+                                    paddingLeft: 4,
+                                    paddingRight: 4,
+                                    height: 15,
+                                    borderRadius: 4,
+                                    backgroundColor: withAlpha(ink, 0.14),
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 9, fontWeight: "600", color: ink }}>自定义</Text>
+                                </View>
+                              ) : null}
+                            </View>
                             {active ? (
-                              <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: p.terminal.cyan, alignItems: "center", justifyContent: "center" }}>
+                              <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: p.terminal.cyan, alignItems: "center", justifyContent: "center", marginLeft: 4 }}>
                                 <Icon name="check" size={11} color={contrastText(p.terminal.cyan)} />
                               </View>
                             ) : null}
@@ -433,6 +820,65 @@ export function SettingsView() {
                         </Button>
                       );
                     })}
+                  </View>
+
+                  <View
+                    testID="custom-themes-tools"
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 14,
+                      borderTopWidth: 1,
+                      borderTopColor: U().border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "600", color: U().text }}>自定义主题（热加载）</Text>
+                    <Text style={{ fontSize: 12, color: U().textSecondary, marginTop: 4, lineHeight: 18 }}>
+                      将主题 JSON 文件放入下方目录即可自动热加载（约 1.5–2 秒内生效，无需重启）。内置 8 套主题为只读；自定义主题 id 使用小写字母、数字、- 或 _，不能覆盖内置 id。可先导出模板再修改配色。
+                    </Text>
+                    <Text
+                      testID="themes-dir-path"
+                      style={{ fontSize: 11, color: U().textMuted, marginTop: 4, fontFamily: monoFont, numberOfLines: 1 }}
+                    >
+                      主题目录：{themeState().dir || "（数据目录下 themes）"}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
+                      <SmallButton label="打开主题目录" icon="folder-open" testId="theme-open-dir" onPress={() => openThemesDirectory()} />
+                      <SmallButton label="重新加载主题" icon="refresh-cw" testId="theme-reload-btn" onPress={() => refreshThemeRegistry(true)} />
+                      <SmallButton label="导出当前主题模板" icon="save" testId="theme-export-template" onPress={() => exportThemeTemplate()} />
+                    </View>
+                    {themeDiagnostics().length > 0 ? (
+                      <View testID="theme-diagnostics" style={{ marginTop: 8 }}>
+                        {themeDiagnostics().map((d) => (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "flex-start",
+                              paddingVertical: 5,
+                              paddingHorizontal: 8,
+                              borderRadius: 6,
+                              marginBottom: 4,
+                              backgroundColor: withAlpha(d.level === "error" ? U().danger : U().warning, 0.1),
+                              borderWidth: 1,
+                              borderColor: withAlpha(d.level === "error" ? U().danger : U().warning, 0.32),
+                            }}
+                          >
+                            <Icon
+                              name={d.level === "error" ? "circle-x" : "triangle-alert"}
+                              size={13}
+                              color={d.level === "error" ? U().danger : U().warning}
+                              style={{ marginTop: 1, marginRight: 6 }}
+                            />
+                            <Text style={{ fontSize: 11, color: U().text, flex: 1, lineHeight: 16 }}>
+                              {d.file}{d.file ? "：" : ""}{d.message}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={{ fontSize: 11, color: U().success, marginTop: 8 }}>
+                        未发现主题文件错误。修改 themes 目录中的 JSON 后会自动刷新。
+                      </Text>
+                    )}
                   </View>
                 </SectionCard>
 
@@ -960,6 +1406,8 @@ export function SettingsView() {
                 </SectionCard>
               </>
             ) : null}
+
+            {settingsTab() === "ssh" ? <SshSettingsPanel /> : null}
 
             {settingsTab() === "behavior" ? (
               <SectionCard title="终端与剪贴板行为">

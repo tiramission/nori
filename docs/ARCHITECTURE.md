@@ -132,3 +132,10 @@ ext/nori-native/src/
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
+
+## v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1
+
+- **动态主题注册表（`ext/nori-native/src/palette.rs`、`engine.rs`、`term.rs`）**：`bundled()` 提供 8 款只读内置主题，`reload()` 扫描 `runtime_themes_dir()/themes/*.json`（单对象或数组），校验 id 规则（小写字母数字 `-_`、≤64、不可覆盖内置或重复）、`#RRGGBB` 大写归一与 `appearance: light|dark`，坏文件隔离为 `ThemeDiagnostic`，低对比自定义主题警告；`ThemeState` 暴露 `dir/builtinIds/themes/diagnostics`，指纹由 `themes_fingerprint` 计算。TS `store.ts` 以响应式 `themeState` 取代旧静态缓存，1.8 秒 `pollThemesHotReload()` 轮询指纹；`reload_themes_json` 在当前主题失效时重置 `system` 并返回 `themeReset`。
+- **工作区侧栏与侧栏状态（`src/Sidebar.tsx`、`App.tsx`、`config.rs`）**：主窗口终端视图且宽度 ≥ 860px 时渲染 232px 侧栏，`sidebarVisible`（默认 true）与 `toggleSidebar`（默认 `ctrl+shift+b`，总默认绑定 23 项）持久化；「标签与分屏」复用 `selectTab`/`focusPane`，「远程主机」复用 `sshHosts()` 与 `newTab("ssh:<id>")`。设置/关于、窄窗口与 Quake 不渲染侧栏。
+- **结构化回滚导出（`engine::export_buffer_info`、`src/store.ts`）**：内部 `build_export_buffer` 共享导出逻辑，`export_buffer_info` 返回 `{path, lines, bytes}`，`export_buffer` 保持旧路径契约；终端右键菜单新增「导出回滚快照」，toast 显示文件名/行数/字节数。`PopupMenuHost` 的键盘绑定 effect 不在同步阶段读取 tabs/config 相关条目，避免后台刷新重置高亮。
+- **SSH Phase 1（`ext/nori-native/src/ssh.rs`、`config.rs`、`src/SettingsView.tsx`、`src/Overlays.tsx`）**：不内嵌 SSH 协议栈，`resolve_ssh_exe()` 定位系统 `ssh.exe`；`SshHost` 最多 64 条并经 `sanitize_hosts` 清洗/去重/端口钳制；`build_ssh_args` 支持 `sshConfigAlias` 或 `[-p port] [-i key] [user@]host`；`build_profile_with_exe` 生成 `Profile{id:"ssh:<id>", icon:"server"}` 交给 `create_session`；`parse_ssh_config` 导入静态 `Host` 块，`parse_ssh_target` 解析快速连接并拒绝危险参数，`ssh_public_key_text` 优先 `id_ed25519.pub`。TS `resolveLaunchProfile` 统一解析 SSH 标签/分屏并在缺失主机或 `ssh.exe` 时回退默认本地 Profile；会话恢复保留 SSH 语义，重启菜单显示「重新连接 SSH」。Nori 不保存密码、口令或私钥。

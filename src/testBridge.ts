@@ -80,6 +80,15 @@ import {
   hideQuakeWindow,
   positionQuakeWindow,
   windowRefFor,
+  themeState,
+  refreshThemeRegistry,
+  pollThemesHotReload,
+  sshStateSnapshot,
+  sshHosts,
+  saveSshHost,
+  deleteSshHost,
+  winWidth,
+  exportCurrentBuffer,
 } from "./store";
 import { normalizeEncodingInput, splitArgs } from "./types";
 
@@ -132,6 +141,11 @@ function snapshot() {
     windowHideCalls: testWindowHideCount(),
     engine: Term.nativeEngineInfo(),
     transport: Term.transportInfoJson(),
+    themeState: themeState(),
+    sshState: sshStateSnapshot(),
+    sshHosts: sshHosts(),
+    sidebarVisible: config().sidebarVisible !== false,
+    winWidth: winWidth(),
   };
 }
 
@@ -321,9 +335,61 @@ function handle(msg: BridgeMsg): unknown {
     }
     case "exportBuffer": {
       const sid = num("sessionId", activeSessionId() ?? 0);
+      try {
+        const info = JSON.parse(Term.exportBufferInfo(sid, str("destPath"))) as { path?: string; lines?: number; bytes?: number };
+        if (info && typeof info.path === "string") {
+          return { path: info.path, lines: info.lines ?? 0, bytes: info.bytes ?? 0 };
+        }
+      } catch {
+        // fall back to path-only export
+      }
       const path = Term.exportBuffer(sid, str("destPath"));
-      return { path, bytes: path.length };
+      return { path, lines: 0, bytes: 0 };
     }
+    case "exportCurrentBuffer": {
+      exportCurrentBuffer(p.sessionId !== undefined ? num("sessionId") : undefined);
+      return snapshot();
+    }
+    case "themesState":
+      return { themeState: themeState() };
+    case "reloadThemes":
+      return { result: refreshThemeRegistry(false), themeState: themeState(), config: config() };
+    case "pollThemes":
+      return { changed: pollThemesHotReload(), themeState: themeState(), config: config() };
+    case "sshState":
+      return { sshState: sshStateSnapshot(), sshHosts: sshHosts() };
+    case "saveSshHost": {
+      const host = saveSshHost((p.host ?? {}) as never);
+      return { host, sshHosts: sshHosts(), config: config() };
+    }
+    case "deleteSshHost": {
+      const ok = deleteSshHost(str("id"));
+      return { ok, sshHosts: sshHosts() };
+    }
+    case "parseSshTarget": {
+      const raw = Term.parseSshTargetJson(str("input"));
+      return { result: JSON.parse(raw) };
+    }
+    case "sshConfigHosts": {
+      try {
+        return { hosts: JSON.parse(Term.sshConfigHostsJson()) };
+      } catch (err) {
+        return { hosts: [], error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case "sshProfile": {
+      try {
+        return { profile: JSON.parse(Term.sshProfileJson(str("hostJson"))) };
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case "fileWrite":
+      return { ok: Term.bridgeFileWrite(str("path"), str("content")) };
+    case "fileDelete":
+      return { ok: Term.bridgeFileDelete(str("path")) };
+    case "fileRead":
+      return { text: Term.bridgeFileRead(str("path")) };
     case "setExplorerMenu":
       Term.setExplorerMenu(Boolean(p.enabled));
       return { enabled: Term.explorerMenuEnabled() };

@@ -8,11 +8,14 @@ import type { IconName } from "./Icon";
 import {
   config,
   copySelection,
+  exportCurrentBuffer,
   focusPane,
+  isSshProfileId,
   newTab,
   newWindow,
   moveTabToNewWindow,
   openSettings,
+  openSshQuickConnect,
   pasteClipboard,
   requestClosePane,
   requestCloseTab,
@@ -20,8 +23,11 @@ import {
   runCommand,
   shortcutDisplay,
   splitPane,
+  sshHosts,
+  tabs,
   ui as uiSig,
 } from "./store";
+import { collectLeaves } from "./types";
 import { monoFont, withAlpha } from "./ui";
 
 const U = () => uiSig();
@@ -91,6 +97,34 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         onSelect: () => newTab(p.id),
       });
     }
+    const hosts = sshHosts();
+    if (hosts.length > 0) {
+      entries.push({ kind: "separator", key: "sep-ssh" });
+      entries.push({ kind: "heading", key: "heading-ssh", label: "SSH 远程主机" });
+      for (const h of hosts) {
+        const label = h.name || h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host);
+        const target = h.sshConfigAlias || (h.user ? `${h.user}@${h.host}` : h.host);
+        entries.push({
+          kind: "item",
+          key: `ssh-${h.id}`,
+          testId: `menu-profile-ssh-${h.id}`,
+          label,
+          icon: "server",
+          tone: "accent",
+          description: `${target}${h.group ? ` · ${h.group}` : ""}`,
+          onSelect: () => newTab("ssh:" + h.id),
+        });
+      }
+    }
+    entries.push({
+      kind: "item",
+      key: "ssh-quick",
+      testId: "menu-ssh-quick",
+      label: "SSH 快速连接…",
+      icon: "server",
+      description: "输入 user@host[:port] 或 ~/.ssh/config 别名",
+      onSelect: () => openSshQuickConnect(),
+    });
     entries.push({ kind: "separator", key: "sep-manage" });
     entries.push({
       kind: "item",
@@ -99,6 +133,14 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
       label: "管理 Shell 配置…",
       icon: "settings-2",
       onSelect: () => openSettings("profiles"),
+    });
+    entries.push({
+      kind: "item",
+      key: "manage-ssh",
+      testId: "menu-manage-ssh",
+      label: "管理 SSH 主机…",
+      icon: "key",
+      onSelect: () => openSettings("ssh"),
     });
     return entries;
   }
@@ -163,6 +205,14 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
   }
 
   const sid = menu.sessionId;
+  const sshSession = (() => {
+    for (const t of tabs()) {
+      for (const l of collectLeaves(t.tree)) {
+        if (l.sessionId === sid) return isSshProfileId(l.profileId);
+      }
+    }
+    return false;
+  })();
   const hasSelection = (() => {
     try {
       return Term.hasSelection(sid);
@@ -243,9 +293,17 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
     },
     {
       kind: "item",
+      key: "term-export",
+      testId: "menu-terminal-export",
+      label: "导出回滚快照",
+      icon: "save",
+      onSelect: () => exportCurrentBuffer(sid),
+    },
+    {
+      kind: "item",
       key: "term-restart",
       testId: "menu-terminal-restart",
-      label: "重启 Shell",
+      label: sshSession ? "重新连接 SSH" : "重启 Shell",
       icon: "rotate-cw",
       onSelect: () => restartPane(sid),
     },
@@ -309,8 +367,14 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
   effect(() => {
     const m = menu();
     if (!m) return;
-    const list = enabledIndices();
-    const resetTimer = setTimeout(() => focusIndex.set(list[0] ?? -1), 0);
+    // Only the presence of a menu should (re)bind these keys. Reading the entry list
+    // synchronously here would also subscribe to tabs/config signals, so background
+    // updates (title/CWD polling, sidebar state) would re-run this effect and reset the
+    // highlight to the first row while the user is navigating.
+    const resetTimer = setTimeout(() => {
+      const list = enabledIndices();
+      focusIndex.set(list[0] ?? -1);
+    }, 0);
     const c1 = keymap.bind("escape", () => closePopupMenu(), { when: "always" });
     const c2 = keymap.bind("up", () => moveFocus(-1), { when: "always" });
     const c3 = keymap.bind("down", () => moveFocus(1), { when: "always" });

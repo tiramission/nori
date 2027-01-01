@@ -1,6 +1,7 @@
 //! Application configuration and shell profiles with tolerant defaults,
 //! corrupt-file fallback and atomic persistence.
 
+use crate::ssh::SshHost;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -195,6 +196,12 @@ pub struct AppConfig {
     /// Hide the dropdown when it loses focus.
     #[serde(default = "default_true")]
     pub quake_hide_on_blur: bool,
+    /// Master window: show the workspace + remote-hosts sidebar (default true; narrow windows auto-hide).
+    #[serde(default = "default_true")]
+    pub sidebar_visible: bool,
+    /// SSH host book (Phase 1: system OpenSSH client). Never stores passwords or key material.
+    #[serde(default)]
+    pub ssh_hosts: Vec<SshHost>,
 }
 
 fn default_clipboard_write() -> String {
@@ -202,7 +209,7 @@ fn default_clipboard_write() -> String {
 }
 
 pub fn default_keybindings() -> BTreeMap<String, String> {
-    let pairs: [(&str, &str); 22] = [
+    let pairs: [(&str, &str); 23] = [
         ("newTab", "ctrl+shift+t"),
         ("closePane", "ctrl+shift+w"),
         ("closeTab", "ctrl+shift+f4"),
@@ -223,6 +230,7 @@ pub fn default_keybindings() -> BTreeMap<String, String> {
         ("zoomOut", "ctrl+minus"),
         ("zoomReset", "ctrl+0"),
         ("toggleFullscreen", "alt+enter"),
+        ("toggleSidebar", "ctrl+shift+b"),
         ("previousPrompt", "ctrl+shift+up"),
         ("nextPrompt", "ctrl+shift+down"),
     ];
@@ -270,6 +278,8 @@ impl AppConfig {
             quake_height_percent: default_quake_height_percent(),
             quake_full_width: true,
             quake_hide_on_blur: true,
+            sidebar_visible: true,
+            ssh_hosts: Vec::new(),
         }
     }
 
@@ -409,6 +419,7 @@ impl AppConfig {
             tpls.push(tpl);
         }
         self.workspace_templates = tpls;
+        self.ssh_hosts = crate::ssh::sanitize_hosts(std::mem::take(&mut self.ssh_hosts));
     }
 
     pub fn default_profile(&self) -> Profile {

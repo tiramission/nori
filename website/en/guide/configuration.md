@@ -27,7 +27,7 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `fontFamily` | string | `"Cascadia Mono, JetBrains Mono, Consolas, Microsoft YaHei, Segoe UI Emoji, monospace"` | Comma-separated font stack; CJK characters fall back to Microsoft YaHei and emoji to Segoe UI Emoji. Pick an installed font in **设置 → 外观与字体 → 字体** (auto-appends Consolas/Cascadia Mono/Microsoft YaHei fallbacks) or edit manually |
 | `fontSize` | number | `14` | Monospace point size (clamped to 8–48 px) |
 | `lineHeight` | number | `1.25` | Line-height multiplier (clamped to 1.0–2.2) |
-| `theme` | string | `"system"` | `"system"` or one of `nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light` |
+| `theme` | string | `"system"` | `"system"`, the eight built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or the `id` of a custom theme in `themes/`; removing or breaking the active custom theme resets it to `system` |
 | `cursorStyle` | string | `"block"` | `"block"`, `"bar"` or `"underline"` (DECSCUSR sequences from shells can also update shape per session) |
 | `cursorBlink` | boolean | `true` | Cursor blink animation |
 | `profiles` | Profile[] | auto-detected (`powershell-7`, `powershell`, `cmd`, WSL distros) | Merged custom profile definitions |
@@ -54,7 +54,9 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `quakeHeightPercent` | number | `45` | Quake panel height as a percentage of the display work area (clamped 25–90) |
 | `quakeFullWidth` | boolean | `true` | `true` anchors full width at the top; `false` centers at 70% width |
 | `quakeHideOnBlur` | boolean | `true` | Hide the Quake panel when it loses focus |
-| `keybindings` | object | 22 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
+| `sidebarVisible` | boolean | `true` | Whether the workspace sidebar is shown (rendered only for the main window terminal view at width ≥ 860px; toggled by the title-bar button or `Ctrl+Shift+B`) |
+| `sshHosts` | SshHost[] | `[]` | SSH host book (up to 64). Each entry has `id` (sanitized to a lowercase slug by Rust), `name`, `host`, `user`, `port` (1–65535, default 22), `identityFile` (optional private key path), `sshConfigAlias` (when set, launches `ssh <alias>` and ignores the direct address), `group` and `note`; at least one of `host` / `sshConfigAlias` is required. Rust `sanitize_hosts` strips control characters and rejects tokens starting with `-` or containing whitespace. Nori stores no passwords or private keys |
+| `keybindings` | object | 23 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
 ## Profile object fields
 
@@ -95,6 +97,8 @@ Each item in `profiles` supports:
   "windowBackdrop": "solid",
   "materialOverlayOpacity": 0.5,
   "windowOpacity": 1,
+  "sidebarVisible": true,
+  "sshHosts": [],
   "profiles": [
     {
       "id": "powershell-7",
@@ -135,12 +139,51 @@ Each item in `profiles` supports:
     "zoomIn": "ctrl+equal",
     "zoomOut": "ctrl+minus",
     "zoomReset": "ctrl+0",
-    "toggleFullscreen": "alt+enter"
+    "toggleFullscreen": "alt+enter",
+    "toggleSidebar": "ctrl+shift+b"
   }
 }
 ```
 
 > **Tip:** Nori deep-merges patches into the existing config when saving from the GUI, so unknown extra fields in your `config.json` are preserved rather than wiped out. Also note that `config.json` is UTF-8 without BOM — Windows Notepad in Windows 11 saves UTF-8 without BOM by default.
+
+## Custom theme directory (`themes/`)
+
+In Standard Mode the folder is `%APPDATA%\Nori\themes\`; in Portable Mode it is `<exe-dir>\data\themes\`. Place a `.json` file containing one theme object (or an array of theme objects) there. Nori loads the folder at startup, compares a directory fingerprint every 1.8 seconds and hot-reloads edits without restarting. Settings → Appearance & Fonts → "Export current theme template" writes `custom-theme.json` as a ready-to-edit starting point.
+
+```json
+{
+  "id": "ocean-dusk",
+  "name": "Ocean Dusk",
+  "appearance": "dark",
+  "terminal": {
+    "background": "#0F1B24", "foreground": "#D7E3EA", "cursor": "#5CC8FF", "cursorText": "#0F1B24", "selection": "#264A5E",
+    "black": "#0B131A", "red": "#E06C75", "green": "#98C379", "yellow": "#E5C07B", "blue": "#61AFEF", "magenta": "#C678DD", "cyan": "#56B6C2", "white": "#D7E3EA",
+    "brightBlack": "#5C6370", "brightRed": "#FF7B86", "brightGreen": "#B5E890", "brightYellow": "#FFD68A", "brightBlue": "#82C7FF", "brightMagenta": "#DE9BFF", "brightCyan": "#7CD4E0", "brightWhite": "#FFFFFF"
+  },
+  "ui": {
+    "bg": "#0F1B24", "surface": "#152734", "surfaceAlt": "#1A2F3F", "elevated": "#203847", "hover": "#28475A",
+    "border": "#2B4A5D", "text": "#E3EDF3", "textSecondary": "#A9BCC9", "textMuted": "#8CA3B2",
+    "accent": "#5CC8FF", "accentText": "#06202B", "accentSoft": "#17394B",
+    "danger": "#E06C75", "warning": "#E5C07B", "success": "#98C379"
+  }
+}
+```
+
+- Top-level fields are `id`, `name`, `appearance`, `terminal` and `ui`; both `terminal` and `ui` must be complete objects (a missing color field makes the theme invalid).
+- `id` allows only lowercase ASCII letters, digits, `-` and `_`, ≤64 chars, cannot duplicate one of the eight built-in ids or another theme in the folder; invalid files are skipped and reported in the diagnostics list.
+- Colors must be `#RRGGBB` six-digit hex (normalized to uppercase); `appearance` is `light` or `dark`. The authoritative full schema is the JSON produced by "Export current theme template" (it includes every semantic and terminal color).
+- Only top-level `*.json` files in `themes/` are read (subdirectories are not scanned). A broken JSON file only affects that file and yields a diagnostic; other themes load normally. Custom themes with insufficient text contrast receive a warning. The Settings "Reload" button triggers an immediate rescan while the background poll discovers edits automatically.
+
+## SSH host book and system OpenSSH
+
+- Phase 1 embeds no SSH protocol code and calls the system OpenSSH client: `%SystemRoot%\System32\OpenSSH\ssh.exe` (or `ssh.exe` on PATH). If it is missing, enable "OpenSSH Client" in Windows Settings → Apps → Optional features.
+- Each entry in `sshHosts`:
+  - Direct mode: `host` required, `user` optional, `port` defaults to 22, `identityFile` optional (supports `~` expansion); builds `ssh.exe [-p port] [-i key] [user@]host`.
+  - Alias mode: when `sshConfigAlias` is set the direct address is ignored and `ssh.exe <alias>` runs, keeping HostName/User/Port/IdentityFile/ProxyJump from `~/.ssh/config`.
+  - Import: Settings → SSH Hosts → "Import from ~/.ssh/config" parses only static `Host` blocks (skipping wildcard entries containing `*`/`?`/`!` and `Match` blocks), deduplicates by `sshConfigAlias` and appends editable host records.
+  - Quick connect accepts `user@host`, `ssh://user@host:port`, `[ipv6]:port` or bare IPv6; hosts or arguments starting with `-`, containing whitespace, or ports outside 1–65535 are rejected.
+- One-click sessions: the sidebar host list, Shell context menu, command palette and Settings "Connect" button open an `ssh:<host-id>` tab (or split) labelled `host · SSH · target`. SSH tabs do not inherit the local working directory and are re-resolved from the host record on session restore. Nori stores only host records and launch arguments — never passwords, passphrases or private keys; host-key verification, 2FA, ProxyJump and authentication are handled natively by OpenSSH.
 
 ## Command-line arguments
 
