@@ -1,5 +1,11 @@
 # Features Guide
 
+## PowerShell prompt integration fixes (v0.4.3)
+
+- **Prompt rendering and input completeness:** `nori-powershell.ps1`'s `prompt` now returns a complete string containing `133;A`, the original prompt text and `133;B` for PSReadLine to render instead of writing directly to `[Console]::Out` and returning an empty string. The Enter hook uses `Parser.ParseInput`'s `IncompleteInput` and emits `133;C` only for non-empty, complete input, so incomplete multiline input (such as `if ($true) {`, an unclosed quote or a trailing `|`) is not marked early, and empty Enter or prompt redraws never duplicate `133;D`.
+- **Accurate exit codes and custom Enter preservation:** `133;D;exit=<code>` is emitted only on the next prompt after a submitted command; snapshots of `$LASTEXITCODE` / `$Error[0]` distinguish failed cmdlets (reported as `1`) from real native exit codes, so a stale exit code from an earlier native command no longer pollutes a later failed cmdlet. The hook is installed only when Enter is still bound to the default `AcceptLine`, leaving custom Enter bindings untouched (compatible with PSReadLine 2.0/2.4).
+- **Default policy support without touching startup files:** the startup argument is now `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<script>') } catch { }`, which loads under the default `Restricted` execution policy without changing it; PSReadLine is imported from PowerShell's built-in module directories first to avoid a PowerShell 7-polluted `PSModulePath` affecting Windows PowerShell 5.1. The feature remains off by default and explicit opt-in, and never reads or writes `$PROFILE`, `Microsoft.PowerShell_profile.ps1` or the registry `AutoRun` value (#74).
+
 ## Sidebar entry, menu highlight and screenshot redesign (v0.4.2)
 
 - **Sidebar toggle at the far left of the title bar:** when the main window is at least 860px wide, the far-left title-bar button toggles the sidebar (Lucide `panel-left` icon, soft accent active fill, hover tooltip "显示/隐藏工作区侧栏（Ctrl+Shift+B）"), sitting right before the 20px Nori brand mark and ahead of the tab strip. The sidebar's duplicate header row and collapse button are removed, so the list of tabs/splits and remote hosts starts directly at the top. `Ctrl+Shift+B`, `sidebarVisible` persistence and auto-hide rules (Settings/About, narrow windows, Quake) are unchanged.

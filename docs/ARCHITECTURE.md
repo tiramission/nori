@@ -135,6 +135,12 @@ ext/nori-native/src/
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
 
+## v0.4.3 PowerShell shell 集成修复
+
+- **提示符与输入（`ext/nori-native/src/shell_integration.rs`）**：`POWERSHELL_SCRIPT` 的 `prompt` 返回含可选 `133;D;exit=<退出码>`（仅提交过命令后的下一次提示符）、`133;A`、原 prompt 文本与 `133;B` 的完整字符串交 PSReadLine 渲染，不再直接写 `[Console]::Out` 并返回空串；`__NoriLineIsComplete` 用 `Parser.ParseInput` 的 `IncompleteInput` 判断非空且完整，`__NoriOnEnter` 仅在完整输入提交时发 `133;C` 并记录 `$LASTEXITCODE` / `$Error[0]` 快照；失败 cmdlet 按快照报 `1`、连续原生命令保留真实退出码，空 Enter/重绘不重复发 D；仅默认 `AcceptLine` Enter 绑定安装钩子，不覆盖自定义绑定。
+- **加载与兼容**：启动命令改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，无需修改默认 `Restricted` 执行策略即可加载；PSReadLine 缺失时优先从 `$PSHOME\Modules\PSReadLine` 或 Windows PowerShell 内置模块目录显式导入，避免 PowerShell 7 污染的 `PSModulePath`。`profileFilesTouched: false` 与不读写 `$PROFILE` / 注册表 `AutoRun` 的边界不变。
+- **验证**：Rust 新增脚本断言与 PowerShell 5.1（`-ExecutionPolicy Restricted`）/ PowerShell 7 的提示符 A/B/D、退出码、多行完整性与自定义 Enter 保留回归；`cargo test` 108 passed / 1 ignored，`App.test.tsx` 20 passed、`NativeShot.test.tsx` 8 passed（`14-shell-integration.png` 更新并同步官网）。决策见 ADR-048。
+
 ## v0.4.2 侧栏入口、菜单高亮与截图重设计
 
 - **标题栏与侧栏（`App.tsx`、`src/Sidebar.tsx`）**：主窗口宽度 ≥ 860px 时，`TitleBar` 左侧品牌区先渲染 `toolbar-sidebar`（`panel-left` 纯图标按钮，活动态 `sidebarVisible !== false`，`onPress` 调用 `toggleSidebar()`），再渲染 20px 品牌图标，位于标签条之前；右侧动作区不再重复放置侧栏按钮（`toolbar-split` 阈值仍为 ≥ 780）。侧栏移除顶部 26px 标题行与 `sidebar-close` 按钮，`paddingTop` 调整为 8，唯一开关为标题栏最左侧按钮；原 `Ctrl+Shift+B` 与 `sidebarVisible` 持久化不变。

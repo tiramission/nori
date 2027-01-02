@@ -6,6 +6,15 @@
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
 
+## 里程碑：v0.4.3 PowerShell 提示符集成修复（进行中）
+
+- 跟踪 issue #74（PowerShell shell 集成脚本存在多处缺陷），里程碑 `v0.4.3`；修复 PR `#75` 已通过全部必需检查（含真实 ConPTY）并 squash 合并为 `489d86a`，基线为已发布 `v0.4.2` 的 `main`。
+- **Shell 集成脚本（`ext/nori-native/src/shell_integration.rs`）**：`nori-powershell.ps1` 的 `prompt` 改为返回含 `133;D;exit=<退出码>`（仅提交过命令后的下一次提示符）、`133;A`、原 prompt 文本与 `133;B` 的完整字符串交 PSReadLine 渲染（不再直接写 `[Console]::Out` 并返回空串）；新增 `__NoriLineIsComplete` 用 `Parser.ParseInput` 的 `IncompleteInput` 判断非空且完整的输入，`__NoriOnEnter` 仅在完整输入提交时发 `133;C` 并记录 `$LASTEXITCODE` / `$Error[0]` 快照；失败 cmdlet 不再被陈旧 `$LASTEXITCODE` 污染而报 `1`，连续原生命令保留真实退出码；空 Enter/提示符重绘不重复发 D；仅在默认 `AcceptLine` Enter 绑定上安装钩子，不覆盖自定义绑定。
+- **加载与兼容**：启动参数改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，在默认 `Restricted` 执行策略下无需修改执行策略即可加载；PSReadLine 优先从 `$PSHOME\Modules\PSReadLine` 或 Windows PowerShell 内置模块目录显式加载，避免 PowerShell 7 污染的 `PSModulePath`。仍不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 与注册表 `AutoRun`，默认关闭且需显式开启。
+- **文档与版本**：同步 `CHANGELOG` / `CHANGELOG.en`、`README` / `README.en`、`CONTRIBUTING` / `CONTRIBUTING.en`、`docs/ARCHITECTURE` / `docs/ARCHITECTURE.en`、官网 Shell 集成/配置/功能/路线图指南及 `14-shell-integration.png`（已同步 `website/public/screenshots/`）；版本号统一为 0.4.3（`nsh.json`、`nsh.lock`、`ext/nori-native/Cargo.toml`、`Cargo.lock`、`src/store.ts`、`scripts/verify-local-packages.ps1`、`website/package.json`、`package-lock.json`、`LandingPage.vue`）。
+- **本地验证**：Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **108 passed / 0 failed / 1 ignored**（新增 PowerShell 5.1 `-ExecutionPolicy Restricted` 与 PowerShell 7 脚本加载/提示符/退出码/Enter 绑定回归）；`nsh check`、`nsh build` 通过；`App.test.tsx` **20 passed**、`NativeShot.test.tsx --target windows --headless` **8 passed**；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过（24 页 / 1060 属性 / 562 内部目标）。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI 覆盖。
+- **发布验收**：待发布 PR 检查、合并、tag `v0.4.3`、Release 10 资产与 Pages 线上验收完成后补记。
+
 ## 里程碑：v0.4.2 侧栏入口重排、菜单高亮与截图重设计（已发布）
 
 - 跟踪 issue #69（侧栏按钮移至标题栏最左侧、标签实时 cwd、实机截图示例内容重设计）、#70（PopupMenu 打开时不预选中第一项）与 #72（真实 ConPTY 键盘探针等待窗口），里程碑 `v0.4.2`，基于已发布 `v0.4.1` 的 `main`；PR `#71` 与 `#73` 已合并（`c9803c7`、`3a77138`），tag `v0.4.2` 指向 `3a77138`。

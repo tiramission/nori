@@ -23,10 +23,10 @@ switch ($Pane) {
     Enter-Pane 'C:\dev\nori'
     L ''
     L '  PS C:\dev\nori> cargo test'
-    L ('       ' + (C $accent 'Compiling') + ' nori-native v0.4.2')
+    L ('       ' + (C $accent 'Compiling') + ' nori-native v0.4.3')
     L ('        ' + (C $green 'Finished') + ' test profile [unoptimized] in 3.4s')
     L ('         ' + (C $muted 'Running') + ' unittests src\lib.rs')
-    L ('  ' + (C $green 'test result: ok.') + ' 107 passed; 0 failed')
+    L ('  ' + (C $green 'test result: ok.') + ' 108 passed; 0 failed')
   }
   2 {
     Enter-Pane 'C:\dev\nori\ext\nori-native'
@@ -35,7 +35,7 @@ switch ($Pane) {
     L ('  ' + (C $green '✓') + ' formatting clean')
     L ''
     L '  PS C:\dev\nori\ext\nori-native> cargo clippy --all-targets'
-    L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.2')
+    L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.3')
     L ('       ' + (C $green 'Finished') + ' dev profile in 1.8s')
   }
   3 {
@@ -44,9 +44,9 @@ switch ($Pane) {
     L '  PS C:\dev\nori\docs> gc CHANGELOG.md -TotalCount 5'
     L ('  ' + (C $accent '# Changelog'))
     L ''
-    L ('  ' + (C $accent '## [0.4.2]') + ' — 2027-01-02')
-    L '  - 侧栏按钮移至标题栏最左侧'
-    L '  - 实机截图示例内容重新设计'
+    L ('  ' + (C $accent '## [0.4.3]') + ' — 2027-01-02')
+    L '  - PowerShell 提示符集成脚本修复'
+    L '  - 退出码、多行输入与 Restricted 策略兼容'
   }
   4 {
     Enter-Pane 'C:\dev\nori\website'

@@ -141,6 +141,12 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **PopupMenu 打开不预选中（#70）**：`src/menu.ts` 新增共享 `popupMenuFocusIndex`，`openPopupMenu` / `closePopupMenu` 将其重置为 `-1`，`PopupMenu.tsx` 不再在 effect 中用定时器预选首个可用项；鼠标悬停与 `↑`/`↓` 才高亮，且任意时刻保持单高亮；`App.test.tsx` 回归覆盖打开无高亮、`↓` 进入首项、悬停切换与键盘移动。决策见 ADR-047。
 - **验证**：`nsh check`、Rust `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test`（107 passed / 1 ignored）、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed、`NativeShot.test.tsx --target windows --headless` 8 passed（1m22s，14 张实机截图）；另稳定真实 ConPTY CI（#72）：键盘探针用例 `READY` 等待窗口 15s → 30s、超时 120s → 180s 并附缓冲区尾部诊断，按键字节断言不变。官网 `npm --prefix website run build`（24 个 HTML 页面）与 `node scripts/check-links.mjs` 通过（1056 个 href/src 属性、562 个内部目标全部校验）。
 
+## v0.4.3 — PowerShell 提示符集成修复（2027-01-02）
+
+- **提示符与输入（#74）**：`nori-powershell.ps1` 的 `prompt` 返回完整 OSC 133 字符串交 PSReadLine 渲染；Enter 钩子用 `Parser.ParseInput` 的 `IncompleteInput` 判断，仅在非空且完整输入提交后发 `133;C` 并记录 `$LASTEXITCODE` / `$Error[0]` 快照；仅在提交过命令后的下一次提示符发 `133;D;exit=<退出码>`，失败 cmdlet 报 `1`、连续原生命令保留真实退出码，空 Enter 与重绘不重复发 D；只在默认 `AcceptLine` Enter 绑定安装钩子，不覆盖自定义绑定。
+- **加载与兼容**：启动参数改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，兼容默认 `Restricted` 执行策略且不修改执行策略；PSReadLine 优先从内置模块目录加载，避免 PowerShell 7 污染的 `PSModulePath`。仍不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`，默认关闭且需显式开启；决策见 ADR-048。
+- **验证**：Rust `cargo test` 108 passed / 1 ignored（新增 PowerShell 5.1 Restricted 与 PowerShell 7 回归）、`App.test.tsx` 20 passed、`NativeShot.test.tsx` 8 passed（`14-shell-integration.png` 更新并同步官网）；`nsh check`、`nsh build` 与官网构建/链接检查通过，CI 真实 ConPTY 套件通过。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。
