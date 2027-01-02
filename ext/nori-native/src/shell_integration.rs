@@ -18,7 +18,7 @@ use crate::paths;
 pub const INTEGRATION_ENV: &str = "NORI_SHELL_INTEGRATION";
 /// First part of the generated startup command; also used to recognise and strip
 /// Nori's own appended arguments before the pipe-fallback bootstrap wraps a shell.
-const INTEGRATION_COMMAND_PREFIX: &str = "try { . '";
+const INTEGRATION_COMMAND_PREFIX: &str = "try { Invoke-Expression (Get-Content -Raw -LiteralPath '";
 
 /// Nori-owned PowerShell integration script. Uses `[char]27` instead of the
 /// PowerShell 7-only `` `e `` escape so Windows PowerShell 5.1 works too.
@@ -33,7 +33,9 @@ $global:__NoriOriginalPrompt = $function:prompt
 if (-not $global:__NoriOriginalPrompt) {
     $global:__NoriOriginalPrompt = { "PS $($executionContext.SessionState.Path.CurrentLocation)> " }
 }
-$global:__NoriPromptSeen = $false
+$global:__NoriAwaitingPromptEnd = $false
+$global:__NoriPreLastExitCode = $null
+$global:__NoriPreFirstError = $null
 
 function global:__NoriWriteOsc([string]$payload) {
     try {
@@ -42,43 +44,104 @@ function global:__NoriWriteOsc([string]$payload) {
     } catch { }
 }
 
-function global:prompt {
+function global:__NoriLineIsComplete([string]$line) {
+    if ([string]::IsNullOrWhiteSpace($line)) { return $false }
     try {
-        $ok = $?
-        $lastCode = $LASTEXITCODE
-        $exit = 0
-        if (-not $ok) {
-            if ($null -ne $lastCode -and [int]$lastCode -ne 0) { $exit = [int]$lastCode }
-            else { $exit = 1 }
+        $tokens = $null
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($line, [ref]$tokens, [ref]$errors)
+        foreach ($err in $errors) {
+            if ($err.IncompleteInput) { return $false }
         }
-        if ($global:__NoriPromptSeen) {
-            __NoriWriteOsc "133;D;exit=$exit"
-        } else {
-            $global:__NoriPromptSeen = $true
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function global:__NoriOnEnter($key, $arg) {
+    try {
+        $line = $null
+        $cursor = $null
+        [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+        if (__NoriLineIsComplete $line) {
+            $global:__NoriPreLastExitCode = $LASTEXITCODE
+            if ($Error.Count -gt 0) { $global:__NoriPreFirstError = $Error[0] } else { $global:__NoriPreFirstError = $null }
+            $global:__NoriAwaitingPromptEnd = $true
+            __NoriWriteOsc "133;C"
         }
-        __NoriWriteOsc "133;A"
-        $text = ""
-        try { $text = & $global:__NoriOriginalPrompt } catch { $text = "PS $($executionContext.SessionState.Path.CurrentLocation)> " }
-        if ($null -ne $text) { [Console]::Out.Write([string]$text) }
-        __NoriWriteOsc "133;B"
-        [Console]::Out.Flush()
     } catch { }
-    return ""
+    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
+}
+
+function global:prompt {
+    $ok = $?
+    $lastCode = $LASTEXITCODE
+    $exit = 0
+    if (-not $ok) {
+        $exit = 1
+        if ($null -ne $lastCode) {
+            try {
+                $numeric = [int]$lastCode
+                if ($numeric -ne 0) {
+                    $newError = $false
+                    if ($Error.Count -gt 0) {
+                        $preError = $global:__NoriPreFirstError
+                        if ($null -eq $preError -or -not [object]::ReferenceEquals($Error[0], $preError)) { $newError = $true }
+                    }
+                    $changed = $false
+                    $beforeExit = $global:__NoriPreLastExitCode
+                    if ($null -eq $beforeExit) {
+                        $changed = $true
+                    } else {
+                        try { $changed = ($numeric -ne [int]$beforeExit) } catch { $changed = $true }
+                    }
+                    if ($changed -or -not $newError) { $exit = $numeric }
+                }
+            } catch { }
+        }
+    }
+    $esc = $global:__NoriEsc
+    $bel = $global:__NoriBel
+    $out = ""
+    if ($global:__NoriAwaitingPromptEnd) {
+        $out += "$esc]133;D;exit=$exit$bel"
+        $global:__NoriAwaitingPromptEnd = $false
+        $global:__NoriPreFirstError = $null
+    }
+    $out += "$esc]133;A$bel"
+    $text = ""
+    try { $text = & $global:__NoriOriginalPrompt } catch { $text = "PS $($executionContext.SessionState.Path.CurrentLocation)> " }
+    if ($null -ne $text) { $out += [string]$text }
+    $out += "$esc]133;B$bel"
+    return $out
 }
 
 try {
-    Import-Module PSReadLine -ErrorAction SilentlyContinue
-    if (Get-Command Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue) {
-        Set-PSReadLineKeyHandler -Chord Enter -ScriptBlock {
-            param($key, $arg)
-            $line = $null
-            $cursor = $null
-            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
-            if ($line -and $line.Trim().Length -gt 0) {
-                __NoriWriteOsc "133;C"
-            }
-            [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
-        } -ErrorAction SilentlyContinue | Out-Null
+    if (-not (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue)) {
+        $psrl = Join-Path $PSHOME 'Modules\PSReadLine'
+        if (Test-Path -LiteralPath $psrl) { Import-Module $psrl -ErrorAction SilentlyContinue }
+        if (-not (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue) -and $PSVersionTable.PSVersion.Major -le 5 -and $env:ProgramFiles) {
+            $psrl = Join-Path $env:ProgramFiles 'WindowsPowerShell\Modules\PSReadLine'
+            if (Test-Path -LiteralPath $psrl) { Import-Module $psrl -ErrorAction SilentlyContinue }
+        }
+        if (-not (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue)) {
+            Import-Module PSReadLine -ErrorAction SilentlyContinue
+        }
+    }
+    if ((Get-Command Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue) -and (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue)) {
+        $enterHandler = $null
+        try {
+            $enterHandler = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue |
+                Where-Object { $_.Key -eq 'Enter' } |
+                Select-Object -First 1
+        } catch { }
+        if ($null -ne $enterHandler -and $enterHandler.Function -eq 'AcceptLine') {
+            Set-PSReadLineKeyHandler -Chord Enter -Description 'Nori OSC 133 command start' -ScriptBlock {
+                param($key, $arg)
+                __NoriOnEnter $key $arg
+            } -ErrorAction SilentlyContinue | Out-Null
+        }
     }
 } catch { }
 "#;
@@ -112,10 +175,14 @@ pub fn has_custom_command_args(args: &[String]) -> bool {
     })
 }
 
+fn integration_command(script: &Path) -> String {
+    let escaped = script.to_string_lossy().replace('\'', "''");
+    format!("{INTEGRATION_COMMAND_PREFIX}{escaped}') }} catch {{ }}")
+}
+
 /// Build the extra arguments appended after a profile's own arguments.
 pub fn integration_args(base_args: &[String], script: &Path) -> Vec<String> {
-    let escaped = script.to_string_lossy().replace('\'', "''");
-    let command = format!("{INTEGRATION_COMMAND_PREFIX}{escaped}' }} catch {{ }}");
+    let command = integration_command(script);
     let has_no_exit = base_args.iter().any(|a| a.eq_ignore_ascii_case("-noexit"));
     let mut out = Vec::with_capacity(3);
     if !has_no_exit {
@@ -229,7 +296,7 @@ pub fn info_json(cfg: &AppConfig) -> String {
     json!({
         "enabled": cfg.shell_integration,
         "scriptPath": script.to_string_lossy(),
-        "command": format!("{INTEGRATION_COMMAND_PREFIX}{}' }} catch {{ }}", script.to_string_lossy().replace('\'', "''")),
+        "command": integration_command(&script),
         "profiles": profiles,
         "profileFilesTouched": false,
     })
@@ -273,8 +340,9 @@ mod tests {
         let extra = integration_args(&base, script);
         assert_eq!(extra[0], "-NoExit");
         assert_eq!(extra[1], "-Command");
-        assert!(extra[2].starts_with(INTEGRATION_COMMAND_PREFIX));
+        assert!(extra[2].starts_with("try { Invoke-Expression (Get-Content -Raw -LiteralPath '"));
         assert!(extra[2].contains("nori-powershell.ps1"));
+        assert!(!extra[2].contains("try { . '"));
         let mut combined = base.clone();
         combined.extend(extra);
         assert_eq!(strip_integration_args(&combined), base);
@@ -330,10 +398,170 @@ mod tests {
         assert!(POWERSHELL_SCRIPT.contains("133;B"));
         assert!(POWERSHELL_SCRIPT.contains("133;C"));
         assert!(POWERSHELL_SCRIPT.contains("133;D;exit=$exit"));
+        assert!(POWERSHELL_SCRIPT.contains("return $out"));
+        assert!(POWERSHELL_SCRIPT.contains("$out += [string]$text"));
+        assert!(!POWERSHELL_SCRIPT.contains("[Console]::Out.Write([string]$text)"));
+        assert!(POWERSHELL_SCRIPT.contains("__NoriAwaitingPromptEnd"));
+        assert!(POWERSHELL_SCRIPT.contains("__NoriLineIsComplete"));
+        assert!(POWERSHELL_SCRIPT.contains("IncompleteInput"));
+        assert!(POWERSHELL_SCRIPT.contains("__NoriPreLastExitCode"));
+        assert!(POWERSHELL_SCRIPT.contains("__NoriPreFirstError"));
+        assert!(POWERSHELL_SCRIPT.contains("Get-PSReadLineKeyHandler -Bound"));
+        assert!(POWERSHELL_SCRIPT.contains("$enterHandler.Function -eq 'AcceptLine'"));
         assert!(POWERSHELL_SCRIPT.contains("[char]27"));
+        assert!(POWERSHELL_SCRIPT.is_ascii());
         assert!(!POWERSHELL_SCRIPT.contains("$PROFILE"));
         assert!(!POWERSHELL_SCRIPT.contains("AutoRun"));
         assert!(!POWERSHELL_SCRIPT.contains("`e"));
+        assert!(!POWERSHELL_SCRIPT.contains("Get-History"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn script_loads_under_restricted_policy_and_reports_prompt_and_exit_codes() {
+        use std::process::Command;
+
+        let dir = std::env::temp_dir().join(format!(
+            "nori-shell-integration-probe-{}",
+            std::process::id()
+        ));
+        let script = dir.join("nori-powershell.ps1");
+        ensure_script_at(&script).unwrap();
+        let load = integration_command(&script);
+        let probe_template = [
+            "__LOAD__",
+            "$r = @()",
+            "$r += 'load=' + [bool](Get-Command __NoriWriteOsc -ErrorAction SilentlyContinue)",
+            "$global:__NoriAwaitingPromptEnd = $true",
+            "$global:__NoriPreLastExitCode = $null",
+            "$global:__NoriPreFirstError = $null",
+            "cmd /c exit 3",
+            "$p1 = prompt",
+            "$r += 'p1=' + $p1.Replace([string][char]27, '<ESC>').Replace([string][char]7, '<BEL>')",
+            "$global:__NoriAwaitingPromptEnd = $true",
+            "$global:__NoriPreLastExitCode = $LASTEXITCODE",
+            "if ($Error.Count -gt 0) { $global:__NoriPreFirstError = $Error[0] } else { $global:__NoriPreFirstError = $null }",
+            "Get-Item C:\\definitely-missing-nori-xyz -ErrorAction SilentlyContinue",
+            "$p2 = prompt",
+            "$r += 'p2=' + $p2.Replace([string][char]27, '<ESC>').Replace([string][char]7, '<BEL>')",
+            "$global:__NoriAwaitingPromptEnd = $false",
+            "$p3 = prompt",
+            "$r += 'p3=' + $p3.Replace([string][char]27, '<ESC>').Replace([string][char]7, '<BEL>')",
+            "$r += 'empty=' + (__NoriLineIsComplete '   ')",
+            "$r += 'incomplete=' + (__NoriLineIsComplete 'if ($true) {')",
+            "$r += 'invalid=' + (__NoriLineIsComplete 'Write-Output )')",
+            "$r += 'complete=' + (__NoriLineIsComplete 'Write-Output hi')",
+            "$eh = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue | Where-Object { $_.Key -eq 'Enter' } | Select-Object -First 1",
+            "$r += 'enterDesc=' + $eh.Description",
+            "$r -join '|'",
+        ]
+        .join("; ");
+        let probe = probe_template.replace("__LOAD__", &load);
+        let custom_probe = [
+            "if (-not (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue)) { $p = Join-Path $PSHOME 'Modules\\PSReadLine'; if (Test-Path -LiteralPath $p) { Import-Module $p -ErrorAction SilentlyContinue } }",
+            "if (-not (Get-Command Get-PSReadLineKeyHandler -ErrorAction SilentlyContinue) -and $PSVersionTable.PSVersion.Major -le 5 -and $env:ProgramFiles) { $p = Join-Path $env:ProgramFiles 'WindowsPowerShell\\Modules\\PSReadLine'; if (Test-Path -LiteralPath $p) { Import-Module $p -ErrorAction SilentlyContinue } }",
+            "Set-PSReadLineKeyHandler -Chord Enter -Description 'CustomEnter' -ScriptBlock { [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine() } -ErrorAction SilentlyContinue | Out-Null",
+            load.as_str(),
+            "$eh = Get-PSReadLineKeyHandler -Bound -ErrorAction SilentlyContinue | Where-Object { $_.Key -eq 'Enter' } | Select-Object -First 1",
+            "'desc=' + $eh.Description",
+        ]
+        .join("; ");
+
+        for exe in ["powershell.exe", "pwsh.exe"] {
+            let policy = if exe == "powershell.exe" {
+                "Restricted"
+            } else {
+                "Bypass"
+            };
+            let output = match Command::new(exe)
+                .args([
+                    "-NoProfile",
+                    "-NoLogo",
+                    "-ExecutionPolicy",
+                    policy,
+                    "-Command",
+                    probe.as_str(),
+                ])
+                .output()
+            {
+                Ok(out) => out,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => panic!("failed to launch {exe}: {e}"),
+            };
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success(),
+                "{exe} exited with {:?}\nstdout: {stdout}\nstderr: {stderr}",
+                output.status.code()
+            );
+            let fields: Vec<&str> = stdout.trim().split('|').collect();
+            let field = |name: &str| -> &str {
+                fields
+                    .iter()
+                    .find_map(|item| item.strip_prefix(&format!("{name}=")))
+                    .unwrap_or_else(|| panic!("missing {name} in {exe} output: {stdout}\n{stderr}"))
+            };
+            assert_eq!(field("load"), "True", "{exe}: {stdout}\n{stderr}");
+            assert!(
+                field("p1").contains("<ESC>]133;D;exit=3<BEL>"),
+                "{exe}: {}",
+                field("p1")
+            );
+            assert!(
+                field("p1").contains("<ESC>]133;A<BEL>"),
+                "{exe}: {}",
+                field("p1")
+            );
+            assert!(
+                field("p1").contains("<ESC>]133;B<BEL>"),
+                "{exe}: {}",
+                field("p1")
+            );
+            assert!(
+                field("p2").contains("<ESC>]133;D;exit=1<BEL>"),
+                "{exe}: {}",
+                field("p2")
+            );
+            assert!(
+                !field("p3").contains("133;D"),
+                "{exe}: unexpected D mark in {}",
+                field("p3")
+            );
+            assert_eq!(field("empty"), "False", "{exe}: {stdout}");
+            assert_eq!(field("incomplete"), "False", "{exe}: {stdout}");
+            assert_eq!(field("invalid"), "True", "{exe}: {stdout}");
+            assert_eq!(field("complete"), "True", "{exe}: {stdout}");
+            assert_eq!(
+                field("enterDesc"),
+                "Nori OSC 133 command start",
+                "{exe}: {stdout}"
+            );
+
+            let custom = Command::new(exe)
+                .args([
+                    "-NoProfile",
+                    "-NoLogo",
+                    "-ExecutionPolicy",
+                    policy,
+                    "-Command",
+                    custom_probe.as_str(),
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                custom.status.success(),
+                "{exe} custom binding probe failed\nstdout: {}\nstderr: {}",
+                String::from_utf8_lossy(&custom.stdout),
+                String::from_utf8_lossy(&custom.stderr)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&custom.stdout).trim(),
+                "desc=CustomEnter",
+                "{exe} overwrote a custom Enter binding"
+            );
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

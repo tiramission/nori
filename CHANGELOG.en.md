@@ -7,6 +7,14 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **PowerShell prompt integration script fixes (#74)**: `nori-powershell.ps1` now returns a complete prompt string containing `133;A`, the original prompt text and `133;B` for PSReadLine to render instead of writing directly to `[Console]::Out` and returning an empty string. The Enter hook is installed only on the default `AcceptLine` binding (compatible with PSReadLine 2.0/2.4, leaving custom Enter bindings untouched), uses `Parser.ParseInput`'s `IncompleteInput` flag to emit `133;C` only for non-empty, complete input, and snapshots `$LASTEXITCODE` / `$Error[0]` before execution. `133;D;exit=<code>` is emitted only on the next prompt after a submitted command, so empty Enter or redraws never duplicate D, and failed cmdlets are no longer misreported with a stale `$LASTEXITCODE` from an earlier native command. The startup command now uses `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<script>') } catch { }`, which loads the script under the default `Restricted` execution policy without changing the policy; PSReadLine loading prefers `$PSHOME\Modules\PSReadLine` or the Windows PowerShell built-in module directory to avoid a `PSModulePath` polluted by PowerShell 7. Rust adds script assertions plus execution regressions for PowerShell 5.1 (`-ExecutionPolicy Restricted`) and PowerShell 7.
+### Docs
+- Synchronized the website Shell Integration, Configuration and Features guides (Chinese and English), `docs/ARCHITECTURE` and ADR-048.
+- Regenerated the Settings Shell integration capture `14-shell-integration.png` (showing the new explicit startup command) and synced it to `website/public/screenshots/`.
+
 ## [0.4.2] - 2027-01-02
 
 > This release finishes the title-bar/sidebar control hierarchy, keeps tab directory names and sidebar state on one source, fixes the initial highlight when custom menus open, and redesigns the example sessions in all 14 real captures (#69, #70).

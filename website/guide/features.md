@@ -15,7 +15,7 @@
 ## 状态栏快捷设置与 PowerShell 提示符集成（v0.4.0）
 
 - **状态栏快捷菜单（#65）：** 底部状态栏右侧新增四个可点击入口：字号、主题、材质与更多。字号菜单支持放大 / 缩小 / 重置 14px，连续点击保持菜单展开并实时写入 `config.json`；主题菜单列出跟随系统与全部 8 款内置及自定义主题；材质菜单提供实色 / Mica / Mica Alt 与 0% / 25% / 50% / 75% / 100% 终端背景遮罩（仅 Windows 11 22H1+ 可用材质项，实色下遮罩项禁用）；更多菜单直达命令面板、外观设置、Shell 配置、终端行为与快捷键。`Esc` 可随时关闭菜单，原有 `status-bar`、`status-cols-rows`、`status-font-size` 测试 ID 与可访问性保持不变。
-- **PowerShell 提示符集成（#64，默认关闭）：** 设置 → Shell 配置顶部新增「Shell 提示符集成（PowerShell）」卡片，默认关闭；显式开启后仅为 Nori 新发起的本地 PowerShell 7 / Windows PowerShell 会话追加 `-NoExit -Command "try { . '<Nori 数据目录>/shell-integration/nori-powershell.ps1' } catch { }"`（已有 `-NoExit` 则只加 `-Command`），提供 OSC 133 A/B/C/D 提示符与退出码标记。已有 `-Command` / `-File` / `-EncodedCommand` 等自定义启动命令的 Profile 自动跳过并显示原因；设置页逐项展示实际追加参数与脚本路径。**绝不读取或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`**，关闭开关后新会话立即恢复原参数；pipe-fallback 引导循环同样支持该集成并正确传递 `$LASTEXITCODE` / 失败命令退出码。
+- **PowerShell 提示符集成（#64，默认关闭）：** 设置 → Shell 配置顶部新增「Shell 提示符集成（PowerShell）」卡片，默认关闭；显式开启后仅为 Nori 新发起的本地 PowerShell 7 / Windows PowerShell 会话追加 `-NoExit -Command "try { Invoke-Expression (Get-Content -Raw -LiteralPath '<Nori 数据目录>/shell-integration/nori-powershell.ps1') } catch { }"`（已有 `-NoExit` 则只加 `-Command`），通过读取脚本内容执行以兼容默认 `Restricted` 执行策略且不修改执行策略，提供 OSC 133 A/B/C/D 提示符与退出码标记；提示符由 PSReadLine 正常渲染，空 Enter / 未完成多行输入不会误发标记，自定义 Enter 绑定不会被覆盖，失败 cmdlet 与原生退出码分别准确上报。已有 `-Command` / `-File` / `-EncodedCommand` 等自定义启动命令的 Profile 自动跳过并显示原因；设置页逐项展示实际追加参数与脚本路径。**绝不读取或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`**，关闭开关后新会话立即恢复原参数；pipe-fallback 引导循环同样支持该集成并正确传递 `$LASTEXITCODE` / 失败命令退出码。
 
 ## 字号缩放与网格重排（v0.3.1）
 

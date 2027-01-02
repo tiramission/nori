@@ -408,3 +408,15 @@
   - **截图示例内容工程化**：全部截图 fixture 改为自然、克制的工程会话（`git status`、`cargo test`、`cargo clippy`、`nsh check`、构建/文档/测试分屏、CJK 输入与架构文档、网关日志、快捷键速查、文件浏览器 TUI）；删除 `shot-setup-repo`，新增干净 `git status` 背景的 `shot-paste`；不再使用海报式口号、彩虹色块、调试 marker 与重复日志。`NativeShot.test.tsx` 的断言 marker 同步更新。
   - **回归守护**：`App.test.tsx` Lucide 回归断言 `toolbar-sidebar` 位于 `tab-strip` 左侧；弹出菜单回归断言打开无高亮、`↓` 高亮首个可用项、悬停与键盘始终单高亮、重新打开不残留旧高亮；`NativeShot` 用例校验标签名与分屏/TUI 内容。
 - **后果与约束**：侧栏开关位置固定且唯一，降低重复控件与误触；标签名与侧栏同源后不再出现状态不一致。菜单首次按键需要先按 `↓`/`↑` 定位（打开后直接按 Enter 不再触发首项），换取打开时没有“看似默认选中”的视觉误导；纯鼠标操作不受影响。截图 fixture 与真实项目状态更贴近，但仍属于演示数据，不能替代真实用户环境验收；后续新增截图继续沿用统一配色与真实工程语气，避免再次引入装饰性内容。
+
+## ADR-048 — PowerShell 提示符集成脚本修复（2027-01-02）
+
+- **状态**：Accepted（2027-01-02）
+- **背景**：v0.4.0 内置的 `nori-powershell.ps1` 存在多处缺陷：`prompt` 直接写 `[Console]::Out` 并返回空串，绕过 PSReadLine 的提示符宽度/重绘模型；退出码直接取 `$LASTEXITCODE`，上一条原生命令的陈旧非零值会污染后续失败 cmdlet；每次提示符都发 `133;D`（含空 Enter/重绘）；Enter 钩子只检查非空行，未完成多行输入提前发 `133;C`，并无条件覆盖用户 Enter 绑定；启动参数用 `. '<脚本>'` dot-source，在默认 `Restricted` 执行策略下被拒绝且被空 `catch` 吞掉，导致集成静默失效（#74）。
+- **决策**：
+  - **提示符交还 PSReadLine 渲染**：`prompt` 按 Windows Terminal 教程的约定返回包含 `133;A`、原 prompt 文本、`133;B` 的完整字符串；不再在 `prompt` 内直接写 Console（`__NoriWriteOsc` 仅用于 Enter 钩子的 `133;C`）。
+  - **精确的提交与退出码状态机**：`__NoriOnEnter` 仅在 `Parser.ParseInput` 没有 `IncompleteInput` 错误且输入非空时记录 `$LASTEXITCODE` / `$Error[0]` 快照、置 `__NoriAwaitingPromptEnd` 并发 `133;C`；`prompt` 仅在 `AwaitingPromptEnd` 为真时发 `133;D;exit=<code>` 并清除标志。退出码通过 `$ok`、退出码是否相对快照改变、以及 `$Error[0]` 是否新增 ErrorRecord 判定失败 cmdlet（`1`）与原生退出码，不再依赖交互历史。
+  - **不覆盖自定义 Enter 并兼容 PSReadLine 2.0/2.4**：用两个版本都支持的 `Get-PSReadLineKeyHandler -Bound | Where-Object { $_.Key -eq 'Enter' }` 查询现有绑定，仅当 `Function -eq 'AcceptLine'` 时安装带 `-Description 'Nori OSC 133 command start'` 的包装钩子；否则跳过 C 钩子，保留用户的 Enter 行为（A/B/D 仍可用）。PSReadLine 加载优先使用 `$PSHOME\Modules\PSReadLine` 与 Windows PowerShell 内置模块目录，再回退 `Import-Module PSReadLine`，避免被 PowerShell 7 污染的 `PSModulePath` 导致 Windows PowerShell 5.1 加载失败。
+  - **兼容默认 Restricted 执行策略且不改策略**：启动命令改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本路径>') } catch { }`，通过读取 Nori 自有脚本内容并 `Invoke-Expression` 执行；不触碰 `$PROFILE`/`AutoRun`，也不传 `-ExecutionPolicy Bypass`。`INTEGRATION_COMMAND_PREFIX`、`strip_integration_args` 与 `info_json` 同步更新。
+  - **回归守护**：Rust 新增脚本内容断言与 Windows 实测用例：分别用 Windows PowerShell 5.1（显式 `-ExecutionPolicy Restricted`）与 PowerShell 7 加载集成命令，验证 `133;A/B/C/D`、`cmd /c exit 3` 后失败 cmdlet 报 `exit=1`、无 Awaiting 标志不发 D、`IncompleteInput` 判定（未完成返回 false、语法错误行可提交、空行 false）、默认安装 Nori Enter 钩子以及自定义 Enter 绑定不被覆盖。
+- **后果与约束**：提示符由 PowerShell/PSReadLine 正常计算宽度与重绘，多行/长行编辑和窗口缩放不再因零宽度提示符错位；退出码语义与真实 PowerShell 一致，空 Enter 不冲掉上一条命令状态。如果用户自定义了 Enter 绑定或 PSReadLine 不可用，`133;C/D` 标记可能缺失，A/B 仍有效；脚本通过 `Invoke-Expression` 执行自有文件以兼容 `Restricted`，这意味着 `AllSigned` 等策略也不会阻止该自有脚本加载（用户在设置中显式开启后才生效）。

@@ -6,8 +6,8 @@ Nori 会自动解析终端输出中的 **OSC 7** 获取当前工作目录，通�
 
 在 **设置 → Shell 配置 → Shell 提示符集成（PowerShell）** 中显式打开开关后，Nori 会为**新发起**的本地 PowerShell 7 / Windows PowerShell 会话追加启动参数，加载 Nori 数据目录下的自有脚本：
 
-- **OSC 133 标记**：脚本在每次提示符输出 `133;A`（提示符开始）、原 prompt 文本、`133;B`（命令输入开始），PSReadLine 的 Enter 处理器在非空行提交前输出 `133;C`，下一次提示符输出 `133;D;exit=<退出码>`。标签页、提示符跳转与状态栏退出码依赖这些标记。
-- **追加参数**：`-NoExit -Command "try { . '<脚本路径>' } catch { }"`（如果 Profile 的启动参数已包含 `-NoExit`，则只追加 `-Command ...`）。设置页会逐项列出每个 PowerShell Profile 实际追加的参数与脚本完整路径。
+- **OSC 133 标记**：脚本在每次提示符返回包含 `133;A`（提示符开始）、原 prompt 文本与 `133;B`（命令输入开始）的字符串，由 PowerShell/PSReadLine 正常渲染（不直接写控制台，避免提示符宽度被算作 0）。PSReadLine 的 Enter 处理器只在输入非空且不是未完成的多行语句时输出 `133;C`，并记录命令执行前的 `$LASTEXITCODE` 与 `$Error[0]` 快照；下一次提示符仅在确实提交过命令时输出 `133;D;exit=<退出码>`（空 Enter 或提示符重绘不会重复发 D），失败 cmdlet 报 `1` 而不被上一条原生命令的陈旧 `$LASTEXITCODE` 干扰。若用户已自定义 Enter 键绑定（不是默认 `AcceptLine`），脚本不会覆盖它。标签页、提示符跳转与状态栏退出码依赖这些标记。
+- **追加参数**：`-NoExit -Command "try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本路径>') } catch { }"`（如果 Profile 的启动参数已包含 `-NoExit`，则只追加 `-Command ...`）。通过读取脚本内容并以 `Invoke-Expression` 加载，避免默认 `Restricted` 执行策略阻止 dot-source，同时不修改执行策略。设置页会逐项列出每个 PowerShell Profile 实际追加的参数与脚本完整路径。
 - **不修改任何用户启动文件**：Nori 不会读取、创建或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1`、`profile.ps1`，也不会写入或读取注册表 `AutoRun`。脚本仅位于 `<Nori 数据目录>\shell-integration\nori-powershell.ps1`（便携版在 `data\` 下）。
 - **只影响 Nori 新发起的本地 PowerShell 会话**：已有会话不会被注入；`cmd`、WSL、SSH 以及自定义启动命令不受影响。若某个 PowerShell Profile 的启动参数里已有 `-Command`、`-c`、`-EncodedCommand`、`-enc`、`-File` 或 `-f`，Nori 会跳过该 Profile 并在设置页说明原因。
 - **一键关闭**：关闭开关后，新会话立即恢复原始启动参数，不再加载集成脚本；已存在会话中如果自身输出了 OSC 133 仍会被正常识别。设置变化不会累积追加参数，重启 Shell 时始终基于原始 Profile 重新计算。

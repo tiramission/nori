@@ -4,6 +4,14 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 修复
+- **PowerShell 提示符集成脚本修复（#74）**：`nori-powershell.ps1` 的 `prompt` 改为返回含 `133;A`、原 prompt 文本与 `133;B` 的完整字符串交由 PSReadLine 渲染（不再直接写 `[Console]::Out` 并返回空串）；Enter 钩子仅安装于默认 `AcceptLine` 绑定（兼容 PSReadLine 2.0/2.4，不覆盖自定义 Enter），用 `Parser.ParseInput` 的 `IncompleteInput` 判断非空且完整的输入后才发 `133;C` 并记录 `$LASTEXITCODE` / `$Error[0]` 快照；仅提交过命令后的下一次提示符才发 `133;D;exit=<退出码>`，空 Enter/重绘不重复发 D，失败 cmdlet 不再被上一条原生命令的陈旧 `$LASTEXITCODE` 误报。启动参数改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，在默认 `Restricted` 执行策略下也能加载且不修改执行策略；PSReadLine 优先从 `$PSHOME\Modules\PSReadLine` 或 Windows PowerShell 内置目录显式加载，避免被 PowerShell 7 污染的 `PSModulePath` 影响。Rust 新增脚本断言与 PowerShell 5.1（`-ExecutionPolicy Restricted`）/ PowerShell 7 实测回归。
+### 文档
+- 同步更新官网 Shell 集成、配置与功能指南（中英文）、`docs/ARCHITECTURE` 与 ADR-048。
+- 重新生成设置页 Shell 集成实机截图 `14-shell-integration.png`（展示新的显式启动命令）并同步至官网 `website/public/screenshots/`。
+
 ## [0.4.2] - 2027-01-02
 
 > 本版本收尾标题栏与侧栏的控件层级，统一标签目录名与侧栏状态，修正弹出菜单打开时的初始高亮，并重做全部 14 张实机截图的示例会话内容（#69、#70）。
