@@ -375,7 +375,15 @@ mod tests {
             let item: IShellItem =
                 SHCreateItemFromParsingName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>).unwrap();
             let items: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item).unwrap();
-            assert_eq!(resolve_folder(Ref::from(&Some(items)), None).unwrap(), dir);
+            let resolved = resolve_folder(Ref::from(&Some(items)), None).unwrap();
+            let resolved_canon = std::fs::canonicalize(&resolved).unwrap();
+            let expected_canon = std::fs::canonicalize(&dir).unwrap();
+            assert!(
+                resolved_canon
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&expected_canon.to_string_lossy()),
+                "resolved={resolved:?} expected={dir:?}"
+            );
             CoUninitialize();
         }
     }
