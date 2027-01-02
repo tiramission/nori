@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `nsh check` passes (0 errors) and `nsh build` passes (`441.1 KB js`, `1.7 MB bytecode`, 82 assets); Rust `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass; `cargo test` **107 passed / 0 failed / 1 ignored**.
 - `App.test.tsx` **20 passed** (adds a layout assertion that the sidebar button is left of the tab strip; the popup-menu regression covers no highlight on open, `↓` highlighting the first enabled entry, and a single highlight under hover/keyboard); `WorkspaceFeatures.test.tsx` 5 passed; `DesktopFeatures.test.tsx --target windows --headless` 3 passed; `NativeShot.test.tsx --target windows --headless` **8 passed** (1m22s, 14 real captures regenerated).
 - Website `npm --prefix website run build` (7.63s) and `node scripts/check-links.mjs` pass: 24 HTML pages, 1056 href/src attributes (562 internal targets) verified.
+- Stabilize real-ConPTY CI (#72): the `App.test.tsx` keyboard-probe case now waits up to 30s for `READY` (case timeout 120s → 180s) and includes the buffer tail in its timeout error, with all key-byte assertions unchanged.
 - Local `condrv` is unavailable so local automation uses pipe fallback (`0x80070006`); the real ConPTY path is covered by the CI Windows runner.
 
 ## [0.4.1] - 2027-01-02
