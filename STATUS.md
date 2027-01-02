@@ -6,6 +6,14 @@
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
 
+## 里程碑：v0.3.1 字号缩放与网格重排修复（已发布）
+
+- 跟踪 issue #60（`Ctrl+=` 无法放大字体）与 #61（字体缩到最小时终端内容无法到达底部），里程碑 `v0.3.1`，分支 `fix/60-61-zoom-refit`。
+- **#60 快捷键归一化**：`App.tsx` 的 `normalizeKeymapStroke()` 将 `=` / `+` / `equal` / `plus` 统一映射为 NSH `keymap` 规范键名 `plus`，`-` / `minus` → `minus`，`esc` → `escape`；旧配置里的 `ctrl+equal` 继续兼容，默认 `zoomIn` 绑定不再因非法 keystroke 被静默忽略。
+- **#61 网格重排**：`src/PaneView.tsx` 的 `cellSize()` 按配置字号与行高计算期望行高，仅当原生 `Term.cellMetricsJson()` 行高匹配时才采用其实测单元格宽度，否则以 `fontSize * 0.6` 估算；字号/行高/字体族/全屏变化 effect 在 0ms 与 80ms 各调用一次 `fitGrid()` 重排网格并刷新分页原点/IME 锚点，`fitGrid()` 行数上限由 200 提高到 500。
+- **本地验证**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check` 通过；`cargo test` 99 passed / 0 failed / 1 ignored；`App.test.tsx` 新增回归用例并 18 passed；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；真实 Windows 11 build 26300 宿主（`nsh run . -v` + 文件桥）在 8px 字号下验证网格由 118×36 自动重排为 207×65、底部填满并截图核对；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过。
+- **发布验收**：待补充。
+
 ## 里程碑：v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1（已发布）
 
 - 跟踪 issue #54（Tracking）与子 issue #55–#58，里程碑 `v0.3.0`，分支 `feat/54-v0.3.0`；ADR-044 记录本轮决策。

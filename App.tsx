@@ -105,10 +105,13 @@ function getWindow(): WindowRef | null {
 }
 
 function normalizeKeymapStroke(ks: string): string {
-  const parts = ks.toLowerCase().split("+");
+  const parts = ks.toLowerCase().trim().split("+").map((part) => part.trim());
   const last = parts[parts.length - 1];
-  if (last === "=" || last === "+") parts[parts.length - 1] = "equal";
-  else if (last === "-") parts[parts.length - 1] = "minus";
+  // NSH's keymap names the "=" key "plus" (with or without Shift) and the "-" key "minus".
+  // Config keeps accepting historical/alias spellings ("ctrl+equal", "ctrl+=", "ctrl+plus").
+  if (last === "=" || last === "+" || last === "equal" || last === "plus") parts[parts.length - 1] = "plus";
+  else if (last === "-" || last === "minus") parts[parts.length - 1] = "minus";
+  else if (last === "esc") parts[parts.length - 1] = "escape";
   return parts.join("+");
 }
 

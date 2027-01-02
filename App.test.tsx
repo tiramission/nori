@@ -988,6 +988,48 @@ test("settings GUI changes font/theme immediately, persists to disk JSON, custom
   void s0;
 }, 120000);
 
+test("Ctrl+= increases font size and font shrink refits terminal grid to the bottom", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const sid = s0.activeSessionId as number;
+  const paneId = activeTabOf(s0).activePaneId as string;
+  const f0 = s0.config.fontSize as number;
+
+  await app.keyboard.press("ctrl+plus");
+  const s1 = await waitForState(app, (st) => st.config.fontSize === f0 + 1, "Ctrl+= increments fontSize", 6000);
+  expect(s1.config.fontSize).toBe(f0 + 1);
+  const disk1 = await bridge(app, "rawConfigState");
+  expect(disk1.config.fontSize).toBe(f0 + 1);
+
+  // Shrink from the default size to the 8px floor: rows must grow so the grid reaches the bottom.
+  await bridge(app, "setConfig", { patch: { fontSize: 14 } });
+  await app.wait(350);
+  const s14 = await state(app);
+  const rows14 = s14.metas[sid].rows as number;
+  await bridge(app, "setConfig", { patch: { fontSize: 8 } });
+  const s8 = await waitForState(
+    app,
+    (st) => st.metas[sid] && st.metas[sid].rows > rows14,
+    "font shrink refits terminal grid",
+    6000,
+  );
+  const rows8 = s8.metas[sid].rows as number;
+  const layout = app.layout(`id:term-input-${paneId}`);
+  expect(layout).not.toBeNull();
+  const sel = await bridge(app, "selection", { sessionId: sid });
+  const metrics = JSON.parse(String(sel.metrics ?? "{}")) as { lineHeight: number };
+  expect(metrics.lineHeight).toBeGreaterThan(4);
+  const usableH = layout!.height - 10 - 8;
+  const expectedRows = Math.floor(usableH / metrics.lineHeight);
+  expect(rows8).toBeGreaterThan(rows14);
+  expect(Math.abs(rows8 - expectedRows)).toBeLessThanOrEqual(1);
+  // No full row of unused height at the bottom of the terminal pane.
+  expect(usableH - rows8 * metrics.lineHeight).toBeLessThan(metrics.lineHeight);
+
+  await bridge(app, "setConfig", { patch: { fontSize: 14 } });
+  await app.wait(300);
+}, 120000);
+
 test("100,000-line throughput keeps UI responsive, Ctrl+C interrupts mid-stream child, and buffer export works", async () => {
   const app = sharedApp!;
   const s = await resetWorkspace(app);

@@ -110,14 +110,20 @@ export function PaneView(props: PaneProps) {
   let imeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const cellSize = (): { cw: number; lh: number } => {
+    const fs = config().fontSize || 14;
+    const lhMult = config().lineHeight || 1.35;
+    // Mirrors compute_metrics() on the native canvas: rows depend only on this formula, so
+    // resize immediately after a zoom even before the canvas has repainted new metrics.
+    const expectedLh = clamp(Math.round(fs * lhMult), 4, 200);
     try {
       const m = JSON.parse(Term.cellMetricsJson()) as { cellWidth: number; lineHeight: number };
-      if (m.cellWidth > 2 && m.lineHeight > 4) return { cw: m.cellWidth, lh: m.lineHeight };
+      if (m.cellWidth > 2 && m.lineHeight > 4 && Math.abs(m.lineHeight - expectedLh) <= 0.01) {
+        return { cw: m.cellWidth, lh: expectedLh };
+      }
     } catch {
       // Fall back to approximate cell size before first canvas measurement.
     }
-    const fs = config().fontSize || 14;
-    return { cw: fs * 0.6, lh: fs * (config().lineHeight || 1.35) };
+    return { cw: fs * 0.6, lh: expectedLh };
   };
 
   const fitGrid = (w: number, h: number) => {
@@ -128,7 +134,7 @@ export function PaneView(props: PaneProps) {
     if (usableW < 40 || usableH < 20) return;
     const { cw, lh } = cellSize();
     const cols = clamp(Math.floor((usableW - TERM_SCROLLBAR_W) / cw), 2, 500);
-    const rows = clamp(Math.floor(usableH / lh), 1, 200);
+    const rows = clamp(Math.floor(usableH / lh), 1, 500);
     if (cols !== lastCols || rows !== lastRows) {
       lastCols = cols;
       lastRows = rows;
@@ -222,13 +228,28 @@ export function PaneView(props: PaneProps) {
     }
   });
 
-  // Re-anchor when font metrics, fullscreen/mode or layout changes move the cell grid.
+  // Re-anchor and re-fit when font metrics, fullscreen/mode or layout changes move the cell grid.
+  // Changing font size/lineHeight does not resize the outer host, so onLayout alone would keep
+  // the old row count and leave blank space at the bottom (or clip rows) after zooming.
   effect(() => {
     void config().fontSize;
     void config().lineHeight;
     void config().fontFamily;
     void windowFullScreen();
+    const refit = () => {
+      fitGrid(boundsRect.w, boundsRect.h);
+      refreshPageOrigin();
+      if (props.isFocused && props.isActiveTab) scheduleImeUpdate();
+    };
     if (props.isFocused && props.isActiveTab) scheduleImeUpdate();
+    // Run once immediately for exact row math, then again after the canvas repaints fresh
+    // measured cell metrics (cell width depends on the active font).
+    const t0 = setTimeout(refit, 0);
+    const t1 = setTimeout(refit, 80);
+    return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+    };
   });
 
   // Re-fit after initial font metrics settle.

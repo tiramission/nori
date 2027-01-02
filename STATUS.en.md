@@ -6,6 +6,14 @@ This file tracks verified milestone and acceptance evidence for **Nori 0.3.x** (
 
 > Chinese is the primary edition; see [STATUS.md](STATUS.md).
 
+## Milestone: v0.3.1 font zoom and grid refit fixes (released)
+
+- Tracked by issues #60 (`Ctrl+=` could not increase font size) and #61 (terminal content did not reach the bottom after shrinking the font), milestone `v0.3.1`, branch `fix/60-61-zoom-refit`.
+- **#60 shortcut normalization**: `normalizeKeymapStroke()` in `App.tsx` maps `=` / `+` / `equal` / `plus` to NSH `keymap`'s canonical `plus` key, `-` / `minus` to `minus` and `esc` to `escape`; historical `ctrl+equal` config remains accepted and the default `zoomIn` binding is no longer silently dropped as an invalid keystroke.
+- **#61 grid refit**: `cellSize()` in `src/PaneView.tsx` derives the expected line height from configured font size and line-height multiplier and trusts native `Term.cellMetricsJson()` cell width only when its line height matches, otherwise estimating `fontSize * 0.6`; the font-size/line-height/font-family/fullscreen effect calls `fitGrid()` at 0ms and 80ms and refreshes page origin/IME anchor, while the row clamp rises from 200 to 500.
+- **Local verification**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `nsh check` pass; `cargo test` 99 passed / 0 failed / 1 ignored; `App.test.tsx` gains a new regression and passes 18; `WorkspaceFeatures.test.tsx` 5 passed; `DesktopFeatures.test.tsx --target windows --headless` 3 passed; on a real Windows 11 build 26300 host (`nsh run . -v` + file bridge) the 8px grid refits from 118×36 to 207×65, fills the bottom and was screenshot-verified; website `npm --prefix website run build` and `node scripts/check-links.mjs` pass.
+- **Release acceptance**: to be added.
+
 ## Milestone: v0.3.0 theme hot reload, workspace sidebar, snapshot export and SSH Phase 1 (released)
 
 - Tracked by issue #54 (Tracking) and child issues #55–#58 under milestone `v0.3.0`, branch `feat/54-v0.3.0`; ADR-044 records the decisions.

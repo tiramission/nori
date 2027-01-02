@@ -4,6 +4,19 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.1] - 2027-01-02
+
+> 本版本修复字号缩放的两处问题：`Ctrl+=` 无法放大字体，以及字体缩小后终端网格未重新适配导致底部留白。
+
+### 修复
+- **`Ctrl+=` 无法放大字体（#60）**：`App.tsx` 的快捷键归一化把 `=` 映射成了 NSH `keymap` 不认识的 `equal`，`keymap.label/bind("ctrl+equal")` 抛错后被静默忽略，默认 `zoomIn` 绑定从未注册。现统一映射为 NSH 规范键名 `plus`，并兼容旧配置里的 `ctrl+equal` / `ctrl+=` / `ctrl+plus` 写法；`Ctrl+=` 每次 +1 放大字号并持久化。
+- **字体缩小后终端内容无法到达底部（#61）**：`PaneView` 在字号/行高/字体族变化后重新计算行高并调用 `fitGrid()` 重排网格（立即一次 + 画布刷新实测单元格宽度后再一次），并按配置字号与行高计算期望行高，避免使用画布尚未重绘的旧单元格度量。字号缩到 8px 时行数自动增加填满窗格底部，PTY 同步 resize；行数上限由 200 提高到 500，覆盖超大窗口与极小字号组合。
+
+### 测试与验证
+- 新增 `App.test.tsx` 端到端回归用例：模拟 `Ctrl+=` 验证字号 +1 与落盘；设置 8px 验证网格行数增长、与窗格可用高度计算的期望行数一致且底部剩余不足一行；`App.test.tsx` **18 passed**。
+- `cargo test` **99 passed / 0 failed / 1 ignored**；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check` 通过；`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed。
+- 真实 Windows 11 build 26300 宿主（`nsh run . -v` + 文件桥）验证 8px 字号下网格由 118×36 自动重排为 207×65 并截图核对底部填满；`Ctrl+=` 键位缩放由 NSH 键盘事件回归测试覆盖；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过。
+
 ## [0.3.0] - 2027-01-02
 
 > 本版本是 v0.3.x 的首个里程碑：新增工作区侧栏、主题目录热加载与回滚快照导出增强，并接入系统 OpenSSH 的 SSH 主机管理与一键会话（Phase 1）。
