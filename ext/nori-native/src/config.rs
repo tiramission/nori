@@ -202,6 +202,11 @@ pub struct AppConfig {
     /// SSH host book (Phase 1: system OpenSSH client). Never stores passwords or key material.
     #[serde(default)]
     pub ssh_hosts: Vec<SshHost>,
+    /// Opt-in PowerShell OSC 133 prompt integration. Default off; when enabled only
+    /// Nori-started local PowerShell sessions get an extra startup command loading a
+    /// Nori-owned script. Never modifies user $PROFILE files or registry AutoRun.
+    #[serde(default)]
+    pub shell_integration: bool,
 }
 
 fn default_clipboard_write() -> String {
@@ -280,6 +285,7 @@ impl AppConfig {
             quake_hide_on_blur: true,
             sidebar_visible: true,
             ssh_hosts: Vec::new(),
+            shell_integration: false,
         }
     }
 

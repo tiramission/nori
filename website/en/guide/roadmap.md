@@ -120,13 +120,20 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Terminal content did not reach the bottom after shrinking the font (#61)**: after font size, line height or font family changes, `PaneView` derives the expected line height from the configured font and calls `fitGrid()` (immediately and again after the canvas repaints measured cell metrics); the row clamp was raised from 200 to 500, so the 8px floor refills the pane bottom and resizes the PTY in sync.
 - **Verification**: new `App.test.tsx` regression (simulated `Ctrl+=` checks font size +1 and disk persistence; at 8px checks rows match the pane's usable height with less than one row left over); `App.test.tsx` 18 passed, `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx --target windows --headless` 3 passed; `cargo test` 99 passed / 1 ignored; verified on a real Windows 11 build 26300 host that the 8px grid refits from 118×36 to 207×65 and fills the bottom, with screenshot inspection.
 
+## v0.4.0 — Status bar quick controls, PowerShell prompt integration and website redesign (2027-01-02)
+
+- **Status bar quick controls (#65)**: the bottom status bar gains font-size, theme, material/overlay and "More" quick menus. The font menu keeps `-` / `+` / reset-to-14px open for repeated clicks; the theme menu covers Follow system plus every built-in/custom theme; the material menu offers Solid / Mica / Mica Alt and terminal overlay 0% / 25% / 50% / 75% / 100%; all changes apply immediately and persist to `config.json`, and an active menu consumes `Esc` first.
+- **PowerShell prompt integration (#64, off by default)**: Settings → Shell Profiles adds the explicit `shellIntegration` toggle. When enabled, only local PowerShell sessions spawned by Nori receive `NORI_SHELL_INTEGRATION=1` and visible appended script arguments that load Nori's own OSC 133 script (PS 5.1/7 compatible, with exit codes); Profiles with custom `-Command/-File/-EncodedCommand` arguments are skipped with a visible reason; Nori never reads or writes `$PROFILE` / `Microsoft.PowerShell_profile.ps1` / the registry `AutoRun` value, and turning the toggle off restores normal behavior. Pipe fallback also supports OSC 133 and exit codes.
+- **Website redesign and refreshed real captures**: the landing page is rebuilt around a centered hero, sticky category rail plus large capture showcase, hairline feature grid, download shelf, shortcuts and get-started band, fully adapted for Chinese/English, light/dark and mobile; `NativeShot.test.tsx` regenerates 14 v0.4.0 real captures (adding the status bar quick menu and Shell integration settings card), and the website syncs all 14 plus a new `og-image.png`; the `features` / `configuration` / `shell-integration` guides are updated in both languages.
+- **Verification**: Rust `cargo test` 107 passed / 1 ignored, `App.test.tsx` 20 passed, `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx` 3 passed and `NativeShot.test.tsx` 8 passed; website build and link check pass (24 pages / 1048 attributes / 562 internal targets), with real-browser desktop, mobile and light/dark checks; decisions in ADR-045.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.
 - Branches use `feat/`, `fix/`, `docs/` or `chore/` prefixes; PRs link issues with `Closes #N`, merge after required `windows-rust` and `windows-nsh` checks pass, and delete the head branch on merge.
 - Version numbers are bumped together only in the release PR; releases keep the existing discipline: tests → three packages → local package checks & update E2E → Release → Pages → online verification.
 
-## Mid-term — v0.3.x
+## Mid-term — v0.4.x+
 
 - **SSH Phase 2:** evaluate SFTP file browsing, port-forwarding UI, guided key generation (for example through `ssh-keygen`) and a dedicated SSH status bar on top of the Phase 1 host book and one-click sessions.
 - **Graphics and ligature spikes:** re-evaluate Sixel / Kitty graphics and fixed-grid ligatures once NSH exposes synchronous texture upload or font-feature switches.

@@ -261,11 +261,16 @@ fn spawn_live_session(
 ) -> Result<Arc<LiveSession>, String> {
     let cols_c = cols.clamp(2, 1000) as u16;
     let rows_c = rows.clamp(1, 1000) as u16;
+    // Opt-in PowerShell prompt integration is applied only to this spawn; the
+    // stored LiveSession keeps the original profile so a restart follows the
+    // current setting instead of accumulating startup arguments.
+    let spawn_profile =
+        crate::shell_integration::prepare_profile(&profile, app_config().shell_integration);
     let (pty, h_out_read) = ConPty::spawn(
-        &profile.command,
-        &profile.args,
+        &spawn_profile.command,
+        &spawn_profile.args,
         cwd_opt(cwd),
-        &profile.env,
+        &spawn_profile.env,
         cols_c,
         rows_c,
     )
@@ -1717,6 +1722,11 @@ pub fn save_config_json(input_json: &str) -> String {
 
     // Apply live settings that affect active sessions immediately.
     apply_scrollback_limit_to_live_sessions(cfg.scrollback_lines);
+    if cfg.shell_integration
+        && let Err(e) = crate::shell_integration::ensure_script()
+    {
+        log::warn!("{e}");
+    }
 
     json!({"ok": true, "config": cfg}).to_string()
 }

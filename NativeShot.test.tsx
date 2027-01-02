@@ -23,9 +23,13 @@ interface BridgeReply {
 
 let seq = 0;
 let app: App | null = null;
+let previousProfiles: any[] = [];
+let previousSshHosts: any[] = [];
+let previousShellIntegration = false;
 const SHOT_DIR = "C:\\dev\\nori\\docs\\screenshots";
 const BRIDGE_DIR = `${homedir().replace(/\\/g, "/")}/.nori-test-bridge`;
 const FIX_DIR = "C:\\dev\\nori\\tests\\fixtures";
+const SHOT_CWD = "C:\\dev\\nori";
 
 async function bridge(_a: App, action: string, args: Record<string, unknown> = {}, timeoutMs = 25000): Promise<any> {
   const id = `s${++seq}-${Date.now().toString(36)}`;
@@ -129,7 +133,16 @@ async function reduceToSingleTab(a: App): Promise<any> {
   await a.wait(500);
   await bridge(a, "exec", { sessionId: only.sessionId, text: "" });
   await a.wait(400);
-  return state(a);
+  s = await state(a);
+  const curCwd = String(s.metas[only.sessionId]?.cwd || "").toLowerCase();
+  if (curCwd !== SHOT_CWD.toLowerCase()) {
+    // The initial session is spawned before beforeAll patches profile.cwd, so move
+    // it into the repo explicitly for clean, username-free screenshots.
+    await execWait(a, only.sessionId, `Set-Location '${SHOT_CWD}'`, "PS C:\\dev\\nori>", 15000);
+    await a.wait(400);
+    s = await state(a);
+  }
+  return s;
 }
 
 async function shot(a: App, fileName: string): Promise<void> {
@@ -150,6 +163,37 @@ beforeAll(async () => {
   app = await open("./App.tsx");
   await app.setViewport(1240, 780);
   await app.setColorScheme("dark");
+  const initial = await state(app);
+  previousProfiles = initial.config?.profiles ?? [];
+  previousSshHosts = initial.config?.sshHosts ?? [];
+  previousShellIntegration = initial.config?.shellIntegration === true;
+  // Screenshot workspace: local shells start in the repo, and the sidebar shows a
+  // small, realistic remote-host book (cleaned up in afterAll).
+  const shotProfiles = previousProfiles.map((p: any) => ({ ...p, cwd: SHOT_CWD }));
+  const shotHosts = [
+    {
+      id: "staging-web",
+      name: "staging-web",
+      host: "10.0.1.21",
+      user: "deploy",
+      port: 22,
+      identityFile: "",
+      sshConfigAlias: "staging-web",
+      group: "工作环境",
+      note: "",
+    },
+    {
+      id: "build-runner",
+      name: "build-runner",
+      host: "build.internal",
+      user: "ci",
+      port: 2222,
+      identityFile: "",
+      sshConfigAlias: "",
+      group: "工作环境",
+      note: "",
+    },
+  ];
   await bridge(app, "setConfig", {
     patch: {
       theme: "nori-aurora",
@@ -162,12 +206,33 @@ beforeAll(async () => {
       pasteConfirmMultiline: true,
       bracketedPaste: true,
       cursorBlink: true,
+      sidebarVisible: true,
+      windowBackdrop: "solid",
+      materialOverlayOpacity: 0.5,
+      shellIntegration: false,
+      profiles: shotProfiles,
+      sshHosts: shotHosts,
     },
   });
+  await app.wait(400);
 }, 120000);
 
 afterAll(async () => {
   if (app) {
+    try {
+      await bridge(app, "setConfig", {
+        patch: {
+          shellIntegration: previousShellIntegration,
+          profiles: previousProfiles,
+          sshHosts: previousSshHosts,
+          windowBackdrop: "solid",
+          materialOverlayOpacity: 0.5,
+          sidebarVisible: true,
+        },
+      });
+    } catch {
+      // ignore
+    }
     try {
       await bridge(app, "closeAllSessions");
     } catch {
@@ -495,4 +560,40 @@ test("shot 12: FontPicker expanded over installed system fonts on light settings
   await bridge(a, "setViewMode", { mode: "terminal" });
   await bridge(a, "setConfig", { patch: { theme: "nori-aurora" } });
   await a.wait(200);
+}, 90000);
+
+test("shot 13: status bar quick theme menu over the terminal workspace", async () => {
+  const a = app!;
+  const s = await reduceToSingleTab(a);
+  const sid = s.activeSessionId as number;
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-hero.ps1'`, "核心自检通过", 25000);
+  await a.press(`id:term-input-${(await state(a)).tabs[0].tree.paneId}`).catch(() => {});
+  await a.wait(900);
+  expect(a.shows("id:status-theme")).toBe(true);
+  await a.press("id:status-theme");
+  await a.waitFor("id:menu-status-theme-nori-paper", { timeout: 5000 });
+  await a.wait(300);
+  await shot(a, "13-status-quick-menu.png");
+  await a.keyboard.press("escape");
+  await a.wait(250);
+  expect(a.shows("id:popup-menu")).toBe(false);
+}, 90000);
+
+test("shot 14: opt-in PowerShell prompt integration settings card", async () => {
+  const a = app!;
+  await reduceToSingleTab(a);
+  await bridge(a, "setConfig", { patch: { theme: "nori-aurora", shellIntegration: true } });
+  await bridge(a, "setViewMode", { mode: "settings" });
+  await a.waitFor("id:settings-view", { timeout: 5000 });
+  await a.press("id:settings-tab-profiles");
+  await a.waitFor("id:toggle-shell-integration", { timeout: 5000 });
+  await a.waitFor("id:shell-integration-info", { timeout: 5000 });
+  await a.wait(500);
+  const info = await bridge(a, "shellIntegrationInfo");
+  expect(info.enabled).toBe(true);
+  expect(info.profileFilesTouched).toBe(false);
+  await shot(a, "14-shell-integration.png");
+  await bridge(a, "setConfig", { patch: { shellIntegration: false } });
+  await bridge(a, "setViewMode", { mode: "terminal" });
+  await a.wait(300);
 }, 90000);

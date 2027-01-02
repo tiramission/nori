@@ -38,6 +38,8 @@ ext/nori-native/src/
   encoding.rs                  UTF-8 流式解码、GBK (CP936)、Auto 滑窗评分、输入编码
   keys.rs                      键盘与鼠标转义序列编码（xterm 修饰键、SGR 鼠标、DEC 1004 焦点上报）
   pty.rs                       Windows ConPTY 启动/读写/调整大小、回退管道、进程树快照与终止、Shell 探测
+  ssh.rs                       系统 OpenSSH 定位、SSH 主机清洗/参数构造与 ~/.ssh/config 导入
+  shell_integration.rs         Nori 自有 OSC 133 PowerShell 脚本、追加参数构造与 Profile 信息（不读写启动文件）
   engine.rs                    会话注册表、读线程与帧预算脏行快照、搜索/选区/粘贴队列与预览格式化
   term.rs                      Term 原生模块 API（会话创建、写入、元数据、缓冲区导出等）
   split_tree.rs                纯二叉分屏树操作与相邻焦点导航
@@ -127,11 +129,17 @@ ext/nori-native/src/
 ## 验证与测试策略
 
 - **纯 Rust 单测**（`ext/nori-native` 下 `cargo test`）：VT 序列、24-bit/256 色 SGR、CJK 宽度与组合字符、滚动区域、副屏、reflow、GBK/UTF-8 分块解码、键鼠编码、分屏树不变量、配置损坏恢复、窗口背景材质归一化与旧字段兼容、便携/MSIX 物理路径、调色板 WCAG AA 对比度、Ed25519 + SHA256 正反校验、分渠道更新计划、MSIX `file:///` URI 编码（含 Windows `\\?\` verbatim 路径与 `\\?\UNC\` 回归）、OSC 133 提示符标记与裁剪/reflow、OSC 8 链接与协议校验、DEC 1004/2026、`boxdraw.rs` 几何图元、Auto 编码滑窗评分、OSC 52 策略与粘贴预览格式化。
-- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化、终端跨行拖拽选区与字号缩放/网格重排，共 **18 个**端到端用例。
-- **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **12 张**真实截图，其中 **7 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
+- **NSH 无头测试**（`nsh test App.test.tsx --headless`）：覆盖真实 PTY/管道会话、横纵双方向分屏拖拽与 PTY 网格同步、VT、IME 桥、粘贴保护、关闭确认、菜单与镜像持久化、命令面板、吞吐、窄窗口/关于页布局、Lucide 图标/无首字菜单/FontPicker 持久化、窗口背景材质设置持久化、终端跨行拖拽选区、字号缩放/网格重排、状态栏快捷菜单与 PowerShell 提示符集成，共 **20 个**端到端用例。
+- **离屏真实原生截图**（`nsh test NativeShot.test.tsx --target windows --headless`）：应用运行在真实 Win32 宿主、真实 `nori-native` 与 Direct2D 合成上（窗口保持离屏不抢焦点）；`app.screenshot("docs/screenshots/...")` 生成 **14 张**真实截图（含 `13-status-quick-menu.png`、`14-shell-integration.png`），其中 **14 张**同步到官网并复用 `01-hero-dark.png` 作为 `og-image.png`。
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
+
+## v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计
+
+- **状态栏快捷菜单（`App.tsx`、`src/PopupMenu.tsx`、`src/menu.ts`、`src/store.ts`）**：状态栏右侧 `status-theme` / `status-font-size-label` / `status-material` / `status-more` 四个锚点通过 `ViewRef.measure()` 定位上弹菜单。`PopupMenu.tsx` 增加 `keepOpen` 模式与字号（`-` / `+` / 重置 14px）、主题（跟随系统 + 全部内置/自定义）、材质（实色 / Mica / Mica Alt，仅 `backdropSupported()` 可用；终端遮罩 0/25/50/75/100%）与更多（跳转设置页）四类条目；`keepOpen` 菜单使用 getter 实时读取标题与禁用态，并在焦点覆盖层绑定方向键，`App.tsx` 的 Escape 处理优先关闭活动菜单。
+- **PowerShell 提示符集成（`ext/nori-native/src/shell_integration.rs`、`config.rs`、`engine.rs`、`pty.rs`、`paths.rs`、`term.rs`、`src/SettingsView.tsx`）**：`config.rs` 新增 `shell_integration: bool`（默认 false）。`POWERSHELL_SCRIPT` 为 Nori 自有脚本（`[char]27`/`[char]7` 兼容 PowerShell 5.1/7，输出 OSC 133 `A/B/C/D` 与退出码，不输出 OSC 7），写至 `<data_dir>/shell-integration/nori-powershell.ps1`（标准 `%APPDATA%\Nori\`，便携 `data\`）。`prepare_profile` 仅在开关开启、Profile 为本地 PowerShell 且无自定义 `-Command/-c/-EncodedCommand/-File/-f` 参数时注入 `NORI_SHELL_INTEGRATION=1` 并追加 `-NoExit -Command "try { . '<脚本>' } catch { }"`；已有自定义命令参数的 Profile 跳过并在 `info_json` 的 `profiles[]` 给出 reason。原始 `LiveSession.profile` 保留，不累积参数；`profileFilesTouched: false`，绝不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`。`pty.rs` 管道回退 bootstrap 在环境变量开启时同样发送 OSC 133 并以 `$Error.Count` 增量与 `$LASTEXITCODE`/失败 cmdlet 计算退出码。设置页 Shell 配置页签顶部 `ShellIntegrationSection` 展示开关、状态、脚本路径与每个 Profile 的追加参数。
+- **官网重设计（`website/.vitepress/theme/LandingPage.vue`、`custom.css`、`website/public/`）**：首页改为居中 Hero + 玻璃外框主截图、6 项截图展示（sticky 左侧分类 + 右侧大图/说明，支持方向键与 Home/End）、hairline 特性网格、下载 shelf、三列快捷键与底部开始使用区；双语、浅/深色、移动端与 `prefers-reduced-motion` 完整适配。截图采用即时加载并在切换页签时保留已验证的真实图。`NativeShot.test.tsx` 新增状态栏主题菜单与 Shell 集成设置卡两张实拍，并让 fixtures 通过 `Set-Location C:\dev\nori` 与 OSC 7 统一工作区元数据；14 张 `docs/screenshots/` 全部同步至 `website/public/screenshots/`，`og-image.png` 复用新 `01-hero-dark.png`。
 
 ## v0.3.1 字号缩放与网格重排修复
 

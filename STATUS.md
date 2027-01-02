@@ -2,9 +2,19 @@
 
 最近更新：2027-01-02
 
-本文件记录 **Nori 0.3.x** 的里程碑进展与可复核的验收证据（仓库 `tiramission/nori`，App ID `io.github.tiramission.nori`，官网 `https://tiramission.github.io/nori/`，简体中文优先、英文位于 `/nori/en/`，本地开发路径 `C:\dev\nori`）。
+本文件记录 **Nori 0.4.x** 的里程碑进展与可复核的验收证据（仓库 `tiramission/nori`，App ID `io.github.tiramission.nori`，官网 `https://tiramission.github.io/nori/`，简体中文优先、英文位于 `/nori/en/`，本地开发路径 `C:\dev\nori`）。
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
+
+## 里程碑：v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计（进行中）
+
+- 跟踪 issue #63（Tracking）、#65（底部状态栏快捷设置）与 #64（PowerShell 提示符集成），里程碑 `v0.4.0`，分支 `feat/64-65-status-shell-integration`。
+- **#65 状态栏快捷设置**：`src/menu.ts` 新增 `status-font` / `status-theme` / `status-material` / `status-more`；`PopupMenu.tsx` 支持 `keepOpen`、实时 getter 标题/禁用态以及字号、主题、材质/遮罩、更多四类菜单项（字号 `-`/`+`/重置 14px、主题含跟随系统与全部主题、材质 实色/Mica/Mica Alt 仅 `backdropSupported()` 可用 + 终端遮罩 0/25/50/75/100%）；`App.tsx` 的 `StatusBar()` 使用 `ViewRef.measure()` 锚定菜单，保留 `status-bar` / `status-cols-rows` / `status-font-size` 并新增 `status-theme` / `status-material` / `status-more` / `status-font-size-label`；`store.ts` 修正 `Ctrl+=` 显示；`PopupMenu` 键盘绑定 `overFocused:true`，`App.tsx` 的 Escape 处理优先关闭活动菜单；`testBridge.ts` snapshot 增加 `backdropSupported`。
+- **#64 PowerShell 提示符集成**：新增 `ext/nori-native/src/shell_integration.rs`，内置 Nori 自有 OSC 133 PowerShell 脚本（兼容 PS 5.1/7，含退出码、不发送 OSC 7）、`is_powershell_command` / `has_custom_command_args` / `integration_args` / `strip_integration_args` / `ensure_script` / `prepare_profile` / `info_json`。`config.rs` 新增默认 `false` 的 `shell_integration`；`engine.rs` 只对 Nori 新发起的本地 PowerShell 会话注入 `NORI_SHELL_INTEGRATION=1` 并追加 `-NoExit -Command "try { . '<script>' } catch { }"`，已有自定义命令参数的 Profile 跳过并说明原因；`shellIntegrationInfo` 返回 `profileFilesTouched: false`，绝不读写 `$PROFILE` / `Microsoft.PowerShell_profile.ps1` / 注册表 `AutoRun`。脚本写入 `<data_dir>/shell-integration/nori-powershell.ps1`（便携版 `data\`，标准安装 `%APPDATA%\Nori\`）；`pty.rs` 的管道回退 bootstrap 在启用时同样发送 OSC 133 并正确传递 `$LASTEXITCODE`/失败 cmdlet 的退出码；关闭开关仅影响后续新会话。
+- **PowerShell 提示符设置界面**：`SettingsView.tsx` 的 Shell 配置页签顶部新增 `ShellIntegrationSection`（`toggle-shell-integration`、`shell-integration-info`、`shell-integration-status`、`shell-integration-profile-*`、`shell-integration-script-path`），展示开关、状态、各 PowerShell Profile 的「追加参数」及不修改启动文件的说明。
+- **官网重设计与实机截图**：重写 `website/.vitepress/theme/LandingPage.vue` 与 `custom.css`（居中 Hero + 玻璃外框主截图、6 项截图展示 tab 与键盘导航、hairline 特性网格、安装版/便携版/MSIX 下载 shelf、三列快捷键、底部开始使用区；中英文、浅/深色、移动端与 `prefers-reduced-motion` 适配）；`NativeShot.test.tsx` 新增 shot 13（状态栏主题菜单）与 shot 14（Shell 提示符集成设置卡），并让 hero/splits fixtures 统一 `Set-Location C:\dev\nori` 与 OSC 7，**14 张**截图全部重新生成；官网同步 14 张并更新 `og-image.png`；`features` / `configuration` / `shell-integration` 指南中英文同步。
+- **本地验证**：Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` **107 passed / 0 failed / 1 ignored**；`nsh check` 通过；`App.test.tsx` **20 passed**（含状态栏快捷菜单与 PowerShell 集成两条回归，验证 profile 文件哈希未变、`cmd /c exit 3` 退出码、关闭后新会话无 OSC 133）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m21s，14 张实机截图）；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过（24 页面 / 1048 属性 / 562 内部目标）；真实浏览器预览验证桌面 1280、移动 390、浅/深色与截图页签切换。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
+- **发布验收**：待补充。
 
 ## 里程碑：v0.3.1 字号缩放与网格重排修复（已发布）
 

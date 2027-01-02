@@ -30,6 +30,8 @@ Nori ships 23 default keybindings stored in `config.json` under `keybindings`. A
 | `nextPrompt` | `Ctrl+Shift+Down` | Jump to next OSC 133 prompt |
 | `toggleSidebar` | `Ctrl+Shift+B` | Toggle the workspace sidebar (main window terminal view, width ≥ 860px) |
 
+> Besides shortcuts, click the font size, theme, material and "More" controls on the right side of the bottom status bar for quick menus; the PowerShell prompt integration lives in Settings → Shell Profiles, is off by default and never modifies `$PROFILE` (see [Shell & prompt integration](./shell-integration.html)).
+
 ## Inside the terminal
 
 When the terminal pane has focus, Nori consumes keys directly in Rust and forwards them to the PTY using VT/ANSI encoding:

@@ -1,68 +1,28 @@
 # Shell 与提示符集成
 
-Nori 会自动解析终端输出中的 **OSC 7** 序列获取当前工作目录，通过 **OSC 0 / OSC 2** 获取窗口标题，并显示在标签页标题、面板标题栏和会话恢复状态中。添加一小段提示符钩子（Prompt Hook）可以让目录跟踪与提示符显示更准确。
+Nori 会自动解析终端输出中的 **OSC 7** 获取当前工作目录，通过 **OSC 0 / OSC 2** 获取窗口标题，并显示在标签页、面板标题栏和会话恢复状态中。自 v0.2.0 起还支持 **OSC 133** 语义提示符（提示符标记与退出码，`Ctrl+Shift+Up` / `Ctrl+Shift+Down` 跳转，状态栏显示最近退出码）、**OSC 8** 超链接（悬停显示完整地址，`Ctrl+单击` 确认后打开，仅允许 http/https/mailto）、**DEC 1004** 焦点上报与 **DEC 2026** 同步输出；**OSC 52** 剪贴板写入默认允许，可在 设置 → 行为 中关闭。
 
-v0.2.0 起同时支持：**OSC 133** 语义提示符（记录提示符标记与命令退出码，支持 `Ctrl+Shift+Up` / `Ctrl+Shift+Down` 跳转，状态栏显示最近退出码）、**OSC 8** 超链接（悬停显示完整地址，`Ctrl+单击` 确认后打开，仅允许 http/https/mailto）、**DEC 1004** 焦点上报与 **DEC 2026** 同步输出；**OSC 52** 剪贴板写入默认允许，可在 设置 → 行为 中关闭。
+## PowerShell 提示符集成（v0.4.0，默认关闭）
 
-## PowerShell 7 / Windows PowerShell `$PROFILE`
+在 **设置 → Shell 配置 → Shell 提示符集成（PowerShell）** 中显式打开开关后，Nori 会为**新发起**的本地 PowerShell 7 / Windows PowerShell 会话追加启动参数，加载 Nori 数据目录下的自有脚本：
 
-打开你的 PowerShell 配置文件：
+- **OSC 133 标记**：脚本在每次提示符输出 `133;A`（提示符开始）、原 prompt 文本、`133;B`（命令输入开始），PSReadLine 的 Enter 处理器在非空行提交前输出 `133;C`，下一次提示符输出 `133;D;exit=<退出码>`。标签页、提示符跳转与状态栏退出码依赖这些标记。
+- **追加参数**：`-NoExit -Command "try { . '<脚本路径>' } catch { }"`（如果 Profile 的启动参数已包含 `-NoExit`，则只追加 `-Command ...`）。设置页会逐项列出每个 PowerShell Profile 实际追加的参数与脚本完整路径。
+- **不修改任何用户启动文件**：Nori 不会读取、创建或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1`、`profile.ps1`，也不会写入或读取注册表 `AutoRun`。脚本仅位于 `<Nori 数据目录>\shell-integration\nori-powershell.ps1`（便携版在 `data\` 下）。
+- **只影响 Nori 新发起的本地 PowerShell 会话**：已有会话不会被注入；`cmd`、WSL、SSH 以及自定义启动命令不受影响。若某个 PowerShell Profile 的启动参数里已有 `-Command`、`-c`、`-EncodedCommand`、`-enc`、`-File` 或 `-f`，Nori 会跳过该 Profile 并在设置页说明原因。
+- **一键关闭**：关闭开关后，新会话立即恢复原始启动参数，不再加载集成脚本；已存在会话中如果自身输出了 OSC 133 仍会被正常识别。设置变化不会累积追加参数，重启 Shell 时始终基于原始 Profile 重新计算。
 
-```powershell
-if (-not (Test-Path $PROFILE.CurrentUserAllHosts)) {
-    New-Item -ItemType File -Path $PROFILE.CurrentUserAllHosts -Force | Out-Null
-}
-notepad $PROFILE.CurrentUserAllHosts
-```
+### 为什么默认关闭
 
-在文件末尾加入以下代码。它在每次提示符输出时发送 OSC 7（`ESC ] 7 ; file://HOST/C:/path ST`）和 OSC 133 语义提示符标记（`A` = 提示符开始，`B` = 提示符结束/命令开始，`C` = 预执行，`D;退出码` = 命令结束），并保持 `$LastExitCode` 语义不变，文件以 UTF-8 无 BOM 保存：
+自动向 Shell 注入启动参数会影响提示符行为，也会改变「Nori 只运行你配置的命令」的预期，因此 v0.4.0 选择**默认关闭、显式开启、参数完全可见、可一键关闭**。Nori 不需要也不建议你为了提示符集成而手动编辑 PowerShell 启动脚本。
 
-```powershell
-# --- Nori shell integration (OSC 7 cwd + OSC 133 prompt marks) ---
-if ($env:NORI_SHELL_INTEGRATION_DISABLED -ne '1') {
-    $global:__NoriOriginalPrompt = $function:prompt
+### 手动使用（可选）
 
-    function global:prompt {
-        $esc = [char]27
-        $loc = $executionContext.SessionState.Path.CurrentLocation
-        if ($loc.Provider.Name -eq 'FileSystem') {
-            $p = $loc.ProviderPath -replace '\\', '/'
-            if ($p -notmatch '^/') { $p = '/' + $p }
-            $pEsc = $p -replace ' ', '%20'
-            [Console]::Write("$esc]7;file://$env:COMPUTERNAME$pEsc$esc\")
-        }
-        [Console]::Write("$esc]133;A$esc\")
-        $prevPrompt = & $global:__NoriOriginalPrompt
-        if ($null -eq $prevPrompt) { $prevPrompt = 'PS> ' }
-        return "$prevPrompt$esc]133;B$esc\"
-    }
-
-    if (Get-Module -ListAvailable PSReadLine) {
-        try {
-            $esc = [char]27
-            Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
-                $line = $null
-                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$null)
-                if (-not [string]::IsNullOrWhiteSpace($line)) {
-                    [Microsoft.PowerShell.PSConsoleReadLine]::Insert('')
-                    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
-                } else {
-                    [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
-                }
-            }
-        } catch {}
-    }
-}
-# --- end Nori integration ---
-```
-
-> 上面用 `[char]27` 拼接 ESC 字符和反斜杠 ST 终止符（`ESC \`），兼容 Windows PowerShell 5.1 与 PowerShell 7，不依赖源码里的裸 ESC 控制字符。
-
-重新加载 Profile（开一个新标签页或执行 `. $PROFILE`）后，标签页会随 `cd` 实时更新当前目录名。
+如果你更愿意自行管理 Shell 配置，也可以不开启该开关。Nori 始终识别任何终端程序（包括你 `$PROFILE` 里的钩子、Starship、Oh My Posh 或系统组件）发出的 OSC 133 标记；不过 Nori 不会替你修改这些文件。需要人工编写时请参考 PowerShell 的 [about_Prompts](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_prompts) 文档，并避免依赖 Nori 的内部实现。
 
 ## 在 pipe-fallback 下的说明
 
-当系统 ConPTY 正常时，PowerShell 的 PSReadLine 会直接处理提示符与 ANSI 序列。若内核 `condrv` 异常导致 Nori 回退到 `pipe-fallback`（详见[常见问题 FAQ](./faq.html)），PowerShell 会由内置交互式引导循环驱动。OSC 0/2/7 若由子进程主动输出也会被解析，OSC 133 钩子不是必须的。
+当系统 ConPTY 正常时，PowerShell 的 PSReadLine 会直接处理提示符与 ANSI 序列。若内核 `condrv` 异常导致 Nori 回退到 `pipe-fallback`（详见[常见问题 FAQ](./faq.html)），PowerShell 会由内置交互式引导循环驱动。开启 Shell 提示符集成后，引导循环同样会发射 OSC 133 A/B/C/D 标记（包括命令失败与 `$LASTEXITCODE`）；未开启时不会注入。
 
 ## WSL 发行版集成
 
@@ -97,4 +57,4 @@ PROMPT_COMMAND="__nori_osc7;${PROMPT_COMMAND:-}"
 
 ## SSH 远程会话
 
-通过 `ssh user@host` 连接到远端时，如果远端 shell 配置里也加上了 OSC 7，Nori 会优先记录远端提示的路径。为避免本地“打开资源管理器/恢复本地目录”时误用 Linux 风格路径，Nori 在检测到远端路径不是本机盘符时会保留进程原始工作目录用于本地会话恢复。
+通过 `ssh user@host` 连接到远端时，如果远端 shell 配置里也加上了 OSC 7，Nori 会优先记录远端提示的路径。为避免本地“打开资源管理器/恢复本地目录”时误用 Linux 风格路径，Nori 在检测到远端路径不是本机盘符时会保留进程原始工作目录用于本地会话恢复。PowerShell 提示符集成只作用于本地 PowerShell，完全不会向 SSH 远程命令追加任何参数。

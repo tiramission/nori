@@ -45,7 +45,7 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `updateChannel` | string | `"stable"` | Update channel tag (`"stable"`) |
 | `updateMirrorUrl` | string | `""` | Optional custom GitHub mirror: `https://` prefix (e.g. `https://ghproxy.net/`), a template containing `{url}`, or a full `latest.json` URL; empty uses official sources only. Editable on the About page; invalid values are rejected on save |
 | `windowBackdrop` | string | `"solid"` | Window backdrop material: `"solid"` (default), `"mica"` (Windows 11 Mica, desktop-wallpaper material with lighter tint) or `"mica-alt"` (Mica Alt, stronger tabbed-layer tint). NSH 0.12.0 has no numeric whole-window alpha, only system materials; main and secondary normal windows apply the material across the whole window including the terminal body, the Quake panel uses system backdrop blur, and cards, menus and dialogs stay solid; requires Windows 11 build 22621+ and falls back to `solid` on older builds. Switchable in Settings → Appearance & Fonts |
-| `materialOverlayOpacity` | number | `0.5` | Terminal background overlay opacity (0–1, clamped): while a material is active, the current theme's terminal background is layered onto the material at this opacity to keep text readable over busy wallpapers; `0` is pure material and `1` makes the terminal body match the solid theme background. Affects only the terminal body — title bar, status bar and Settings keep the plain material; ignored in `solid` mode. Settings → Appearance & Fonts offers 0% / 25% / 50% / 75% / 100% presets |
+| `materialOverlayOpacity` | number | `0.5` | Terminal background overlay opacity (0–1, clamped): while a material is active, the current theme's terminal background is layered onto the material at this opacity to keep text readable over busy wallpapers; `0` is pure material and `1` makes the terminal body match the solid theme background. Affects only the terminal body — title bar, status bar and Settings keep the plain material; ignored in `solid` mode. Both Settings → Appearance & Fonts and the status-bar Material menu offer 0% / 25% / 50% / 75% / 100% presets (v0.4) |
 | `windowOpacity` | number | `1` | Legacy compatibility field; NSH 0.12.0 has no numeric whole-window alpha dimming API and Nori no longer uses it to control the window |
 | `maxWindows` | number | `8` | Maximum number of normal windows (2–12, matching `windows.max: 12` in `nsh.json`); the Quake window does not count toward this quota |
 | `workspaceTemplates` | object[] | `[]` | Named workspace templates: at most 32 templates, 16 tabs per template, 1–16 panes per tab; entries include `id`, `name`, `tabs` (`profileId`/`cwd`/`panes`/`direction` `"column"` or `"row"`), also editable in Settings -> Windows & Workspaces |
@@ -56,6 +56,7 @@ In Portable Mode, Nori **never** writes any file to `%APPDATA%\Nori` or `%LOCALA
 | `quakeHideOnBlur` | boolean | `true` | Hide the Quake panel when it loses focus |
 | `sidebarVisible` | boolean | `true` | Whether the workspace sidebar is shown (rendered only for the main window terminal view at width ≥ 860px; toggled by the title-bar button or `Ctrl+Shift+B`) |
 | `sshHosts` | SshHost[] | `[]` | SSH host book (up to 64). Each entry has `id` (sanitized to a lowercase slug by Rust), `name`, `host`, `user`, `port` (1–65535, default 22), `identityFile` (optional private key path), `sshConfigAlias` (when set, launches `ssh <alias>` and ignores the direct address), `group` and `note`; at least one of `host` / `sshConfigAlias` is required. Rust `sanitize_hosts` strips control characters and rejects tokens starting with `-` or containing whitespace. Nori stores no passwords or private keys |
+| `shellIntegration` | boolean | `false` | Enables PowerShell prompt integration (OSC 133, v0.4). Off by default; when enabled, only new local PowerShell 7 / Windows PowerShell sessions started by Nori receive `-NoExit -Command "try { . '<data dir>/shell-integration/nori-powershell.ps1' } catch { }"`, and Nori never reads or edits `$PROFILE`, `Microsoft.PowerShell_profile.ps1` or the registry `AutoRun` key. See [Shell Integration](./shell-integration.html) |
 | `keybindings` | object | 23 defaults | Map of action id → key chord string (see [Keyboard Shortcuts](./keybindings.html)); an empty string disables a binding; unknown actions, malformed chords and duplicate bindings are rejected on save |
 
 ## Profile object fields
@@ -99,6 +100,7 @@ Each item in `profiles` supports:
   "windowOpacity": 1,
   "sidebarVisible": true,
   "sshHosts": [],
+  "shellIntegration": false,
   "profiles": [
     {
       "id": "powershell-7",
@@ -184,6 +186,12 @@ In Standard Mode the folder is `%APPDATA%\Nori\themes\`; in Portable Mode it is 
   - Import: Settings → SSH Hosts → "Import from ~/.ssh/config" parses only static `Host` blocks (skipping wildcard entries containing `*`/`?`/`!` and `Match` blocks), deduplicates by `sshConfigAlias` and appends editable host records.
   - Quick connect accepts `user@host`, `ssh://user@host:port`, `[ipv6]:port` or bare IPv6; hosts or arguments starting with `-`, containing whitespace, or ports outside 1–65535 are rejected.
 - One-click sessions: the sidebar host list, Shell context menu, command palette and Settings "Connect" button open an `ssh:<host-id>` tab (or split) labelled `host · SSH · target`. SSH tabs do not inherit the local working directory and are re-resolved from the host record on session restore. Nori stores only host records and launch arguments — never passwords, passphrases or private keys; host-key verification, 2FA, ProxyJump and authentication are handled natively by OpenSSH.
+
+## Shell prompt integration (`shellIntegration`)
+
+- Defaults to `false`. Enabling the toggle in Settings → Shell writes Nori's own script to `<data dir>\shell-integration\nori-powershell.ps1` (`%APPDATA%\Nori\shell-integration\` in standard mode, `<exe>\data\shell-integration\` in portable mode).
+- Applies only to new local profiles whose command is `pwsh.exe` or `powershell.exe`: startup args receive `-NoExit -Command "try { . '<script path>' } catch { }"` (only `-Command` is added when `-NoExit` is already present). Profiles already using `-Command`, `-c`, `-EncodedCommand`, `-enc`, `-File` or `-f` are skipped with a visible reason in Settings.
+- Never reads, creates or edits `$PROFILE`, `Microsoft.PowerShell_profile.ps1`, `profile.ps1`, or the registry `AutoRun` key. Turning the toggle off restores original arguments for new sessions; changes apply to new sessions only.
 
 ## Command-line arguments
 

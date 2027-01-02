@@ -14,6 +14,7 @@ pub mod links;
 pub mod palette;
 pub mod paths;
 pub mod pty;
+pub mod shell_integration;
 pub mod split_tree;
 pub mod ssh;
 pub mod surface;

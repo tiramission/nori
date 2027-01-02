@@ -1,69 +1,28 @@
 # Shell Integration
 
-Nori automatically extracts the current working directory from **OSC 7** escape sequences and window titles from **OSC 0 / OSC 2**, showing them in tab labels, the pane header and session restore. Adding a small prompt hook makes working-directory tracking and shell prompts noticeably cleaner.
+Nori automatically extracts the current working directory from **OSC 7** escape sequences and window titles from **OSC 0 / OSC 2**, showing them in tab labels, pane headers and session restore. Since v0.2.0 it also supports **OSC 133** semantic prompts (prompt marks and exit codes, `Ctrl+Shift+Up` / `Ctrl+Shift+Down` jumping and a status-bar exit-code indicator), **OSC 8** hyperlinks (hover shows the full URL; `Ctrl+Click` asks for confirmation and only http/https/mailto are allowed), **DEC 1004** focus reporting and **DEC 2026** synchronized output; **OSC 52** clipboard writes are allowed by default and can be disabled in Settings → Behavior.
 
-Since v0.2.0 Nori also supports **OSC 133** semantic prompts (prompt markers and command exit codes, with `Ctrl+Shift+Up` / `Ctrl+Shift+Down` jumping and a status-bar exit-code indicator), **OSC 8** hyperlinks (hover shows the full URL; `Ctrl+Click` opens after confirmation and only http/https/mailto are allowed), **DEC 1004** focus reporting and **DEC 2026** synchronized output; **OSC 52** clipboard writes are allowed by default and can be disabled in Settings → Behavior.
+## PowerShell prompt integration (v0.4.0, off by default)
 
-## PowerShell 7 / Windows PowerShell `$PROFILE`
+Turn on **Settings → Shell → Shell prompt integration (PowerShell)** and Nori appends startup arguments to **newly launched** local PowerShell 7 / Windows PowerShell sessions so they load a Nori-owned script from the Nori data directory:
 
-Open your PowerShell profile in an editor:
+- **OSC 133 marks**: on every prompt the script emits `133;A` (prompt start), the original prompt text, `133;B` (command input start); the PSReadLine Enter handler emits `133;C` before accepting a non-empty line, and the next prompt emits `133;D;exit=<code>`. Prompt jumping and the status-bar exit code rely on these marks.
+- **Arguments appended**: `-NoExit -Command "try { . '<script path>' } catch { }"` (if the profile already passes `-NoExit`, only `-Command ...` is added). Settings lists every PowerShell profile with the exact arguments added and the full script path.
+- **No user startup files touched**: Nori never reads, creates or edits `$PROFILE`, `Microsoft.PowerShell_profile.ps1`, `profile.ps1`, or the registry `AutoRun` value. The script lives only at `<Nori data directory>\shell-integration\nori-powershell.ps1` (under `data\` in portable mode).
+- **Scoped to new local PowerShell sessions started by Nori**: existing sessions are never injected; `cmd`, WSL, SSH and custom commands are untouched. If a PowerShell profile already passes `-Command`, `-c`, `-EncodedCommand`, `-enc`, `-File` or `-f`, that profile is skipped and Settings explains why.
+- **One-click off**: disabling the toggle immediately restores original arguments for new sessions and stops loading the script. Existing sessions that emit OSC 133 on their own are still recognized. Restarting a shell always recomputes arguments from the original profile, so they never accumulate.
 
-```powershell
-if (-not (Test-Path $PROFILE.CurrentUserAllHosts)) {
-    New-Item -ItemType File -Path $PROFILE.CurrentUserAllHosts -Force | Out-Null
-}
-notepad $PROFILE.CurrentUserAllHosts
-```
+### Why it is off by default
 
-Append the Nori integration snippet below. It emits OSC 7 (`ESC ] 7 ; file://HOST/C:/path ST`) on every prompt and OSC 133 semantic prompt marks (`A` = prompt start, `B` = command start, `C` = pre-execution, `D;exitCode` = command finished), while keeping `$LastExitCode` behavior intact and using UTF-8 without BOM:
+Injecting startup arguments changes shell behavior and the expectation that "Nori runs exactly the command you configured". v0.4.0 therefore keeps it **off by default, explicitly opt-in, fully visible, and reversible**. Nori does not require or recommend editing your PowerShell profile to enable prompt integration.
 
-```powershell
-# --- Nori shell integration (OSC 7 cwd + OSC 133 prompt marks) ---
-if ($env:NORI_SHELL_INTEGRATION_DISABLED -ne '1') {
-    $global:__NoriOriginalPrompt = $function:prompt
+### Manual setup (optional)
 
-    function global:prompt {
-        $loc = $executionContext.SessionState.Path.CurrentLocation
-        if ($loc.Provider.Name -eq 'FileSystem') {
-            $p = $loc.ProviderPath -replace '\\', '/'
-            if ($p -notmatch '^/') { $p = '/' + $p }
-            # OSC 7: report current working directory (URL-encode spaces minimally)
-            $pEsc = $p -replace ' ', '%20'
-            [Console]::Write("$([char]27)]7;file://$env:COMPUTERNAME$pEsc$([char]27)\\")
-        }
+If you prefer to manage shell configuration yourself, leave the toggle off. Nori still recognizes OSC 133 emitted by any terminal program (your own `$PROFILE` hook, Starship, Oh My Posh, OS components), but Nori will never modify those files. See PowerShell [about_Prompts](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_prompts) for manual prompt customization.
 
-        $esc = [char]27
-        # OSC 133 A: start of prompt
-        [Console]::Write("$esc]133;A$esc\\")
+## Under pipe fallback
 
-        $prevPrompt = & $global:__NoriOriginalPrompt
-        # Insert OSC 133 B right after the prompt string ends so PSReadLine cursor math sees plain text
-        if ($null -eq $prevPrompt) { $prevPrompt = 'PS> ' }
-        return "$prevPrompt$esc]133;B$esc\\"
-    }
-
-    # OSC 133 C (pre-exec) & D (exit status) around Enter
-    if (Get-Module -ListAvailable PSReadLine) {
-        try {
-            $esc = [char]27
-            Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
-                $line = $null
-                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$null)
-                if (-not [string]::IsNullOrWhiteSpace($line)) {
-                    [Console]::Write("$esc]133;C$esc\\")
-                }
-                [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
-            }
-        } catch {
-            # Non-interactive or restricted hosts: ignore PSReadLine hook errors safely
-        }
-    }
-}
-```
-
-::: tip Windows path format
-Nori parses `file:///C:/Users/name/...` and `file://localhost/C:/...` URIs emitted by OSC 7, decodes percent-encoding, and uses the resulting path for **New Tab in same directory**, tab tooltips and session restoration. Paths under non-filesystem PowerShell providers (registry, certificates) are safely ignored.
-:::
+When ConPTY works normally, PowerShell's PSReadLine handles prompts and ANSI sequences directly. If the kernel `condrv` driver fails and Nori falls back to redirected pipes (see [FAQ](./faq.html)), PowerShell runs inside Nori's interactive bootstrap loop. When Shell prompt integration is enabled, that loop also emits OSC 133 A/B/C/D marks (including failed commands and `$LASTEXITCODE`); when disabled, nothing is injected.
 
 ## WSL integration
 
@@ -93,6 +52,6 @@ In `pipe-fallback` transport (when the OS `condrv` driver fails to create a pseu
 
 You can also run `chcp 65001` inside `cmd` to switch `cmd` itself to UTF-8 code page.
 
-## Disabling integration
+## SSH sessions
 
-Set `NORI_SHELL_INTEGRATION_DISABLED=1` in the environment variables of your custom profile, or remove the snippet from `$PROFILE` to revert to stock prompts.
+When connected with `ssh user@host`, if the remote shell emits OSC 7 Nori prefers the remote path for display. To avoid reusing Linux-style paths for local "Open in Explorer" actions or local session restore, Nori keeps the original local working directory when the reported path is not a local drive. PowerShell prompt integration applies only to local PowerShell and never appends arguments to SSH remote commands.
