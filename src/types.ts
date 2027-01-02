@@ -68,6 +68,8 @@ export interface AppConfig {
   sidebarVisible?: boolean;
   /** SSH host book (Phase 1: system OpenSSH client). Never stores passwords/keys. */
   sshHosts?: SshHost[];
+  /** Opt-in PowerShell OSC 133 prompt integration (default off; never edits $PROFILE). */
+  shellIntegration?: boolean;
 }
 
 export interface SshHost {

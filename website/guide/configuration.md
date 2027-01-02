@@ -45,7 +45,7 @@
 | `updateChannel` | string | `"stable"` | 更新通道标识（稳定版 `"stable"`） |
 | `updateMirrorUrl` | string | `""` | 可选的自定义 GitHub 镜像源：`https://` 前缀（如 `https://ghproxy.net/`）、含 `{url}` 的模板，或完整 `latest.json` 地址；留空仅用官方源。可在关于页可视化配置，非法值会被拒绝保存 |
 | `windowBackdrop` | string | `"solid"` | 窗口背景材质：`"solid"`（默认实色）、`"mica"`（Windows 11 云母，桌面壁纸材质·着色更轻）、`"mica-alt"`（标签页云母·着色更强）。NSH 0.12.0 不提供整窗数值 alpha，仅支持系统材质；主窗口与次级普通窗口的材质覆盖包括终端正文在内的整个窗口，Quake 面板使用系统背景模糊，卡片、菜单与弹窗保持实色；需要 Windows 11 build 22621+，旧系统自动回退 `solid`，可在 设置 → 外观与字体 可视化切换 |
-| `materialOverlayOpacity` | number | `0.5` | 终端背景遮罩不透明度（0–1，钳制到该范围）：材质激活时把当前主题的终端背景色以该不透明度叠在材质之上，提升杂乱壁纸下的可读性；`0` 为纯材质、`1` 终端正文等同实色背景。仅作用于终端正文，标题栏/状态栏/设置页不受影响；`solid` 模式忽略。设置 → 外观与字体 提供 0% / 25% / 50% / 75% / 100% 快捷选项 |
+| `materialOverlayOpacity` | number | `0.5` | 终端背景遮罩不透明度（0–1，钳制到该范围）：材质激活时把当前主题的终端背景色以该不透明度叠在材质之上，提升杂乱壁纸下的可读性；`0` 为纯材质、`1` 终端正文等同实色背景。仅作用于终端正文，标题栏/状态栏/设置页不受影响；`solid` 模式忽略。设置 → 外观与字体 与底部状态栏「材质」菜单都提供 0% / 25% / 50% / 75% / 100% 快捷选项（v0.4） |
 | `windowOpacity` | number | `1` | 旧配置兼容字段；NSH 0.12.0 无整窗数值 alpha 调光接口，Nori 不再用它控制窗口 |
 | `maxWindows` | number | `8` | 普通窗口数量上限（最小 2，最大 12，与 `nsh.json` 的 `windows.max` 一致）；Quake 窗口不占配额 |
 | `workspaceTemplates` | object[] | `[]` | 命名工作区模板列表：最多 32 个模板，每个最多 16 个标签、每标签 1–16 个窗格；每项包含 `id`、`name`、`tabs`（`profileId`/`cwd`/`panes`/`direction` `"column"` 或 `"row"`）等字段，也可在 设置 → 窗口与工作区 可视化维护 |
@@ -56,6 +56,7 @@
 | `quakeHideOnBlur` | boolean | `true` | Quake 面板失焦时自动隐藏 |
 | `sidebarVisible` | boolean | `true` | 是否显示工作区侧栏（仅主窗口终端视图且宽度 ≥ 860px 时渲染，可用标题栏按钮或 `Ctrl+Shift+B` 切换） |
 | `sshHosts` | SshHost[] | `[]` | SSH 主机簿（最多 64 台）。每项字段：`id`（由 Rust 清洗为小写 slug）、`name`、`host`、`user`、`port`（1–65535，默认 22）、`identityFile`（可选私钥路径）、`sshConfigAlias`（非空时以 `ssh <别名>` 启动并忽略直连地址）、`group`、`note`；`host` 与 `sshConfigAlias` 至少一项。由 Rust `sanitize_hosts` 去控制字符并拒绝以 `-` 开头或含空白的片段；Nori 不保存密码或私钥 |
+| `shellIntegration` | boolean | `false` | 是否启用 PowerShell 提示符集成（OSC 133，v0.4）。默认关闭；开启后仅为 Nori 新发起的本地 PowerShell 7 / Windows PowerShell 会话追加 `-NoExit -Command "try { . '<数据目录>/shell-integration/nori-powershell.ps1' } catch { }"`，绝不读取或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`。详见[Shell 与提示符集成](./shell-integration.html) |
 | `keybindings` | object | 23 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |
 
 ## Profile 对象字段
@@ -100,6 +101,7 @@
   "windowOpacity": 1,
   "sidebarVisible": true,
   "sshHosts": [],
+  "shellIntegration": false,
   "profiles": [
     {
       "id": "powershell-7",
@@ -185,6 +187,12 @@
   - 快捷导入：设置 → SSH 主机 →「从 ~/.ssh/config 导入」只解析静态 `Host` 块（跳过含 `*`/`?`/`!` 的通配与 `Match` 块），按 `sshConfigAlias` 去重并追加为可再编辑的主机记录。
   - 快速连接输入框支持 `user@host`、`ssh://user@host:port`、`[ipv6]:port` 或裸 IPv6；主机或参数以 `-` 开头、包含空白、端口超出 1–65535 会被拒绝。
 - 一键会话：侧栏主机列表、Shell 右键菜单、命令面板与设置页「连接」都会打开 `ssh:<主机 id>` 标签页（或分屏），标签显示「主机名 · SSH · target」；SSH 标签不继承本地当前目录，会话恢复时按主机记录重新解析。Nori 只保存主机记录与启动参数，不保存密码、口令或私钥，主机指纹校验、2FA、ProxyJump 与认证由 OpenSSH 原生负责。
+
+## Shell 提示符集成（`shellIntegration`）
+
+- 默认 `false`。在 设置 → Shell 配置 打开开关后，会写入 Nori 数据目录下的自有脚本 `<数据目录>\shell-integration\nori-powershell.ps1`（标准模式 `%APPDATA%\Nori\shell-integration\`，便携模式 `<exe>\data\shell-integration\`）。
+- 仅对 Nori 新发起、命令为 `pwsh.exe` / `powershell.exe` 的本地 Profile 生效：为启动参数追加 `-NoExit -Command "try { . '<脚本路径>' } catch { }"`（若已包含 `-NoExit` 仅追加 `-Command`）；已有 `-Command`、`-c`、`-EncodedCommand`、`-enc`、`-File`、`-f` 的 Profile 会跳过并在设置页显示原因。
+- 绝不读取、创建或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1`、`profile.ps1`，也不写入注册表 `AutoRun`。关闭开关后新会话恢复原始参数；修改只影响新会话，不影响已运行会话。
 
 ## 命令行参数
 

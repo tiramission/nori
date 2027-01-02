@@ -108,6 +108,14 @@ impl AppPaths {
         self.data_dir.join("session.json")
     }
 
+    /// Nori-owned PowerShell integration script. Lives beside config data in both
+    /// installed and portable modes; user PowerShell startup files are separate.
+    pub fn shell_integration_script(&self) -> PathBuf {
+        self.data_dir
+            .join("shell-integration")
+            .join("nori-powershell.ps1")
+    }
+
     pub fn is_portable(&self) -> bool {
         self.mode == PathMode::Portable
     }

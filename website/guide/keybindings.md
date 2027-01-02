@@ -30,6 +30,8 @@ Nori 默认内置 23 组快捷键，存放在 `config.json` 的 `keybindings` �
 | `nextPrompt` | `Ctrl+Shift+Down` | 跳转到下一个 OSC 133 提示符 |
 | `toggleSidebar` | `Ctrl+Shift+B` | 切换工作区侧栏显示（主窗口终端视图，宽度 ≥ 860px） |
 
+> 除快捷键外，也可以直接点击底部状态栏右侧的字号、主题、材质与「更多」按钮打开快捷菜单；状态栏的 PowerShell 提示符集成入口位于设置 → Shell 配置，默认关闭且绝不修改 `$PROFILE`（详见 [Shell 与提示符集成](./shell-integration.html)）。
+
 ## 终端内部的按键编码
 
 当焦点在终端面板内时，除上面已绑定的产品快捷键外，按键由 Rust 层直接映射并按 VT/ANSI 规则发给 PTY：

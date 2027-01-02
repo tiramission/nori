@@ -36,6 +36,7 @@ import {
   focusNonce,
   initStoreOnce,
   materialActive,
+  materialOverlayOpacity,
   metas,
   newTab,
   openAbout,
@@ -51,6 +52,7 @@ import {
   updateState,
   viewMode,
   windowBackdropAttr,
+  windowBackdropChoice,
   winWidth,
   winHeight,
   winMode,
@@ -601,6 +603,59 @@ function StatusBar() {
   };
   const sep = () => <View style={{ width: 1, height: 10, backgroundColor: ui().border, marginHorizontal: 10, flexShrink: 0 }} />;
 
+  let fontAnchor: ViewRef | null = null;
+  let themeAnchor: ViewRef | null = null;
+  let materialAnchor: ViewRef | null = null;
+  let moreAnchor: ViewRef | null = null;
+
+  const openStatusMenu = (
+    kind: "status-font" | "status-theme" | "status-material" | "status-more",
+    anchor: ViewRef | null,
+    fallbackX: number,
+  ) => {
+    if (anchor) {
+      anchor
+        .measure()
+        .then((m) => {
+          if (m) {
+            openPopupMenu({ kind, x: m.pagePosition.x, y: m.pagePosition.y });
+          }
+        })
+        .catch(() => {});
+    } else {
+      openPopupMenu({ kind, x: Math.max(8, winWidth() - fallbackX), y: Math.max(8, winHeight() - 34) });
+    }
+  };
+
+  const materialLabel = () => {
+    const c = windowBackdropChoice();
+    if (c === "mica-alt") return "Mica Alt";
+    if (c === "mica") return "Mica";
+    return "实色";
+  };
+  const materialSummary = () => {
+    const name = materialLabel();
+    if (name === "实色") return name;
+    return `${name} ${Math.round(materialOverlayOpacity() * 100)}%`;
+  };
+
+  const statusActionStyle = (): Record<string, any> => ({
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 5,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+    cursor: "pointer",
+  });
+  const statusHover = () => ({ backgroundColor: withAlpha(ui().accent, 0.14) });
+  const statusFocus = () => ({
+    outlineWidth: 2,
+    outlineColor: withAlpha(ui().accent, 0.6),
+    outlineOffset: -1,
+  });
+
   return (
     <View
       testID="status-bar"
@@ -687,15 +742,78 @@ function StatusBar() {
             </Text>
           </Button>
         ) : null}
-        <Text testID="status-cols-rows" style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>
+        <Text testID="status-cols-rows" style={{ fontSize: 11, color: ui().textMuted, marginRight: 8 }}>
           {meta()?.cols && meta()?.rows ? `${meta()!.cols}×${meta()!.rows}` : "—"}
         </Text>
-        <Text testID="status-font-size" style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>
-          {`${config().fontSize}px`}
-        </Text>
-        {winWidth() >= 900 ? (
-          <Text style={{ fontSize: 11, color: ui().textMuted, marginRight: 12 }}>{palette().name}</Text>
-        ) : null}
+        <View ref={(r: ViewRef | null) => { fontAnchor = r; }} style={{ flexShrink: 0, marginRight: 2 }}>
+          <Button
+            testID="status-font-size"
+            accessibilityLabel={`字号 ${config().fontSize}px，点击快速调整`}
+            tooltip={tip("字号：点击快速放大、缩小或重置", "top")}
+            onPress={() => openStatusMenu("status-font", fontAnchor, 230)}
+            hoverStyle={statusHover()}
+            activeStyle={{ opacity: 0.8 }}
+            focusVisibleStyle={statusFocus()}
+            style={statusActionStyle()}
+          >
+            <Icon name="type" size={11} color={ui().textMuted} />
+            <Text testID="status-font-size-label" style={{ fontSize: 11, color: ui().textMuted, marginLeft: 4, numberOfLines: 1 }}>
+              {`${config().fontSize}px`}
+            </Text>
+          </Button>
+        </View>
+        <View ref={(r: ViewRef | null) => { themeAnchor = r; }} style={{ flexShrink: 0, marginRight: 2 }}>
+          <Button
+            testID="status-theme"
+            accessibilityLabel={`配色主题：${palette().name}，点击切换`}
+            tooltip={tip(`配色主题：${palette().name}`, "top")}
+            onPress={() => openStatusMenu("status-theme", themeAnchor, 200)}
+            hoverStyle={statusHover()}
+            activeStyle={{ opacity: 0.8 }}
+            focusVisibleStyle={statusFocus()}
+            style={statusActionStyle()}
+          >
+            <Icon name="palette" size={12} color={palette().ui.accent} />
+            {winWidth() >= 900 ? (
+              <Text style={{ fontSize: 11, color: ui().textMuted, marginLeft: 4, numberOfLines: 1 }}>
+                {palette().name}
+              </Text>
+            ) : null}
+          </Button>
+        </View>
+        <View ref={(r: ViewRef | null) => { materialAnchor = r; }} style={{ flexShrink: 0, marginRight: 2 }}>
+          <Button
+            testID="status-material"
+            accessibilityLabel={`窗口背景材质：${materialSummary()}，点击切换`}
+            tooltip={tip(`窗口背景材质：${materialSummary()}`, "top")}
+            onPress={() => openStatusMenu("status-material", materialAnchor, 170)}
+            hoverStyle={statusHover()}
+            activeStyle={{ opacity: 0.8 }}
+            focusVisibleStyle={statusFocus()}
+            style={statusActionStyle()}
+          >
+            <Icon name="monitor" size={12} color={ui().textMuted} />
+            {winWidth() >= 1000 ? (
+              <Text style={{ fontSize: 11, color: ui().textMuted, marginLeft: 4, numberOfLines: 1 }}>
+                {materialSummary()}
+              </Text>
+            ) : null}
+          </Button>
+        </View>
+        <View ref={(r: ViewRef | null) => { moreAnchor = r; }} style={{ flexShrink: 0, marginRight: 8 }}>
+          <Button
+            testID="status-more"
+            accessibilityLabel="状态栏快捷操作，点击打开菜单"
+            tooltip={tip("更多快捷操作", "top")}
+            onPress={() => openStatusMenu("status-more", moreAnchor, 140)}
+            hoverStyle={statusHover()}
+            activeStyle={{ opacity: 0.8 }}
+            focusVisibleStyle={statusFocus()}
+            style={{ ...statusActionStyle(), paddingHorizontal: 4 }}
+          >
+            <Icon name="ellipsis" size={13} color={ui().textMuted} />
+          </Button>
+        </View>
         <Text style={{ fontSize: 11, color: ui().textMuted }}>{`v${appVersion}`}</Text>
       </View>
     </View>
@@ -780,6 +898,10 @@ function MainShell(props: { winId?: string } = {}) {
       keymap.bind(
         "escape",
         () => {
+          if (activePopupMenu()) {
+            closePopupMenu();
+            return;
+          }
           if (commandOpen()) {
             commandOpen.set(false);
             return;

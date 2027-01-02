@@ -1,5 +1,7 @@
 ﻿param([int]$Pane = 1)
 $e = [char]27
+Set-Location C:\dev\nori
+[Console]::Write($e + ']7;file://' + $env:COMPUTERNAME + '/C:/dev/nori' + $e + [char]92)
 function L($s) { Write-Output $s }
 Write-Output ($e + '[2J' + $e + '[H')
 if ($Pane -eq 1) {

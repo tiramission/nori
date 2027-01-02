@@ -120,13 +120,20 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **字体缩小后终端内容无法到达底部（#61）**：`PaneView` 在字号、行高或字体族变化后按新字号计算期望行高并调用 `fitGrid()` 重排网格（立即一次 + 画布重绘实测单元格宽度后一次），行数上限由 200 提高到 500；8px 最小字号下网格行数自动填满窗格底部并同步 PTY resize。
 - **验证**：`App.test.tsx` 新增回归用例（模拟 `Ctrl+=` 验证字号 +1 与落盘，8px 下校验行数与窗格可用高度匹配且底部余量小于一行），`App.test.tsx` 18 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`cargo test` 99 passed / 1 ignored；真实 Windows 11 build 26300 宿主验证 8px 下网格由 118×36 自动重排为 207×65 并截图核对底部填满。
 
+## v0.4.0 — 状态栏快捷设置、PowerShell 提示符集成与官网重设计（2027-01-02）
+
+- **状态栏快捷设置（#65）**：底部状态栏新增字号、主题、材质/遮罩与「更多」快捷菜单。字号菜单可持续 `-` / `+` / 重置 14px 而不关闭；主题菜单覆盖跟随系统与全部内置/自定义主题；材质菜单提供实色 / Mica / Mica Alt 与终端遮罩 0% / 25% / 50% / 75% / 100%；所有调整即时生效并写入 `config.json`，活动菜单优先响应 `Esc` 关闭。
+- **PowerShell 提示符集成（#64，默认关闭）**：设置 → Shell 配置新增显式开关 `shellIntegration`。开启后仅对 Nori 新发起的本地 PowerShell 会话注入 `NORI_SHELL_INTEGRATION=1` 并追加可见脚本参数，加载 Nori 自有的 OSC 133 脚本（兼容 PS 5.1/7、含退出码）；已有自定义 `-Command/-File/-EncodedCommand` 参数的 Profile 自动跳过并说明原因；绝不读写 `$PROFILE` / `Microsoft.PowerShell_profile.ps1` / 注册表 `AutoRun`，关闭即恢复。管道回退同样支持 OSC 133 与退出码。
+- **官网重设计与实机截图刷新**：首页重做为居中 Hero、粘性分类+大图展示、hairline 特性网格、下载 shelf、快捷键与开始使用区，完整适配中英文/浅色深色/移动端；`NativeShot.test.tsx` 重新生成 14 张 v0.4.0 实机截图（新增状态栏速调菜单与 Shell 集成设置卡），官网同步 14 张与新的 `og-image.png`；`features` / `configuration` / `shell-integration` 指南中英文同步。
+- **验证**：Rust `cargo test` 107 passed / 1 ignored、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed、`NativeShot.test.tsx` 8 passed；官网构建与链接检查通过（24 页面 / 1048 属性 / 562 内部目标），并在真实浏览器验证桌面、移动端与浅/深色；决策见 ADR-045。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。
 - 工作分支使用 `feat/`、`fix/`、`docs/`、`chore/` 前缀；PR 描述通过 `Closes #N` 关联 issue，通过 `windows-rust` 与 `windows-nsh` 必需检查后合并，合并后自动删除分支。
 - 版本号只在发布 PR 中同步更新；发布仍遵守“测试 → 三包构建 → 本地包检查与更新 E2E → Release → Pages → 线上验收”的既有纪律。
 
-## 中期规划 — v0.3.x
+## 中期规划 — v0.4.x+
 
 - **SSH Phase 2：** 在 Phase 1 主机簿与一键会话基础上评估 SFTP 文件浏览、端口转发 UI、内置密钥生成（如 `ssh-keygen` 引导）与 SSH 专用状态栏。
 - **图形与连字调研落地：** 待 NSH 暴露同步纹理上传或字体特性开关后，重新评估 Sixel / Kitty 图形与固定网格连字。

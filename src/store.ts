@@ -111,6 +111,7 @@ function loadInitialConfig(): ConfigState {
       quakeHideOnBlur: true,
       sidebarVisible: true,
       sshHosts: [],
+      shellIntegration: false,
     };
     return {
       config: fb,
@@ -118,7 +119,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.3.1",
+      version: "0.4.0",
       systemDark: true,
       backdropSupported: true,
     };
@@ -128,7 +129,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.3.1";
+export const appVersion = initialCs.version || "0.4.0";
 
 const BUILTIN_THEME_IDS = [
   "nori-aurora",
@@ -2139,7 +2140,7 @@ export function shortcutDisplay(ks: string | undefined): string {
       if (l === "escape") return "Esc";
       if (l === "enter") return "Enter";
       if (l === "space") return "Space";
-      if (l === "equal") return "=";
+      if (l === "=" || l === "equal" || l === "plus") return "=";
       if (l === "minus") return "-";
       if (l.startsWith("f") && l.length <= 3) return l.toUpperCase();
       return l.length === 1 ? l.toUpperCase() : l.charAt(0).toUpperCase() + l.slice(1);

@@ -132,6 +132,131 @@ function SectionCard(props: { title: string; subtitle?: string; children?: JSX.E
   );
 }
 
+interface ShellIntegrationProfileInfo {
+  id: string;
+  name: string;
+  eligible: boolean;
+  extraArgs: string[];
+  extraArgsText: string;
+  reason?: string;
+}
+
+interface ShellIntegrationInfo {
+  enabled: boolean;
+  scriptPath: string;
+  command: string;
+  profiles: ShellIntegrationProfileInfo[];
+  profileFilesTouched: boolean;
+}
+
+function shellIntegrationInfo(): ShellIntegrationInfo | null {
+  try {
+    return JSON.parse(Term.shellIntegrationInfoJson()) as ShellIntegrationInfo;
+  } catch {
+    return null;
+  }
+}
+
+function ShellIntegrationSection() {
+  const info = () => shellIntegrationInfo();
+  const enabled = () => config().shellIntegration === true;
+  const psProfiles = () => info()?.profiles || [];
+  return (
+    <SectionCard
+      title="Shell 提示符集成（PowerShell）"
+      subtitle="显式开启后，仅对 Nori 新发起的本地 PowerShell 会话追加启动参数并加载 Nori 自有集成脚本，用于提示符跳转与退出码标记。不会读取或修改你的 PowerShell 启动脚本，也不会写入注册表。"
+    >
+      <ToggleRow
+        label="启用 PowerShell 提示符集成（OSC 133）"
+        desc="默认关闭。开启后只影响 Nori 发起的 PowerShell 7 / Windows PowerShell 会话，新开标签或重启 Shell 时生效；关闭后恢复标准启动参数。"
+        value={enabled()}
+        testId="toggle-shell-integration"
+        onToggle={() => {
+          const next = !enabled();
+          if (savePatch({ shellIntegration: next })) {
+            showToast(
+              next ? "已启用 PowerShell 提示符集成（对新会话生效）" : "已关闭 PowerShell 提示符集成（新会话恢复标准启动）",
+              "success",
+            );
+          }
+        }}
+      />
+      <View
+        testID="shell-integration-info"
+        style={{
+          marginTop: 12,
+          backgroundColor: U().surfaceAlt,
+          borderWidth: 1,
+          borderColor: U().border,
+          borderRadius: 10,
+          padding: 14,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+          <Text style={{ fontSize: 12, fontWeight: "600", color: U().text }}>当前状态</Text>
+          <View
+            testID="shell-integration-status"
+            style={{
+              marginLeft: 8,
+              height: 20,
+              paddingHorizontal: 8,
+              borderRadius: 5,
+              backgroundColor: enabled() ? withAlpha(U().success, 0.16) : U().hover,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 10.5, fontWeight: "600", color: enabled() ? U().success : U().textSecondary }}>
+              {enabled() ? "已启用 · 仅新会话生效" : "已关闭 · 默认"}
+            </Text>
+          </View>
+        </View>
+        {enabled() ? (
+          <>
+            {psProfiles().length === 0 ? (
+              <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 19 }}>
+                当前 Shell 配置中没有 PowerShell 7 / Windows PowerShell 配置，不会注入任何启动参数。
+              </Text>
+            ) : (
+              psProfiles().map((p) => (
+                <View testID={`shell-integration-profile-${p.id}`} style={{ marginBottom: 8 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: U().text }}>{p.name}</Text>
+                  {p.eligible ? (
+                    <Text
+                      style={{ fontSize: 11, color: U().textSecondary, fontFamily: monoFont, marginTop: 3, lineHeight: 17 }}
+                    >
+                      {`追加参数：${p.extraArgsText}`}
+                    </Text>
+                  ) : (
+                    <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 3, lineHeight: 17 }}>
+                      {p.reason || "已有自定义启动命令，已跳过注入"}
+                    </Text>
+                  )}
+                </View>
+              ))
+            )}
+          </>
+        ) : (
+          <Text style={{ fontSize: 12, color: U().textSecondary, lineHeight: 19 }}>
+            未启用：不会向任何 Shell 追加启动参数，也不会创建或加载集成脚本。已有会话中如检测到 OSC 133 标记仍会正常识别。
+          </Text>
+        )}
+        <View style={{ height: 1, backgroundColor: U().border, marginVertical: 10 }} />
+        <Text style={{ fontSize: 11, color: U().textMuted }}>Nori 自有集成脚本位置</Text>
+        <Text
+          testID="shell-integration-script-path"
+          style={{ fontSize: 11, color: U().textSecondary, fontFamily: monoFont, marginTop: 3, lineHeight: 17 }}
+        >
+          {info()?.scriptPath || ""}
+        </Text>
+        <Text style={{ fontSize: 11, color: U().textMuted, marginTop: 10, lineHeight: 17 }}>
+          不会修改：$PROFILE、Microsoft.PowerShell_profile.ps1 或注册表 AutoRun。集成脚本只位于 Nori 数据目录中；关闭开关后新会话不再加载它。
+        </Text>
+      </View>
+    </SectionCard>
+  );
+}
+
 function SmallButton(props: {
   label: string;
   icon?: IconName;
@@ -1207,6 +1332,7 @@ export function SettingsView() {
 
             {settingsTab() === "profiles" ? (
               <>
+                <ShellIntegrationSection />
                 <SectionCard
                   title="Shell 配置"
                   subtitle="默认探测 PowerShell 7 (pwsh)、Windows PowerShell、cmd.exe 及 WSL 发行版。编码支持 UTF-8、GBK 与自动识别。"

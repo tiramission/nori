@@ -4,6 +4,21 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2027-01-02
+
+> 本版本聚焦日常可发现性与 Shell 体验：底部状态栏支持直接速调字号、主题、材质与终端遮罩（#65）；新增默认关闭、显式开启且绝不修改 `$PROFILE` 的 PowerShell 提示符集成（#64）；同时重新设计官网首页并刷新全部实机截图。
+
+### 新增
+- **底部状态栏快捷设置（#65）**：状态栏新增字号、主题、材质/遮罩与「更多」快捷入口。字号菜单可连续 `-` / `+` / 重置到 14px，菜单保持展开并即时生效写盘；主题菜单包含跟随系统与全部内置/自定义主题；材质菜单提供实色 / Mica / Mica Alt（仅系统支持材质时可用）与终端遮罩 `0% / 25% / 50% / 75% / 100%`；「更多」跳转设置页对应分区。菜单使用实时条目 getter 读取标题与禁用态，避免字号变化后标题陈旧；打开时独占 `Esc` 先关闭菜单。
+- **PowerShell 提示符集成（#64，默认关闭）**：设置 → Shell 配置新增「Shell 提示符集成（PowerShell）」卡片与显式开关 `shellIntegration`（默认 `false`）。开启后 Nori 仅对自身新发起的本地 PowerShell 会话注入环境变量 `NORI_SHELL_INTEGRATION=1` 并追加可见参数 `-NoExit -Command "try { . '<脚本路径>' } catch { }"`，加载 Nori 自有的 `shell-integration/nori-powershell.ps1`（标准安装位于 `%APPDATA%\Nori\shell-integration\`，便携版位于 `data\shell-integration\`）。脚本只发送 OSC 133 `A/B/C/D` 提示符标记（兼容 PowerShell 5.1/7，含退出码），不发送 OSC 7；已有自定义 `-Command/-File/-EncodedCommand` 等参数的 Profile 会被跳过并在设置页说明原因；Nori 从不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`（`profileFilesTouched: false`），关闭开关后仅影响后续新会话。管道回退传输同样支持 OSC 133，并修正 `cmd /c exit 3` 等场景退出码显示为 0 的问题。
+- **官网首页重设计与截图刷新**：`website/.vitepress/theme/LandingPage.vue` 与 `custom.css` 全量重写为居中 Hero、玻璃外框主截图、左侧粘性分类与右侧大图说明的产品展示区（6 个截图主题，支持键盘方向键/Home/End）、hairline 特性网格、安装版/便携版/MSIX 下载 shelf、三列快捷键与底部开始使用区；中英文、浅/深色与移动端完整适配，图片改为即时加载避免页签切换空白。`NativeShot.test.tsx` 重新生成 **14 张** v0.4.0 实机截图（新增 `13-status-quick-menu.png` 与 `14-shell-integration.png`，fixtures 通过 `Set-Location` 与 OSC 7 统一展示 `C:\dev\nori` 工作区），官网同步 14 张并刷新 `og-image.png`；官网 `features` / `configuration` / `shell-integration` 指南与中英文版本同步更新。
+
+### 测试与验证
+- Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` **107 passed / 0 failed / 1 ignored**（新增 `shell_integration.rs` 参数注入/剥离/跳过自定义参数/脚本路径与单引号转义、`pipe_pwsh_repl_emits_osc133_when_shell_integration_enabled` 等）。
+- NSH：`nsh check` 通过；`App.test.tsx` **20 passed**（新增状态栏快捷菜单与 PowerShell 集成回归：验证字号/主题/材质遮罩持久化，以及 profile 文件哈希探针、开启后 `cmd /c exit 3` 退出码、关闭后新会话不再有 OSC 133）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**。
+- 官网：`npm --prefix website run build` 通过；`node scripts/check-links.mjs` 通过 — **24 个 HTML 页面、1048 个 href/src 属性（562 个内部目标）**；真实浏览器预览验证桌面/移动端、浅/深色、截图页签切换与移动端横向分类条。
+- 环境说明：本机 `condrv` 不可用，本地自动化走管道回退（`0x80070006`）；真实 ConPTY 路径由 CI Windows runner 的 `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
+
 ## [0.3.1] - 2027-01-02
 
 > 本版本修复字号缩放的两处问题：`Ctrl+=` 无法放大字体，以及字体缩小后终端网格未重新适配导致底部留白。

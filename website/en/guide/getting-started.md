@@ -37,18 +37,20 @@ WSL distributions are enumerated with a bounded timeout using UTF-16LE parsing o
 - **Close pane / close tab:** `Ctrl+Shift+W` closes the focused pane; `Ctrl+Shift+F4` closes the active tab. If a foreground child process (such as `ping`, `ssh`, or a build command) is still running, Nori asks for confirmation before terminating it.
 - **Command palette:** `Ctrl+Shift+P` opens a fuzzy-filtered list of actions. Type `split right`, `theme`, `font`, `profile` or `export` and press Enter.
 - **Search scrollback:** `Ctrl+F` opens the search bar. Toggle case sensitivity with **Aa**, step with **↑ / ↓**, and press `Esc` or click **×** to close.
+- **Status bar quick controls:** click the font size, theme, material and "More" controls on the right side of the bottom status bar to adjust font size, theme, window material/terminal overlay or jump to Settings.
+- **PowerShell prompt integration:** off by default; enable it explicitly in **Settings → Shell Profiles** when you want OSC 133 prompt jumping and exit codes. Nori only appends arguments to local PowerShell sessions it spawns itself and never modifies `$PROFILE` (see [Shell & prompt integration](./shell-integration.html)).
 
 ## First customization
 
 Open **设置 (Settings)** with `Ctrl+Alt+S` or the **设置** button in the top bar:
 
-1. **Appearance:** choose one of 8 built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or keep `system` to follow Windows light/dark mode automatically. Pick any installed font from the built-in font picker (searchable, DirectWrite-enumerated, automatic CJK fallback) or adjust font size and line height — changes apply to the grid immediately.
-2. **Profiles:** set the default shell profile and its character encoding (`utf8`, `gbk`, `auto`), and edit custom startup arguments or working directory.
+1. **Appearance:** choose one of 8 built-in themes (`nori-aurora`, `nori-paper`, `tokyo-night`, `dracula`, `catppuccin-mocha`, `solarized-dark`, `solarized-light`, `github-light`), or keep `system` to follow Windows light/dark mode automatically. Font size, theme, material and terminal overlay can also be changed straight from the bottom status bar's quick menus. Pick any installed font from the built-in font picker (searchable, DirectWrite-enumerated, automatic CJK fallback) or adjust font size and line height — changes apply to the grid immediately.
+2. **Profiles:** set the default shell profile and its character encoding (`utf8`, `gbk`, `auto`), edit custom startup arguments or working directory, and optionally enable the explicit PowerShell prompt integration (off by default; it never edits `$PROFILE`).
 3. **Terminal & Keys:** toggle multi-line paste confirmation, smart `Ctrl+C`/`Ctrl+V`, session restoration on startup, and automatic update checks.
 
 Every change is written atomically to `config.json` and survives restarts. See the [Configuration Reference](./configuration.html) for exact paths and field names.
 
 ## Next steps
 
-- Configure your PowerShell `$PROFILE` to emit OSC 7 working-directory reports and OSC 133 prompt marks: [Shell Integration](./shell-integration.html).
+- Learn how the opt-in PowerShell prompt integration works and how to enable OSC 133 safely: [Shell Integration](./shell-integration.html).
 - Learn how Nori handles multi-line paste safety, mouse reporting and buffer export: [Features Guide](./features.html).

@@ -6,26 +6,34 @@ import type { PopupMenuState } from "./menu";
 import { Icon, profileVisual } from "./Icon";
 import type { IconName } from "./Icon";
 import {
+  allPalettes,
+  backdropSupported,
   config,
   copySelection,
   exportCurrentBuffer,
   focusPane,
   isSshProfileId,
+  materialOverlayOpacity,
   newTab,
   newWindow,
   moveTabToNewWindow,
   openSettings,
   openSshQuickConnect,
+  palette,
   pasteClipboard,
   requestClosePane,
   requestCloseTab,
   restartPane,
   runCommand,
+  savePatch,
   shortcutDisplay,
+  showToast,
   splitPane,
   sshHosts,
   tabs,
   ui as uiSig,
+  windowBackdropChoice,
+  zoomFont,
 } from "./store";
 import { collectLeaves } from "./types";
 import { monoFont, withAlpha } from "./ui";
@@ -49,6 +57,8 @@ type MenuEntry =
       badge?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** Keep the menu open after selection (used by repeated status-bar actions such as font zoom). */
+      keepOpen?: boolean;
       onSelect: () => void;
     };
 
@@ -200,6 +210,186 @@ function menuEntries(menu: PopupMenuState): MenuEntry[] {
         hint: ks(kb.closeTab, "ctrl+shift+f4"),
         danger: true,
         onSelect: () => requestCloseTab(menu.tabKey),
+      },
+    ];
+  }
+
+  if (menu.kind === "status-font") {
+    const cur = config().fontSize || 14;
+    return [
+      { kind: "heading", key: "status-font-heading", label: `字号 · 当前 ${cur}px` },
+      {
+        kind: "item",
+        key: "status-font-inc",
+        testId: "menu-status-font-inc",
+        label: "放大字号",
+        icon: "zoom-in",
+        hint: ks(kb.zoomIn, "ctrl+equal"),
+        disabled: cur >= 48,
+        keepOpen: true,
+        onSelect: () => zoomFont(1),
+      },
+      {
+        kind: "item",
+        key: "status-font-dec",
+        testId: "menu-status-font-dec",
+        label: "缩小字号",
+        icon: "zoom-out",
+        hint: ks(kb.zoomOut, "ctrl+minus"),
+        disabled: cur <= 8,
+        keepOpen: true,
+        onSelect: () => zoomFont(-1),
+      },
+      {
+        kind: "item",
+        key: "status-font-reset",
+        testId: "menu-status-font-reset",
+        label: "重置为 14px",
+        icon: "undo-2",
+        hint: ks(kb.zoomReset, "ctrl+0"),
+        disabled: cur === 14,
+        keepOpen: true,
+        onSelect: () => zoomFont(14 - cur),
+      },
+      { kind: "separator", key: "status-font-sep" },
+      {
+        kind: "item",
+        key: "status-font-settings",
+        testId: "menu-status-font-settings",
+        label: "在外观设置中调整…",
+        icon: "settings-2",
+        onSelect: () => openSettings("appearance"),
+      },
+    ];
+  }
+
+  if (menu.kind === "status-theme") {
+    const currentTheme = config().theme || "system";
+    const entries: MenuEntry[] = [
+      { kind: "heading", key: "status-theme-heading", label: `配色主题 · ${palette().name}` },
+      {
+        kind: "item",
+        key: "status-theme-system",
+        testId: "menu-status-theme-system",
+        label: "跟随系统",
+        icon: "monitor",
+        description: "根据 Windows 浅色/深色设置自动切换",
+        badge: currentTheme === "system" ? "当前" : undefined,
+        onSelect: () => runCommand("theme:system"),
+      },
+    ];
+    for (const p of allPalettes()) {
+      entries.push({
+        kind: "item",
+        key: `status-theme-${p.id}`,
+        testId: `menu-status-theme-${p.id}`,
+        label: p.name,
+        icon: "palette",
+        tone: p.appearance === "light" ? "warning" : "accent",
+        description: `${p.appearance === "light" ? "浅色主题" : "深色主题"} · ${p.terminal.green} / ${p.terminal.blue}`,
+        badge: currentTheme === p.id ? "当前" : undefined,
+        onSelect: () => runCommand(`theme:${p.id}`),
+      });
+    }
+    return entries;
+  }
+
+  if (menu.kind === "status-material") {
+    const current = windowBackdropChoice();
+    const supported = backdropSupported();
+    const materialLabel = current === "mica-alt" ? "Mica Alt" : current === "mica" ? "Mica" : "实色";
+    const entries: MenuEntry[] = [
+      { kind: "heading", key: "status-material-heading", label: `窗口背景材质 · ${materialLabel}` },
+      ...(
+        [
+          { id: "solid" as const, label: "实色", desc: "不透明实色背景" },
+          { id: "mica" as const, label: "Mica", desc: "桌面壁纸云母材质" },
+          { id: "mica-alt" as const, label: "Mica Alt", desc: "标签页层次云母材质" },
+        ]
+      ).map((opt): MenuEntry => ({
+        kind: "item",
+        key: `status-material-${opt.id}`,
+        testId: `menu-status-material-${opt.id}`,
+        label: opt.label,
+        icon: "monitor",
+        description: supported ? opt.desc : `${opt.desc} · 需要 Windows 11 22H1+`,
+        badge: current === opt.id ? "当前" : undefined,
+        disabled: opt.id !== "solid" && !supported,
+        onSelect: () => {
+          if (savePatch({ windowBackdrop: opt.id })) {
+            showToast(`窗口背景材质已切换为 ${opt.label}`, "success");
+          }
+        },
+      })),
+      { kind: "separator", key: "status-material-sep" },
+      { kind: "heading", key: "status-material-overlay-heading", label: "终端背景遮罩" },
+    ];
+    const overlayDisabled = current === "solid" || !supported;
+    for (const pct of [0, 25, 50, 75, 100]) {
+      const value = pct / 100;
+      const active = Math.abs(materialOverlayOpacity() - value) < 0.005;
+      entries.push({
+        kind: "item",
+        key: `status-overlay-${pct}`,
+        testId: `menu-status-overlay-${pct}`,
+        label: pct === 0 ? "0% · 纯材质" : pct === 50 ? "50% · 默认" : pct === 100 ? "100% · 实色终端" : `${pct}%`,
+        icon: "sliders-horizontal",
+        badge: active ? "当前" : undefined,
+        disabled: overlayDisabled,
+        onSelect: () => {
+          if (overlayDisabled) return;
+          if (savePatch({ materialOverlayOpacity: value })) {
+            showToast(`终端背景遮罩已设为 ${pct}%`, "success");
+          }
+        },
+      });
+    }
+    return entries;
+  }
+
+  if (menu.kind === "status-more") {
+    return [
+      { kind: "heading", key: "status-more-heading", label: "快捷操作" },
+      {
+        kind: "item",
+        key: "status-more-palette",
+        testId: "menu-status-more-palette",
+        label: "打开命令面板…",
+        icon: "command",
+        hint: ks(kb.commandPalette, "ctrl+shift+p"),
+        onSelect: () => runCommand("command-palette"),
+      },
+      {
+        kind: "item",
+        key: "status-more-appearance",
+        testId: "menu-status-more-appearance",
+        label: "外观与字体设置…",
+        icon: "palette",
+        onSelect: () => openSettings("appearance"),
+      },
+      {
+        kind: "item",
+        key: "status-more-shell",
+        testId: "menu-status-more-shell",
+        label: "Shell 配置…",
+        icon: "terminal",
+        onSelect: () => openSettings("profiles"),
+      },
+      {
+        kind: "item",
+        key: "status-more-behavior",
+        testId: "menu-status-more-behavior",
+        label: "终端行为设置…",
+        icon: "sliders-horizontal",
+        onSelect: () => openSettings("behavior"),
+      },
+      {
+        kind: "item",
+        key: "status-more-keybindings",
+        testId: "menu-status-more-keybindings",
+        label: "快捷键设置…",
+        icon: "keyboard",
+        onSelect: () => openSettings("keybindings"),
       },
     ];
   }
@@ -359,7 +549,7 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
   const activateFocused = () => {
     const e = entries()[focusIndex()];
     if (e && isEnabled(e) && e.kind === "item") {
-      closePopupMenu();
+      if (!e.keepOpen) closePopupMenu();
       e.onSelect();
     }
   };
@@ -375,10 +565,10 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
       const list = enabledIndices();
       focusIndex.set(list[0] ?? -1);
     }, 0);
-    const c1 = keymap.bind("escape", () => closePopupMenu(), { when: "always" });
-    const c2 = keymap.bind("up", () => moveFocus(-1), { when: "always" });
-    const c3 = keymap.bind("down", () => moveFocus(1), { when: "always" });
-    const c4 = keymap.bind("enter", () => activateFocused(), { when: "always" });
+    const c1 = keymap.bind("escape", () => closePopupMenu(), { when: "always", overFocused: true });
+    const c2 = keymap.bind("up", () => moveFocus(-1), { when: "always", overFocused: true });
+    const c3 = keymap.bind("down", () => moveFocus(1), { when: "always", overFocused: true });
+    const c4 = keymap.bind("enter", () => activateFocused(), { when: "always", overFocused: true });
     return () => {
       clearTimeout(resetTimer);
       c1();
@@ -442,63 +632,70 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
           >
             <Each of={entries()} key={(e) => e.key}>
               {(item) => {
-                const e = item();
-                if (e.kind === "heading") {
+                const kind = item().kind;
+                if (kind === "heading") {
+                  const heading = () => item() as Extract<MenuEntry, { kind: "heading" }>;
                   return (
                     <View style={{ paddingHorizontal: 14, paddingTop: 5, paddingBottom: 5 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: U().textMuted }}>{e.label}</Text>
+                      <Text style={{ fontSize: 10, fontWeight: "600", color: U().textMuted }}>{heading().label}</Text>
                     </View>
                   );
                 }
-                if (e.kind === "separator") {
+                if (kind === "separator") {
                   return (
                     <View style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
                       <View style={{ height: 1, backgroundColor: U().border }} />
                     </View>
                   );
                 }
-                const rowIndex = () => entries().findIndex((x) => x.key === e.key);
+                // Keep the entry behind a getter: keyed rows stay mounted while the menu's
+                // entries recompute (e.g. status-bar font zoom), so labels, disabled state
+                // and callbacks must read the latest item instead of a mount-time snapshot.
+                const e = () => item() as Extract<MenuEntry, { kind: "item" }>;
+                const rowIndex = () => entries().findIndex((x) => x.key === e().key);
                 const hovered = () => focusIndex() === rowIndex() && rowIndex() >= 0;
                 const highlightBg = () =>
-                  e.danger ? withAlpha(U().danger, 0.13) : withAlpha(U().accent, 0.11);
+                  e().danger ? withAlpha(U().danger, 0.13) : withAlpha(U().accent, 0.11);
                 const iconTint = () => {
-                  if (e.disabled) return U().textMuted;
-                  if (hovered()) return e.danger ? U().danger : e.tone ? toneColor(e.tone) : U().accent;
-                  return toneColor(e.danger ? "danger" : e.tone);
+                  const cur = e();
+                  if (cur.disabled) return U().textMuted;
+                  if (hovered()) return cur.danger ? U().danger : cur.tone ? toneColor(cur.tone) : U().accent;
+                  return toneColor(cur.danger ? "danger" : cur.tone);
                 };
                 return (
                   <Button
-                    testID={e.testId}
+                    testID={e().testId}
                     role="menuitem"
-                    disabled={!!e.disabled}
-                    accessibilityLabel={e.label}
+                    disabled={!!e().disabled}
+                    accessibilityLabel={e().label}
                     onMouseEnter={() => {
-                      if (!e.disabled) focusIndex.set(rowIndex());
+                      if (!e().disabled) focusIndex.set(rowIndex());
                     }}
                     onPress={() => {
-                      if (e.disabled) return;
-                      closePopupMenu();
-                      e.onSelect();
+                      const cur = e();
+                      if (cur.disabled) return;
+                      if (!cur.keepOpen) closePopupMenu();
+                      cur.onSelect();
                     }}
                     // Keep hoverStyle on the same highlight as the focused row: NSH paints hoverStyle
                     // over inline styles, so a transparent hoverStyle used to mask the row highlight
                     // until the pointer left the item.
                     hoverStyle={{ backgroundColor: hovered() ? highlightBg() : "transparent" }}
-                    activeStyle={{ backgroundColor: e.danger ? withAlpha(U().danger, 0.16) : U().hover }}
+                    activeStyle={{ backgroundColor: e().danger ? withAlpha(U().danger, 0.16) : U().hover }}
                     focusVisibleStyle={{
                       outlineWidth: 2,
                       outlineColor: withAlpha(U().accent, 0.65),
                       outlineOffset: -2,
                     }}
                     style={{
-                      height: e.description ? 42 : 32,
+                      height: e().description ? 42 : 32,
                       marginHorizontal: 5,
                       paddingHorizontal: 8,
                       borderRadius: 6,
                       flexDirection: "row",
                       alignItems: "center",
                       backgroundColor: hovered() ? highlightBg() : "transparent",
-                      cursor: e.disabled ? "default" : "pointer",
+                      cursor: e().disabled ? "default" : "pointer",
                     }}
                   >
                     <View
@@ -509,10 +706,10 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                         alignItems: "center",
                         justifyContent: "center",
                         flexShrink: 0,
-                        opacity: e.disabled ? 0.45 : 1,
+                        opacity: e().disabled ? 0.45 : 1,
                       }}
                     >
-                      <Icon name={e.icon} size={15} color={iconTint()} />
+                      <Icon name={e().icon} size={15} color={iconTint()} />
                     </View>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text
@@ -520,19 +717,19 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                           fontSize: 12.5,
                           fontWeight: "500",
                           numberOfLines: 1,
-                          color: e.disabled
+                          color: e().disabled
                             ? U().textMuted
-                            : e.danger
+                            : e().danger
                               ? hovered()
                                 ? U().danger
                                 : U().text
                               : U().text,
-                          opacity: e.disabled ? 0.55 : 1,
+                          opacity: e().disabled ? 0.55 : 1,
                         }}
                       >
-                        {e.label}
+                        {e().label}
                       </Text>
-                      {e.description ? (
+                      {e().description ? (
                         <Text
                           style={{
                             fontSize: 10,
@@ -542,11 +739,11 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                             marginTop: 1,
                           }}
                         >
-                          {e.description}
+                          {e().description}
                         </Text>
                       ) : null}
                     </View>
-                    {e.badge ? (
+                    {e().badge ? (
                       <View
                         style={{
                           height: 18,
@@ -559,10 +756,10 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                           flexShrink: 0,
                         }}
                       >
-                        <Text style={{ fontSize: 9.5, fontWeight: "700", color: U().accent }}>{e.badge}</Text>
+                        <Text style={{ fontSize: 9.5, fontWeight: "700", color: U().accent }}>{e().badge}</Text>
                       </View>
                     ) : null}
-                    {e.hint ? (
+                    {e().hint ? (
                       <Text
                         style={{
                           fontSize: 10,
@@ -572,7 +769,7 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
                           flexShrink: 0,
                         }}
                       >
-                        {e.hint}
+                        {e().hint}
                       </Text>
                     ) : null}
                   </Button>

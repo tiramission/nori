@@ -455,6 +455,12 @@ impl Term {
         .to_string()
     }
 
+    /// Opt-in PowerShell shell integration details (script path, appended args per
+    /// PowerShell profile, whether any user startup file is touched).
+    pub fn shellIntegrationInfoJson() -> String {
+        crate::shell_integration::info_json(&engine::app_config())
+    }
+
     /// Data directory absolute path.
     pub fn dataDir() -> String {
         paths::global().data_dir.to_string_lossy().into_owned()

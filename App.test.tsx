@@ -166,6 +166,9 @@ async function resetWorkspace(app: App): Promise<any> {
       confirmCloseActive: true,
       pasteConfirmMultiline: true,
       bracketedPaste: true,
+      windowBackdrop: "solid",
+      materialOverlayOpacity: 0.5,
+      shellIntegration: false,
     },
   });
   await bridge(app, "closePalette");
@@ -1564,6 +1567,233 @@ test("window backdrop setting persists, updates the settings UI and resets to so
     await bridge(app, "setConfig", { patch: { windowBackdrop: "solid", theme: "nori-aurora", materialOverlayOpacity: 0.5 } }).catch(() => {});
   }
 }, 120000);
+
+test("status bar quick menus adjust font size, theme, material overlay and link to settings", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  try {
+    expect(app.shows("id:status-bar")).toBe(true);
+    expect(app.texts("id:status-font-size-label").join("")).toBe("14px");
+    expect(app.shows("id:status-theme")).toBe(true);
+    expect(app.shows("id:status-material")).toBe(true);
+    expect(app.shows("id:status-more")).toBe(true);
+
+    // Font size: +/- keep the menu open for repeated clicks and refresh its heading;
+    // reset restores 14px and Escape still closes the menu after a row was clicked.
+    await app.press("id:status-font-size");
+    await app.waitFor("id:menu-status-font-inc", { timeout: 5000 });
+    await app.keyboard.press("escape");
+    await app.wait(150);
+    expect(app.shows("id:popup-menu")).toBe(false);
+    await app.press("id:status-font-size");
+    await app.waitFor("id:menu-status-font-inc", { timeout: 5000 });
+    await app.press("id:menu-status-font-inc");
+    await waitForState(app, (st) => st.config.fontSize === 15, "font size +1 via status bar");
+    expect(app.shows("id:popup-menu")).toBe(true);
+    expect(app.texts("id:status-font-size-label").join("")).toBe("15px");
+    expect(app.texts("id:popup-menu").join(" ")).toContain("字号 · 当前 15px");
+    await app.press("id:menu-status-font-reset");
+    await waitForState(app, (st) => st.config.fontSize === 14, "font size reset via status bar");
+    expect(app.shows("id:popup-menu")).toBe(true);
+    expect(app.texts("id:popup-menu").join(" ")).toContain("字号 · 当前 14px");
+    await app.keyboard.press("escape");
+    await app.wait(150);
+    expect(app.shows("id:popup-menu")).toBe(false);
+
+    // Theme switches directly from the status bar without opening settings.
+    await app.press("id:status-theme");
+    await app.waitFor("id:menu-status-theme-nori-paper", { timeout: 5000 });
+    expect(app.shows("id:menu-status-theme-system")).toBe(true);
+    await app.press("id:menu-status-theme-nori-paper");
+    await waitForState(app, (st) => st.config.theme === "nori-paper", "theme switch via status bar");
+    expect(app.shows("id:popup-menu")).toBe(false);
+
+    // Material and terminal overlay opacity live in the same compact menu.
+    await app.press("id:status-material");
+    await app.waitFor("id:menu-status-material-mica", { timeout: 5000 });
+    expect(app.shows("id:menu-status-material-solid")).toBe(true);
+    expect(app.shows("id:menu-status-material-mica-alt")).toBe(true);
+    if (s0.backdropSupported) {
+      await app.press("id:menu-status-material-mica");
+      await waitForState(app, (st) => st.config.windowBackdrop === "mica", "mica via status bar");
+      await app.wait(200);
+      expect(app.texts("id:status-material").join(" ")).toContain("Mica 50%");
+      await app.press("id:status-material");
+      await app.waitFor("id:menu-status-overlay-25", { timeout: 5000 });
+      await app.press("id:menu-status-overlay-25");
+      await waitForState(
+        app,
+        (st) => Math.abs((st.config.materialOverlayOpacity ?? 0) - 0.25) < 0.001,
+        "overlay 25 via status bar",
+      );
+      expect(app.texts("id:status-material").join(" ")).toContain("Mica 25%");
+      const raw = await bridge(app, "rawConfigState");
+      expect(raw.config.windowBackdrop).toBe("mica");
+      expect(raw.config.materialOverlayOpacity).toBe(0.25);
+    } else {
+      expect(app.texts("id:status-material").join(" ")).toContain("实色");
+      await app.keyboard.press("escape");
+    }
+    await app.wait(100);
+    expect(app.shows("id:popup-menu")).toBe(false);
+
+    // The overflow menu links to the relevant settings pages.
+    await app.press("id:status-more");
+    await app.waitFor("id:menu-status-more-palette", { timeout: 5000 });
+    expect(app.shows("id:menu-status-more-appearance")).toBe(true);
+    expect(app.shows("id:menu-status-more-shell")).toBe(true);
+    expect(app.shows("id:menu-status-more-behavior")).toBe(true);
+    expect(app.shows("id:menu-status-more-keybindings")).toBe(true);
+    await app.press("id:menu-status-more-shell");
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    expect(app.shows("id:shell-integration-info")).toBe(true);
+  } finally {
+    await bridge(app, "setViewMode", { mode: "terminal" }).catch(() => {});
+    await bridge(app, "setConfig", {
+      patch: { theme: "nori-aurora", fontSize: 14, windowBackdrop: "solid", materialOverlayOpacity: 0.5, shellIntegration: false },
+    }).catch(() => {});
+    try {
+      await app.closeMenu();
+    } catch {
+      // none open
+    }
+    await resetWorkspace(app).catch(() => {});
+  }
+}, 120000);
+
+test("PowerShell prompt integration is explicit, scoped to Nori sessions and never edits $PROFILE", async () => {
+  const app = sharedApp!;
+  const s0 = await resetWorkspace(app);
+  const prevProfiles = s0.config.profiles as any[];
+  const psBase = prevProfiles.find((p) => /(^|[\\/])(pwsh|powershell)(\.exe)?$/i.test(String(p.command || ""))) ?? prevProfiles.find((p) => /pwsh|powershell/i.test(String(p.command || "")));
+  expect(psBase).toBeTruthy();
+  const probeProfile = {
+    id: "si-probe",
+    name: "Shell Integration Probe",
+    command: psBase.command,
+    args: ["-NoProfile"],
+    cwd: null,
+    env: {},
+    encoding: "utf8",
+    icon: "powershell",
+  };
+  const probeHashCommand =
+    "Write-Output ('NORI_PROFILE_' + 'HASH=' + $(if (Test-Path $PROFILE) { (Get-FileHash $PROFILE -Algorithm SHA256).Hash } else { 'MISSING' }))";
+  const profileHashIn = async (sid: number, label: string): Promise<string> => {
+    await execAtPrompt(app, sid, probeHashCommand, "NORI_PROFILE_HASH=");
+    const deadline = Date.now() + 10000;
+    let last = "";
+    while (Date.now() < deadline) {
+      last = await getBuffer(app, sid);
+      const hits = last.match(/NORI_PROFILE_HASH=[A-Za-z0-9]+/g) || [];
+      if (hits.length > 0) return hits[hits.length - 1].slice("NORI_PROFILE_HASH=".length);
+      await app.wait(150);
+    }
+    throw new Error(`profile hash probe "${label}" produced no output. Buffer tail:\n${last.slice(-1200)}`);
+  };
+  const firstSid = leavesOf(activeTabOf(s0).tree)[0].sessionId as number;
+  let probeTabKey = "";
+  let probeSid = 0;
+  let afterOffTabKey = "";
+  try {
+    // Baseline hash of the user's real $PROFILE before Nori adds its opt-in startup command.
+    const hashBefore = await profileHashIn(firstSid, "baseline");
+    expect(hashBefore.length).toBeGreaterThan(0);
+
+    // Register a dedicated PowerShell profile with -NoProfile so the test has no user profile noise.
+    await bridge(app, "setConfig", { patch: { profiles: [...prevProfiles, probeProfile] } });
+    await app.wait(200);
+
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-profiles");
+    await app.waitFor("id:toggle-shell-integration", { timeout: 5000 });
+    expect(app.shows("id:shell-integration-info")).toBe(true);
+    expect(app.texts("id:shell-integration-status").join(" ")).toContain("已关闭");
+    expect(app.texts("id:shell-integration-info").join(" ")).toContain("$PROFILE");
+    await app.press("id:toggle-shell-integration");
+    await waitForState(app, (st) => st.config.shellIntegration === true, "shell integration enabled via settings");
+    await app.waitFor("id:shell-integration-info", { timeout: 5000 });
+    expect(app.texts("id:shell-integration-status").join(" ")).toContain("已启用");
+
+    const info = await bridge(app, "shellIntegrationInfo");
+    expect(info.enabled).toBe(true);
+    expect(info.profileFilesTouched).toBe(false);
+    expect(String(info.scriptPath)).toContain("nori-powershell.ps1");
+    const probeInfo = (info.profiles || []).find((p: any) => p.id === "si-probe");
+    expect(probeInfo).toBeTruthy();
+    expect(probeInfo.eligible).toBe(true);
+    expect(probeInfo.extraArgs[0]).toBe("-NoExit");
+    expect(probeInfo.extraArgs[1]).toBe("-Command");
+    expect(String(probeInfo.extraArgs[2])).toContain("nori-powershell.ps1");
+    expect(app.shows("id:shell-integration-profile-si-probe")).toBe(true);
+
+    await bridge(app, "setViewMode", { mode: "terminal" });
+    await app.wait(150);
+    const created = await bridge(app, "newTab", { profileId: "si-probe" });
+    probeTabKey = created.tabKey as string;
+    probeSid = created.sessionId as number;
+    await waitForState(app, (st) => !!(st.metas[probeSid] && st.metas[probeSid].running), "integrated probe tab running", 15000);
+
+    // Wait for the initial OSC 133 prompt mark generated by the Nori-owned script/bootstrap.
+    let initial: any = null;
+    const startDeadline = Date.now() + 20000;
+    while (Date.now() < startDeadline) {
+      initial = await bridge(app, "prompts", { sessionId: probeSid });
+      if (initial.prompts && initial.prompts.length >= 1) break;
+      const now = await state(app);
+      if (now.metas[probeSid] && now.metas[probeSid].running === false) {
+        throw new Error(`integrated probe shell exited during startup. Buffer:\n${(await getBuffer(app, probeSid)).slice(-1200)}`);
+      }
+      await app.wait(150);
+    }
+    expect(initial?.prompts?.length ?? 0).toBeGreaterThanOrEqual(1);
+
+    // A failing native command must surface its real exit code in the prompt D mark and the status bar.
+    await execAtPrompt(app, probeSid, "cmd /c exit 3");
+    const st3 = await waitForState(app, (st) => st.metas[probeSid]?.lastExitCode === 3, "integrated prompt exit code 3", 15000);
+    expect(st3.activeSessionId).toBe(probeSid);
+    await app.waitFor("id:status-exit-code", { timeout: 5000 });
+    expect(app.texts("id:status-exit-code").join(" ")).toContain("退出码 3");
+    const afterCmd = await bridge(app, "prompts", { sessionId: probeSid });
+    expect(afterCmd.prompts.length).toBeGreaterThanOrEqual(2);
+    expect(afterCmd.lastExitCode).toBe(3);
+
+    // The real user $PROFILE must remain byte-identical while integration is enabled.
+    const hashDuring = await profileHashIn(probeSid, "enabled");
+    expect(hashDuring).toBe(hashBefore);
+
+    // Disabling the switch stops injection for new sessions.
+    await bridge(app, "setViewMode", { mode: "settings" });
+    await app.waitFor("id:settings-view", { timeout: 5000 });
+    await app.press("id:settings-tab-profiles");
+    await app.waitFor("id:toggle-shell-integration", { timeout: 5000 });
+    expect(app.texts("id:shell-integration-status").join(" ")).toContain("已启用");
+    await app.press("id:toggle-shell-integration");
+    await waitForState(app, (st) => st.config.shellIntegration === false, "shell integration disabled via settings");
+    expect(app.texts("id:shell-integration-status").join(" ")).toContain("已关闭");
+    await bridge(app, "setViewMode", { mode: "terminal" });
+    await app.wait(150);
+
+    await bridge(app, "closeTab", { tabKey: probeTabKey });
+    probeTabKey = "";
+    const created2 = await bridge(app, "newTab", { profileId: "si-probe" });
+    afterOffTabKey = created2.tabKey as string;
+    const sid2 = created2.sessionId as number;
+    await waitForState(app, (st) => !!(st.metas[sid2] && st.metas[sid2].running), "post-disable probe tab running", 15000);
+    await execAtPrompt(app, sid2, "Write-Output ('NORI_' + 'AFTER_OFF=1')", "NORI_AFTER_OFF=1");
+    await app.wait(600);
+    const afterOff = await bridge(app, "prompts", { sessionId: sid2 });
+    expect(afterOff.prompts.length).toBe(0);
+    expect(afterOff.lastExitCode).toBeNull();
+  } finally {
+    await bridge(app, "setViewMode", { mode: "terminal" }).catch(() => {});
+    if (afterOffTabKey) await bridge(app, "closeTab", { tabKey: afterOffTabKey }).catch(() => {});
+    if (probeTabKey) await bridge(app, "closeTab", { tabKey: probeTabKey }).catch(() => {});
+    await bridge(app, "setConfig", { patch: { profiles: prevProfiles, shellIntegration: false } }).catch(() => {});
+    await resetWorkspace(app).catch(() => {});
+  }
+}, 180000);
 
 afterAll(async () => {
   for (const a of openedApps) {

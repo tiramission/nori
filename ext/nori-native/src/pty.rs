@@ -107,19 +107,49 @@ $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 if ($PSStyle) { $PSStyle.OutputRendering = 'ANSI' }
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NoriPipeExit { [DllImport("ntdll.dll")] static extern int NtTerminateProcess(IntPtr hProcess, uint uExitCode); [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess(); public static void Kill(int code) { NtTerminateProcess(GetCurrentProcess(), (uint)code); } }'
 Write-Host ('PowerShell ' + $PSVersionTable.PSVersion.ToString() + ' - pipe session')
+$noriInteg = ($env:NORI_SHELL_INTEGRATION -eq '1')
+$noriEsc = [char]27
+$noriBel = [char]7
+$noriAwaitingResult = $false
+$noriExit = 0
+$global:__noriExit = 0
 while ($true) {
   try {
+    if ($noriInteg) {
+      if ($noriAwaitingResult) {
+        [Console]::Out.Write("$noriEsc]133;D;exit=$noriExit$noriBel")
+        $noriAwaitingResult = $false
+      }
+      [Console]::Out.Write("$noriEsc]133;A$noriBel")
+    }
     [Console]::Out.Write('PS ' + (Get-Location).ProviderPath + '> ')
+    if ($noriInteg) { [Console]::Out.Write("$noriEsc]133;B$noriBel") }
     [Console]::Out.Flush()
     $line = [Console]::In.ReadLine()
     if ($null -eq $line) { [NoriPipeExit]::Kill(0); break }
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     if ($line -match '^\s*exit(\s+(\d+))?\s*$') { $c = 0; if ($Matches.Count -gt 2 -and $Matches[2]) { $c = [int]$Matches[2] }; [NoriPipeExit]::Kill($c); break }
+    if ($noriInteg) {
+      [Console]::Out.Write("$noriEsc]133;C$noriBel")
+      [Console]::Out.Flush()
+      $noriAwaitingResult = $true
+    }
     # Isolate native child stdin from our control pipe ($null pipeline item) to avoid stdin pump contention.
-    $null | & { Invoke-Expression -Command $line } 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "`r`n") }
+    $null | & {
+      $global:LASTEXITCODE = $null
+      $noriErrorsBefore = $Error.Count
+      $noriFailed = $false
+      try { Invoke-Expression -Command $line } catch { $noriFailed = $true; Write-Output ($_.Exception.Message) }
+      $noriCode = $LASTEXITCODE
+      if ($null -ne $noriCode -and [int]$noriCode -ne 0) { $global:__noriExit = [int]$noriCode }
+      elseif ($noriFailed -or $Error.Count -gt $noriErrorsBefore) { $global:__noriExit = 1 }
+      else { $global:__noriExit = 0 }
+    } 2>&1 | Out-String -Stream | ForEach-Object { [Console]::Out.Write($_ + "`r`n") }
+    if ($noriInteg) { $noriExit = [int]$global:__noriExit }
     [Console]::Out.Flush()
   } catch {
     [Console]::Out.Write(($_.Exception.Message) + "`r`n")
+    if ($noriInteg) { $noriExit = 1 }
     [Console]::Out.Flush()
   }
 }"#;
@@ -482,7 +512,17 @@ impl ConPty {
             let _ = SetHandleInformation(h_in_write, HANDLE_FLAG_INHERIT.0, Default::default());
             let _ = SetHandleInformation(h_out_read, HANDLE_FLAG_INHERIT.0, Default::default());
 
-            let (cmd, final_args) = pipe_spawn_args(command, args);
+            let integration_enabled = env
+                .get(crate::shell_integration::INTEGRATION_ENV)
+                .is_some_and(|v| v == "1");
+            let args_for_pipe = if integration_enabled
+                && crate::shell_integration::is_powershell_command(command)
+            {
+                crate::shell_integration::strip_integration_args(args)
+            } else {
+                args.to_vec()
+            };
+            let (cmd, final_args) = pipe_spawn_args(command, &args_for_pipe);
             let cmdline = build_command_line(&cmd, &final_args);
             let mut cmd_wide: Vec<u16> = cmdline.encode_utf16().chain(std::iter::once(0)).collect();
             let mut extra_env = env.clone();
@@ -1028,6 +1068,101 @@ mod tests {
             "shell must exit on immediate post-Ctrl+C exit 7"
         );
         assert_eq!(pty.exit_code(), Some(7));
+        pty.close_io();
+        let _ = reader.join();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pipe_pwsh_repl_emits_osc133_when_shell_integration_enabled() {
+        let script = std::env::temp_dir().join("nori-test-shell-integration.ps1");
+        let base = vec!["-NoProfile".to_string()];
+        let mut args = base.clone();
+        args.extend(crate::shell_integration::integration_args(&base, &script));
+        let mut env = BTreeMap::new();
+        env.insert(
+            crate::shell_integration::INTEGRATION_ENV.to_string(),
+            "1".to_string(),
+        );
+        let pair = ConPty::spawn_pipe_fallback("pwsh.exe", &args, None, &env, 120, 30);
+        let Ok((pty, h_out)) = pair else { return };
+        assert_eq!(pty.transport(), PtyTransport::PipeFallback);
+        let out: std::sync::Arc<std::sync::Mutex<String>> =
+            std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let out2 = out.clone();
+        let reader = std::thread::spawn(move || {
+            let mut buf = vec![0u8; 16 * 1024];
+            loop {
+                match read_available_chunk(h_out, &mut buf) {
+                    Ok(n) if n > 0 => {
+                        out2.lock()
+                            .unwrap()
+                            .push_str(&String::from_utf8_lossy(&buf[..n]));
+                    }
+                    Ok(_) => std::thread::sleep(Duration::from_millis(5)),
+                    Err(_) => break,
+                }
+            }
+        });
+        let prompt_deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < prompt_deadline {
+            let s = out.lock().unwrap().clone();
+            if s.contains("\x1b]133;A\x07") && s.contains("\x1b]133;B\x07") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        {
+            let s = out.lock().unwrap();
+            assert!(
+                s.contains("\x1b]133;A\x07") && s.contains("\x1b]133;B\x07"),
+                "initial OSC 133 prompt marks missing: {s:?}"
+            );
+        }
+        assert!(pty.write(b"cmd /c exit 3\r").is_ok());
+        let done_deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < done_deadline {
+            if out.lock().unwrap().contains("\x1b]133;D;exit=3\x07") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        {
+            let s = out.lock().unwrap();
+            assert!(
+                s.contains("\x1b]133;C\x07"),
+                "command start mark missing: {s:?}"
+            );
+            assert!(
+                s.contains("\x1b]133;D;exit=3\x07"),
+                "exit status mark missing: {s:?}"
+            );
+            assert!(
+                s.matches("\x1b]133;A\x07").count() >= 2,
+                "next prompt mark missing after command: {s:?}"
+            );
+        }
+        assert!(
+            pty.write(b"Get-Item C:\\definitely-missing-nori-xyz\r")
+                .is_ok()
+        );
+        let err_deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < err_deadline {
+            if out.lock().unwrap().contains("\x1b]133;D;exit=1\x07") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            out.lock().unwrap().contains("\x1b]133;D;exit=1\x07"),
+            "failed cmdlet should report exit=1: {:?}",
+            out.lock().unwrap()
+        );
+        let _ = pty.write(b"exit 0\r");
+        let t = std::time::Instant::now();
+        while t.elapsed() < Duration::from_secs(5) && pty.is_running() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         pty.close_io();
         let _ = reader.join();
     }

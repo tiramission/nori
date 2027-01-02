@@ -10,6 +10,7 @@ import {
   activeTabKey,
   activeSessionId,
   applySearch,
+  backdropSupported,
   closeSearchBar,
   commandOpen,
   commandQuery,
@@ -145,6 +146,7 @@ function snapshot() {
     sshState: sshStateSnapshot(),
     sshHosts: sshHosts(),
     sidebarVisible: config().sidebarVisible !== false,
+    backdropSupported: backdropSupported(),
     winWidth: winWidth(),
   };
 }
@@ -169,6 +171,12 @@ function handle(msg: BridgeMsg): unknown {
       const sid = num("sessionId", activeSessionId() ?? 0);
       return { sessionId: sid, text: Term.bufferText(sid) };
     }
+    case "prompts": {
+      const sid = num("sessionId", activeSessionId() ?? 0);
+      return { sessionId: sid, ...JSON.parse(Term.promptsJson(sid)) };
+    }
+    case "shellIntegrationInfo":
+      return JSON.parse(Term.shellIntegrationInfoJson());
     case "selection": {
       const sid = num("sessionId", activeSessionId() ?? 0);
       return { sessionId: sid, text: Term.selectionText(sid), has: Term.hasSelection(sid), metrics: Term.cellMetricsJson() };
