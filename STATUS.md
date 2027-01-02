@@ -12,7 +12,7 @@
 - **#60 快捷键归一化**：`App.tsx` 的 `normalizeKeymapStroke()` 将 `=` / `+` / `equal` / `plus` 统一映射为 NSH `keymap` 规范键名 `plus`，`-` / `minus` → `minus`，`esc` → `escape`；旧配置里的 `ctrl+equal` 继续兼容，默认 `zoomIn` 绑定不再因非法 keystroke 被静默忽略。
 - **#61 网格重排**：`src/PaneView.tsx` 的 `cellSize()` 按配置字号与行高计算期望行高，仅当原生 `Term.cellMetricsJson()` 行高匹配时才采用其实测单元格宽度，否则以 `fontSize * 0.6` 估算；字号/行高/字体族/全屏变化 effect 在 0ms 与 80ms 各调用一次 `fitGrid()` 重排网格并刷新分页原点/IME 锚点，`fitGrid()` 行数上限由 200 提高到 500。
 - **本地验证**：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`nsh check` 通过；`cargo test` 99 passed / 0 failed / 1 ignored；`App.test.tsx` 新增回归用例并 18 passed；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；真实 Windows 11 build 26300 宿主（`nsh run . -v` + 文件桥）在 8px 字号下验证网格由 118×36 自动重排为 207×65、底部填满并截图核对；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过。
-- **发布验收**：待补充。
+- **发布验收**：PR #62（`https://github.com/tiramission/nori/pull/62`）CI 全绿（run `53219751450`：`changes`、`windows-rust`、`windows-nsh-check`、`windows-nsh-test`、`docs` 与聚合 `windows-nsh`）后 squash 合并为 `07bd906`，Issue #60、#61 自动关闭；annotated tag `v0.3.1` 的 Release 工作流 run `53220740962` 成功，`gh release view v0.3.1` 确认已发布且 10 个资产齐全（`latest.json`、`latest.json.sig`、`Nori-0.3.1-setup.exe`、`Nori-0.3.1-windows-x86_64.msix`、`Nori-0.3.1-windows-x86_64.zip`、`Nori-portable.zip`、`Nori-setup.exe`、`Nori.cer`、`Nori.msix`、`SHA256SUMS.txt`）；线上 `latest.json` 解析版本 `0.3.1`；Pages run `53220722851`（main push）与 `53222133337`（Release 触发）均部署成功，线上 roadmap / features 已含 v0.3.1 与 `Ctrl+=` 字号缩放修复。
 
 ## 里程碑：v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1（已发布）
 
