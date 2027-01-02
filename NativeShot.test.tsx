@@ -250,14 +250,12 @@ test("shot 01: hero dark theme with PowerShell CJK, git status and colored outpu
   const a = app!;
   const s = await reduceToSingleTab(a);
   const sid = s.activeSessionId as number;
-  // Prepare a small real git repository so real `git status` renders classic staged/unstaged colors.
-  await execWait(a, sid, `& '${FIX_DIR}\\shot-setup-repo.ps1'`, "REPO_PREP_OK_42", 20000);
 
   await execWait(
     a,
     sid,
     `& '${FIX_DIR}\\shot-hero.ps1'`,
-    "核心自检通过",
+    "No type errors in .",
     25000
   );
   await a.press(`id:term-input-${(await state(a)).tabs[0].tree.paneId}`).catch(() => {});
@@ -291,13 +289,15 @@ test("shot 02: three tabs plus 2x2 horizontal/vertical splits with divider drag 
   await bridge(a, "newTab", {});
   await a.wait(600);
   s = await state(a);
+  let extraPane = 5;
   for (const t of s.tabs) {
     if (t.key !== tab1Key) {
       const leaf = leavesOf(t.tree)[0];
       await bridge(a, "exec", {
         sessionId: leaf.sessionId,
-        text: `& '${FIX_DIR}\\shot-splits.ps1' -Pane 2`,
+        text: `& '${FIX_DIR}\\shot-splits.ps1' -Pane ${extraPane}`,
       });
+      extraPane++;
     }
   }
   await a.wait(1200);
@@ -329,6 +329,11 @@ test("shot 02: three tabs plus 2x2 horizontal/vertical splits with divider drag 
   expect(afterCols).toBeGreaterThan(beforeCols);
   expect(afterDrag.metas[leaves[0].sessionId].running).toBe(true);
 
+  // Live cwd updates stay consistent between the title-bar tab and sidebar rows.
+  const tabLabels = afterDrag.tabs.map((t: any) => a.texts(`id:tab-pill-${t.key}`).join(""));
+  expect(tabLabels).toContain("src");
+  expect(tabLabels).toContain("tests");
+
   // Focus first pane for active border and screenshot.
   await bridge(a, "focusPane", { tabKey: tab1Key, paneId: leaves[0].paneId });
   await a.press(`id:term-input-${leaves[0].paneId}`).catch(() => {});
@@ -350,7 +355,7 @@ test("shot 03: full-screen ANSI TUI alternate screen, key navigation, restore ma
           name: "Nori TUI Demo",
           command: "powershell.exe",
           args: ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\dev\\nori\\tests\\fixtures\\nori-tui-demo.ps1"],
-          cwd: null,
+          cwd: "C:\\dev\\nori\\ext\\nori-native",
           env: {},
           encoding: "utf8",
           icon: "terminal",
@@ -364,19 +369,19 @@ test("shot 03: full-screen ANSI TUI alternate screen, key navigation, restore ma
   const tuiLeaf = leavesOf(tuiTab.tree)[0];
   const sid = tuiLeaf.sessionId as number;
 
-  await waitForBuffer(a, sid, "ALT_READY_7F3A", 25000);
+  await waitForBuffer(a, sid, "文件浏览", 25000);
   await waitForState(a, (st) => st.metas[sid] && st.metas[sid].usingAlt === true, "entered alternate screen", 10000);
   await a.wait(500);
   await bridge(a, "write", { sessionId: sid, text: "j" });
-  await a.wait(200);
+  await waitForBuffer(a, sid, "2 / 5", 8000);
   await bridge(a, "write", { sessionId: sid, text: "j" });
-  await waitForBuffer(a, sid, "SEL_IDX:2", 8000);
+  await waitForBuffer(a, sid, "3 / 5", 8000);
   await a.wait(500);
   await shot(a, "03-tui-alt-screen.png");
 
   await bridge(a, "write", { sessionId: sid, text: "q" });
   await waitForState(a, (st) => st.metas[sid] && st.metas[sid].usingAlt === false, "leave alternate screen", 12000);
-  await waitForBuffer(a, sid, "ALT_RESTORED_MAIN_SCREEN_VISIBLE", 12000);
+  await waitForBuffer(a, sid, "主屏幕已恢复", 12000);
   await a.wait(400);
 
   await bridge(a, "closeTab", { tabKey: nt.tabKey });
@@ -390,10 +395,10 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
   let sid = s.activeSessionId as number;
 
   // 04: CJK mixed + typed prompt + IME composition preview badge.
-  await execWait(a, sid, `& '${FIX_DIR}\\shot-cjk.ps1'`, "0123456789_OK");
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-cjk.ps1'`, "输入法与中文排版");
   await a.wait(400);
   // Type partial command at prompt (without Enter) for a live cursor position and local echo.
-  await bridge(a, "write", { sessionId: sid, text: "Write-Host \"中文光标锚点测试 — 🚀 开始\"" });
+  await bridge(a, "write", { sessionId: sid, text: "Write-Output \"你好，Nori — 中文输入与光标锚点 🚀\"" });
   await a.wait(600);
   s = await state(a);
   const paneId = s.tabs[0].tree.paneId;
@@ -414,25 +419,21 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
   await a.wait(800);
 
   // 05: Multi-line paste guard (and verify confirm path executes).
-  await execWait(
-    a,
-    sid,
-    "Write-Output '多行粘贴保护演示：未经确认前内容不会送入终端'",
-    "未经确认前内容不会送入终端"
-  );
-  const pasteText = "Set-Location C:\\dev\\nori\r\nWrite-Output '第一行：检查工作区 ✓'\r\nWrite-Output '第二行：部署准备就绪'";
+  await bridge(a, "exec", { sessionId: sid, text: `& '${FIX_DIR}\\shot-paste.ps1'` });
+  await a.wait(1000);
+  const pasteText = "$files = 'App.tsx', 'src/ui.tsx', 'src/Sidebar.tsx'\r\n$files | ForEach-Object { Write-Output \"  已检查 $_\" }\r\nWrite-Output '工作区检查完成'";
   await bridge(a, "paste", { sessionId: sid, text: pasteText });
   await a.waitFor("id:paste-guard-banner", { timeout: 5000 });
   await a.wait(500);
   const beforeConfirmBuf = await getBuffer(a, sid);
-  expect(beforeConfirmBuf.includes("第二行：部署准备就绪\r")).toBe(false);
+  expect(beforeConfirmBuf.includes("工作区检查完成\r")).toBe(false);
   await shot(a, "05-paste-confirm.png");
   await bridge(a, "confirmPaste");
-  await waitForBuffer(a, sid, "部署准备就绪", 10000);
+  await waitForBuffer(a, sid, "工作区检查完成", 10000);
   await a.wait(500);
 
   // 06: Scrollback search highlight & navigation.
-  await execWait(a, sid, `& '${FIX_DIR}\\shot-logs.ps1'`, "LOG_COMPLETE_88", 20000);
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-logs.ps1'`, "health check ok", 20000);
   const sr = await bridge(a, "search", { query: "WARN", sessionId: sid, caseSensitive: true });
   expect(sr.searchInfo.count).toBeGreaterThan(5);
   await bridge(a, "stepSearch", { delta: 2 });
@@ -444,7 +445,9 @@ test("shot 04/05/06: CJK + IME preview, multi-line paste guard, scrollback searc
 
 test("shot 07/08/09/10/11: palette, light settings, about, narrow 700x500, exit & restart", async () => {
   const a = app!;
-  await reduceToSingleTab(a);
+  const s07 = await reduceToSingleTab(a);
+  const sid07 = s07.activeSessionId as number;
+  await execWait(a, sid07, `& '${FIX_DIR}\\shot-hero.ps1'`, "No type errors in .", 25000);
 
   // 07: Command palette.
   await bridge(a, "openPalette");
@@ -474,13 +477,20 @@ test("shot 07/08/09/10/11: palette, light settings, about, narrow 700x500, exit 
   // 10: Narrow 700x500 viewport with two tabs and clean colored prompt.
   const s10 = await reduceToSingleTab(a);
   const sid10 = s10.activeSessionId as number;
-  await bridge(a, "newTab", {});
+  const nt10 = await bridge(a, "newTab", {});
+  await a.wait(700);
+  const tab10 = nt10.snapshot.tabs.find((t: any) => t.key === nt10.tabKey);
+  const leaf10 = leavesOf(tab10.tree)[0];
+  await bridge(a, "exec", {
+    sessionId: leaf10.sessionId,
+    text: `& '${FIX_DIR}\\shot-splits.ps1' -Pane 5`,
+  });
   await a.wait(1000);
   await bridge(a, "selectTab", { key: s10.activeTabKey });
   // Resize viewport FIRST and wait for grid/PTY reflow to settle before printing content.
   await a.setViewport(700, 500);
   await a.wait(900);
-  await execWait(a, sid10, `& '${FIX_DIR}\\shot-narrow.ps1'`, "NARROW_LAYOUT_OK", 20000);
+  await execWait(a, sid10, `& '${FIX_DIR}\\shot-narrow.ps1'`, "快捷键速查", 20000);
   await a.wait(800);
   const sb = await a.layout("id:status-bar");
   const nt = await a.layout("id:new-tab-btn");
@@ -566,7 +576,7 @@ test("shot 13: status bar quick theme menu over the terminal workspace", async (
   const a = app!;
   const s = await reduceToSingleTab(a);
   const sid = s.activeSessionId as number;
-  await execWait(a, sid, `& '${FIX_DIR}\\shot-hero.ps1'`, "核心自检通过", 25000);
+  await execWait(a, sid, `& '${FIX_DIR}\\shot-hero.ps1'`, "No type errors in .", 25000);
   await a.press(`id:term-input-${(await state(a)).tabs[0].tree.paneId}`).catch(() => {});
   await a.wait(900);
   expect(a.shows("id:status-theme")).toBe(true);

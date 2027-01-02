@@ -18,7 +18,6 @@ import {
   sshHostLabel,
   sshStateSnapshot,
   tabs,
-  toggleSidebar,
   ui,
 } from "./store";
 import { Icon } from "./Icon";
@@ -274,28 +273,13 @@ export function Sidebar() {
         backgroundColor: materialColor(ui().surface, 0.82),
         borderRightWidth: 1,
         borderRightColor: ui().border,
-        paddingTop: 4,
+        paddingTop: 8,
         paddingBottom: 8,
         paddingLeft: 6,
         paddingRight: 6,
         minHeight: 0,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", height: 26, marginBottom: 2 }}>
-        <Button
-          testID="sidebar-close"
-          accessibilityLabel="隐藏侧栏"
-          tooltip={tip("隐藏侧栏（Ctrl+Shift+B）")}
-          onPress={() => toggleSidebar()}
-          hoverStyle={{ backgroundColor: ui().hover }}
-          activeStyle={{ opacity: 0.8 }}
-          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
-          style={{ width: 24, height: 24, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-        >
-          <Icon name="panel-left" size={13} color={ui().textMuted} />
-        </Button>
-      </View>
-
       <View style={{ flex: 1, minHeight: 0, flexDirection: "column" }}>
         {tabs().length === 0 ? (
           <Text style={{ fontSize: 11, color: ui().textMuted, paddingLeft: 6, paddingTop: 4 }}>

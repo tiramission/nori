@@ -54,7 +54,7 @@
 | `quakeHeightPercent` | number | `45` | Quake 面板高度占显示器可见区域比例（钳制 25–90） |
 | `quakeFullWidth` | boolean | `true` | `true` 贴顶满宽；`false` 时 70% 宽居中 |
 | `quakeHideOnBlur` | boolean | `true` | Quake 面板失焦时自动隐藏 |
-| `sidebarVisible` | boolean | `true` | 是否显示工作区侧栏（仅主窗口终端视图且宽度 ≥ 860px 时渲染，可用标题栏按钮或 `Ctrl+Shift+B` 切换） |
+| `sidebarVisible` | boolean | `true` | 是否显示工作区侧栏（仅主窗口终端视图且宽度 ≥ 860px 时渲染，可用标题栏最左侧按钮或 `Ctrl+Shift+B` 切换） |
 | `sshHosts` | SshHost[] | `[]` | SSH 主机簿（最多 64 台）。每项字段：`id`（由 Rust 清洗为小写 slug）、`name`、`host`、`user`、`port`（1–65535，默认 22）、`identityFile`（可选私钥路径）、`sshConfigAlias`（非空时以 `ssh <别名>` 启动并忽略直连地址）、`group`、`note`；`host` 与 `sshConfigAlias` 至少一项。由 Rust `sanitize_hosts` 去控制字符并拒绝以 `-` 开头或含空白的片段；Nori 不保存密码或私钥 |
 | `shellIntegration` | boolean | `false` | 是否启用 PowerShell 提示符集成（OSC 133，v0.4）。默认关闭；开启后仅为 Nori 新发起的本地 PowerShell 7 / Windows PowerShell 会话追加 `-NoExit -Command "try { . '<数据目录>/shell-integration/nori-powershell.ps1' } catch { }"`，绝不读取或修改 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`。详见[Shell 与提示符集成](./shell-integration.html) |
 | `keybindings` | object | 23 个默认绑定 | 动作 ID → 按键组合字符串映射（见[快捷键](./keybindings.html)）；空字符串表示停用该绑定，保存前会校验未知动作、格式与重复绑定 |

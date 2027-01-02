@@ -4,13 +4,29 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.2] - 2027-01-02
+
+> 本版本收尾标题栏与侧栏的控件层级，统一标签目录名与侧栏状态，修正弹出菜单打开时的初始高亮，并重做全部 14 张实机截图的示例会话内容（#69、#70）。
+
+### 界面
+- **侧栏开关移到标题栏最左侧（#69）**：主窗口宽度 ≥ 860px 时，`toolbar-sidebar`（Lucide `panel-left` 纯图标按钮，活动态柔和强调底色，保留 tooltip「显示/隐藏工作区侧栏（Ctrl+Shift+B）」与无障碍标签）位于 20px 品牌图标与标签条之前，标题栏右侧动作区不再重复放置侧栏按钮；`src/Sidebar.tsx` 删除顶部 26px 标题行与 `sidebar-close` 按钮，列表从顶部直接开始，`paddingTop` 调整为 8。`Ctrl+Shift+B`、`sidebarVisible` 持久化以及设置/关于页、窄窗口与 Quake 自动隐藏规则不变。决策见 ADR-047。
+- **标题栏标签实时 cwd（#69）**：`TabPill` 新增 `liveCwd()`，从焦点窗格元数据的 `cwd` 读取实时目录并回退 `t.cwd`，`label()` 与 `fullLabel()` 均改用它；后台标签 `cd` 后顶栏标签名立即与侧栏一致，不再停留在旧目录名。
+- **实机截图示例会话重设计（#69）**：重写 `shot-hero` / `shot-splits`（6 个分屏场景）/ `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`，新增干净 `git status` 背景的 `shot-paste`，删除 `shot-setup-repo`；全部 14 张真实 Direct2D 截图改用自然克制的工程会话内容（`git status`、`cargo test`、`cargo clippy`、`nsh check`、构建/文档/测试分屏、CJK 输入与架构文档、网关日志、快捷键速查、文件浏览器 TUI），移除海报式文案、彩虹色块、调试 marker 与串场内容；截图同步 `website/public/screenshots/` 与 `og-image.png`。
+- **PopupMenu 打开不预选中（#70）**：`src/menu.ts` 新增共享 `popupMenuFocusIndex`（默认 `-1`），`openPopupMenu()` 与 `closePopupMenu()` 均重置为 `-1`；`src/PopupMenu.tsx` 的 keybinding effect 仅绑定 `Esc` / `↑` / `↓` / `Enter`，不再用定时器预选首个可用项，避免打开时第一项看似默认选中。鼠标悬停或方向键才高亮；从无选中按 `↓` 进入首个可用项、按 `↑` 进入最后一个可用项并循环，任意时刻至多一行高亮，关闭后重开不残留旧高亮。`App.test.tsx` 回归同步更新并覆盖以上行为。
+
+### 测试与验证
+- `nsh check` 通过（0 错误），`nsh build` 通过（`441.1 KB js`、`1.7 MB bytecode`、82 assets）；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **107 passed / 0 failed / 1 ignored**。
+- `App.test.tsx` **20 passed**（新增侧栏按钮位于标签条左侧的布局断言，弹出菜单回归覆盖打开无高亮、`↓` 高亮首个可用项、悬停与键盘单高亮）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m22s，14 张实机截图重新生成）。
+- 官网 `npm --prefix website run build`（7.63s）与 `node scripts/check-links.mjs` 通过：24 个 HTML 页面、1056 个 href/src 属性（562 个内部目标）全部校验。
+- 本机 `condrv` 不可用，本地自动化走管道回退（`0x80070006`）；真实 ConPTY 路径由 CI Windows runner 覆盖。
+
 ## [0.4.1] - 2027-01-02
 
 > 本版本针对界面文字噪音偏重的问题做了一轮视觉降噪：主窗口标题栏改为纯图标按钮，工作区侧栏改为更窄、更轻的单行导航结构，并刷新全部实机截图与官网资源。
 
 ### 界面
 - **标题栏纯图标化**：移除标题栏品牌文字「Nori」与动作文字标签，保留 20px 品牌图标、标签条与窗口控制按钮；新建标签改为 `+` / `▾` 两个无边框图标按钮（去除外层胶囊容器与分隔线），新建按钮补充 tooltip。侧栏、分屏、命令、搜索、设置、关于统一为 30×28 纯图标 `ToolButton`（14px Lucide 图标、2px 间距、圆角 6），保留原有 `tooltip` 与 `accessibilityLabel`，活动态使用柔和 `accentSoft` 底色与强调色图标。
-- **工作区侧栏降噪**：宽度 `232px → 208px`；移除「工作区」「标签与分屏」标题与顶部文案；标签行由 46px 双行卡片简化为 32px 单行（图标 + 短标签），窗格行简化为 26px（仅运行状态点 + 标签、缩进对齐），移除左侧强调条、边框、终端图标与右侧重复路径；标签/窗格标签统一优先显示短工作目录、主目录显示 Profile 名、SSH 显示主机名，完整标题、路径与 SSH 目标放入 tooltip。SSH 主机行由双行简化为 30px 单行名称（目标/备注放 tooltip），仅单分组时不再显示分组标题，空态与未安装 OpenSSH 提示收短；侧栏折叠按钮保留为顶部轻量图标。设置页「工作区侧栏」说明与 FAQ 同步更新。
+- **工作区侧栏降噪**：宽度 `232px → 208px`；移除「工作区」「标签与分屏」标题与顶部文案；标签行由 46px 双行卡片简化为 32px 单行（图标 + 短标签），窗格行简化为 26px（仅运行状态点 + 标签、缩进对齐），移除左侧强调条、边框、终端图标与右侧重复路径；标签/窗格标签统一优先显示短工作目录、主目录显示 Profile 名、SSH 显示主机名，完整标题、路径与 SSH 目标放入 tooltip。SSH 主机行由双行简化为 30px 单行名称（目标/备注放 tooltip），仅单分组时不再显示分组标题，空态与未安装 OpenSSH 提示收短；侧栏折叠按钮保留为顶部轻量图标（v0.4.2 起已移除，开关统一移至标题栏最左侧）。设置页「工作区侧栏」说明与 FAQ 同步更新。
 - **实机截图与官网**：`NativeShot.test.tsx` 重新生成全部 **14 张** v0.4.1 真实 Direct2D 截图，同步 `website/public/screenshots/` 与 `og-image.png`；`features` / `faq` / `roadmap` 指南中英文同步。
 
 ### 测试与验证

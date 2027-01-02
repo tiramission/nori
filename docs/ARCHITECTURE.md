@@ -135,6 +135,13 @@ ext/nori-native/src/
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
 
+## v0.4.2 侧栏入口、菜单高亮与截图重设计
+
+- **标题栏与侧栏（`App.tsx`、`src/Sidebar.tsx`）**：主窗口宽度 ≥ 860px 时，`TitleBar` 左侧品牌区先渲染 `toolbar-sidebar`（`panel-left` 纯图标按钮，活动态 `sidebarVisible !== false`，`onPress` 调用 `toggleSidebar()`），再渲染 20px 品牌图标，位于标签条之前；右侧动作区不再重复放置侧栏按钮（`toolbar-split` 阈值仍为 ≥ 780）。侧栏移除顶部 26px 标题行与 `sidebar-close` 按钮，`paddingTop` 调整为 8，唯一开关为标题栏最左侧按钮；原 `Ctrl+Shift+B` 与 `sidebarVisible` 持久化不变。
+- **标签页实时 cwd（`App.tsx`）**：`TabPill` 新增 `liveCwd()`，从 `collectLeaves(t.tree)[0]` 对应窗格元数据的 `cwd` 读取实时目录，回退 `t.cwd`；`label()` 与 `fullLabel()` 均改用该值，使后台标签 `cd` 后顶栏标签名与侧栏一致。
+- **PopupMenu 无预选中（`src/menu.ts`、`src/PopupMenu.tsx`）**：共享 signal `popupMenuFocusIndex`（默认 `-1`）保存当前高亮行，`openPopupMenu()` 与 `closePopupMenu()` 均重置为 `-1`；`PopupMenuHost` 的 keybinding effect 只负责绑定 Esc/↑/↓/Enter，不再用定时器预选首个可用项。`moveFocus()` 在 `-1` 时向下一项落到首个可用项、向上落到最后一个可用项；悬停与键盘共用同一高亮索引，保持单行高亮。
+- **截图 fixture 与验证（`NativeShot.test.tsx`、`tests/fixtures/`）**：重写 `shot-hero` / `shot-splits`（6 个 pane 场景）/ `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`（文件浏览器 TUI），新增 `shot-paste` 干净 `git status` 背景，删除 `shot-setup-repo`；14 张 Direct2D 截图全部重新生成并同步官网与 `og-image.png`。`App.test.tsx` Lucide 回归断言 `toolbar-sidebar` 位于 `tab-strip` 左侧；弹出菜单回归断言打开无高亮、`↓` 高亮首个可用项、悬停与键盘保持单高亮。决策见 ADR-047。
+
 ## v0.4.1 标题栏纯图标与侧栏降噪
 
 - **纯图标标题栏（`src/ui.tsx`、`App.tsx`）**：`ToolButton` 移除 `hideLabel` 与可见文字，固定 30×28（14px Lucide 图标、2px 间距、6px 圆角），`label` 仍作为 `accessibilityLabel` 与 tooltip；侧栏/分屏/命令/搜索/设置/关于全部改用图标按钮，活动态为柔和 `accentSoft` 底色。`TitleBar` 删除 20px 品牌图标旁的「Nori」文字与竖分隔线；新建标签组去掉圆角胶囊容器，改为 `new-tab-btn`（`+`，28×28，带 tooltip）与始终可见的 `new-tab-menu-btn`（`▾`，20×28，菜单打开时高亮）。

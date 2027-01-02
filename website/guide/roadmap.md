@@ -133,6 +133,14 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **侧栏降噪**：宽度 `232px → 208px`，移除「工作区」「标签与分屏」标题与卡片边框；标签 32px / 分屏 26px 单行列表，SSH 主机 30px 单行显示，单分组隐藏分组标题；完整路径、标题与 SSH 目标移入 tooltip。决策见 ADR-046。
 - **验证**：`nsh check`、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed、`NativeShot.test.tsx` 8 passed（14 张实机截图重新生成并同步官网）；官网构建与链接检查通过（24 页面 / 1052 属性 / 562 内部目标）。
 
+## v0.4.2 — 侧栏入口重排、菜单高亮与实机截图重设计（2027-01-02）
+
+- **侧栏开关移至标题栏最左侧（#69）**：主窗口 ≥ 860px 时 `toolbar-sidebar`（`panel-left` 图标、活动态强调底色、tooltip 与无障碍标签保留）位于 20px 品牌图标与标签条之前；`src/Sidebar.tsx` 删除顶部标题行与 `sidebar-close` 按钮，列表从顶部直接开始；`Ctrl+Shift+B`、`sidebarVisible` 持久化与窄窗口/设置页/Quake 自动隐藏不变。`App.test.tsx` Lucide 回归新增断言：侧栏按钮位于标签条左侧。
+- **标题栏标签实时 cwd（#69）**：`TabPill` 新增 `liveCwd()`，从焦点窗格元数据读取实时 cwd，后台标签 `cd` 后顶栏标签名立即与侧栏一致，不再停留在旧目录名。
+- **实机截图示例会话重设计（#69）**：重写 `shot-hero` / `shot-splits`（6 个分屏场景）/ `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`，新增 `shot-paste` 干净背景，删除 `shot-setup-repo`；全部 14 张截图改为自然克制的工程会话内容，TUI fixture 重做为文件浏览器（选中行、详情、钉底 footer，退出后恢复主屏），移除海报式文案、彩虹块与调试标记；同步官网 14 张截图与 `og-image.png`。
+- **PopupMenu 打开不预选中（#70）**：`src/menu.ts` 新增共享 `popupMenuFocusIndex`，`openPopupMenu` / `closePopupMenu` 将其重置为 `-1`，`PopupMenu.tsx` 不再在 effect 中用定时器预选首个可用项；鼠标悬停与 `↑`/`↓` 才高亮，且任意时刻保持单高亮；`App.test.tsx` 回归覆盖打开无高亮、`↓` 进入首项、悬停切换与键盘移动。决策见 ADR-047。
+- **验证**：`nsh check`、Rust `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test`（107 passed / 1 ignored）、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed、`NativeShot.test.tsx --target windows --headless` 8 passed（1m22s，14 张实机截图）；官网 `npm --prefix website run build`（24 个 HTML 页面）与 `node scripts/check-links.mjs` 通过（1056 个 href/src 属性、562 个内部目标全部校验）。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。
