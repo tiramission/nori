@@ -6,7 +6,7 @@
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
 
-## 里程碑：v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计（进行中）
+## 里程碑：v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计（已发布）
 
 - 跟踪 issue #63（Tracking）、#65（底部状态栏快捷设置）与 #64（PowerShell 提示符集成），里程碑 `v0.4.0`，分支 `feat/64-65-status-shell-integration`。
 - **#65 状态栏快捷设置**：`src/menu.ts` 新增 `status-font` / `status-theme` / `status-material` / `status-more`；`PopupMenu.tsx` 支持 `keepOpen`、实时 getter 标题/禁用态以及字号、主题、材质/遮罩、更多四类菜单项（字号 `-`/`+`/重置 14px、主题含跟随系统与全部主题、材质 实色/Mica/Mica Alt 仅 `backdropSupported()` 可用 + 终端遮罩 0/25/50/75/100%）；`App.tsx` 的 `StatusBar()` 使用 `ViewRef.measure()` 锚定菜单，保留 `status-bar` / `status-cols-rows` / `status-font-size` 并新增 `status-theme` / `status-material` / `status-more` / `status-font-size-label`；`store.ts` 修正 `Ctrl+=` 显示；`PopupMenu` 键盘绑定 `overFocused:true`，`App.tsx` 的 Escape 处理优先关闭活动菜单；`testBridge.ts` snapshot 增加 `backdropSupported`。
@@ -14,7 +14,7 @@
 - **PowerShell 提示符设置界面**：`SettingsView.tsx` 的 Shell 配置页签顶部新增 `ShellIntegrationSection`（`toggle-shell-integration`、`shell-integration-info`、`shell-integration-status`、`shell-integration-profile-*`、`shell-integration-script-path`），展示开关、状态、各 PowerShell Profile 的「追加参数」及不修改启动文件的说明。
 - **官网重设计与实机截图**：重写 `website/.vitepress/theme/LandingPage.vue` 与 `custom.css`（居中 Hero + 玻璃外框主截图、6 项截图展示 tab 与键盘导航、hairline 特性网格、安装版/便携版/MSIX 下载 shelf、三列快捷键、底部开始使用区；中英文、浅/深色、移动端与 `prefers-reduced-motion` 适配）；`NativeShot.test.tsx` 新增 shot 13（状态栏主题菜单）与 shot 14（Shell 提示符集成设置卡），并让 hero/splits fixtures 统一 `Set-Location C:\dev\nori` 与 OSC 7，**14 张**截图全部重新生成；官网同步 14 张并更新 `og-image.png`；`features` / `configuration` / `shell-integration` 指南中英文同步。
 - **本地验证**：Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；`cargo test` **107 passed / 0 failed / 1 ignored**；`nsh check` 通过；`App.test.tsx` **20 passed**（含状态栏快捷菜单与 PowerShell 集成两条回归，验证 profile 文件哈希未变、`cmd /c exit 3` 退出码、关闭后新会话无 OSC 133）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m21s，14 张实机截图）；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过（24 页面 / 1048 属性 / 562 内部目标）；真实浏览器预览验证桌面 1280、移动 390、浅/深色与截图页签切换。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
-- **发布验收**：待补充。
+- **发布验收（2027-01-02 完成）**：PR `#66` 经全量必需检查通过后 squash 合并为 `eb10ed5`（`windows-rust` 2m6s 含 strict ConPTY、`windows-nsh-check` 2m41s、`windows-nsh-test` 9m15s 真实 ConPTY 全绿、`docs` 18s）；合并提交 `main` 的 `CI` 与 `Release runner cache` 均成功后再打 `v0.4.0` 标签。Release workflow `53232841754` 成功，GitHub Release `v0.4.0` 于 `2027-01-02T02:10:28Z` 发布，**10 个资产**齐全：`latest.json`（5253 B，version `0.4.0`）、`latest.json.sig`、`Nori-0.4.0-setup.exe` / `Nori-setup.exe`（15,801,441 B）、`Nori-0.4.0-windows-x86_64.zip` / `Nori-portable.zip`（18,999,150 B）、`Nori-0.4.0-windows-x86_64.msix` / `Nori.msix`（43,999,786 B）、`Nori.cer`、`SHA256SUMS.txt`（覆盖其余 9 个产物）。Pages 镜像 `https://tiramission.github.io/nori/latest.json` 返回 200 且 version 为 `0.4.0`；官网部署 workflow `53230902023` 成功，线上首页 `https://tiramission.github.io/nori/` 返回 200 且包含 `Nori v0.4.0`，新增截图 `13-status-quick-menu.png`（276,994 B）、`14-shell-integration.png`（361,791 B）与新 `og-image.png`（188,526 B）均返回 200。issue `#64`、`#65` 已随 PR 关闭，跟踪 issue `#63` 与里程碑 `v0.4.0` 随验收记录收尾关闭。
 
 ## 里程碑：v0.3.1 字号缩放与网格重排修复（已发布）
 
