@@ -1,4 +1,4 @@
-﻿param([int]$Pane = 1)
+param([int]$Pane = 1)
 
 $e = [char]27
 function C([string]$rgb, [string]$text) { $e + '[38;2;' + $rgb + 'm' + $text + $e + '[0m' }
@@ -23,7 +23,7 @@ switch ($Pane) {
     Enter-Pane 'C:\dev\nori'
     L ''
     L '  PS C:\dev\nori> cargo test'
-    L ('       ' + (C $accent 'Compiling') + ' nori-native v0.4.3')
+    L ('       ' + (C $accent 'Compiling') + ' nori-native v0.4.4')
     L ('        ' + (C $green 'Finished') + ' test profile [unoptimized] in 3.4s')
     L ('         ' + (C $muted 'Running') + ' unittests src\lib.rs')
     L ('  ' + (C $green 'test result: ok.') + ' 108 passed; 0 failed')
@@ -35,7 +35,7 @@ switch ($Pane) {
     L ('  ' + (C $green '✓') + ' formatting clean')
     L ''
     L '  PS C:\dev\nori\ext\nori-native> cargo clippy --all-targets'
-    L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.3')
+    L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.4')
     L ('       ' + (C $green 'Finished') + ' dev profile in 1.8s')
   }
   3 {
@@ -44,7 +44,7 @@ switch ($Pane) {
     L '  PS C:\dev\nori\docs> gc CHANGELOG.md -TotalCount 5'
     L ('  ' + (C $accent '# Changelog'))
     L ''
-    L ('  ' + (C $accent '## [0.4.3]') + ' — 2027-01-02')
+    L ('  ' + (C $accent '## [0.4.4]') + ' — 2027-01-02')
     L '  - PowerShell 提示符集成脚本修复'
     L '  - 退出码、多行输入与 Restricted 策略兼容'
   }
