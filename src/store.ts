@@ -119,7 +119,7 @@ function loadInitialConfig(): ConfigState {
       paths: { configFile: "", sessionFile: "", dataDir: "", logsDir: "", installedDataDir: "" },
       portable: false,
       msix: false,
-      version: "0.4.0",
+      version: "0.4.1",
       systemDark: true,
       backdropSupported: true,
     };
@@ -129,7 +129,7 @@ function loadInitialConfig(): ConfigState {
 const initialCs = loadInitialConfig();
 export const configState = signal<ConfigState>(initialCs);
 export const config = computed(() => configState().config);
-export const appVersion = initialCs.version || "0.4.0";
+export const appVersion = initialCs.version || "0.4.1";
 
 const BUILTIN_THEME_IDS = [
   "nori-aurora",

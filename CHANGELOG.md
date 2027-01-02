@@ -4,6 +4,21 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.1] - 2027-01-02
+
+> 本版本针对界面文字噪音偏重的问题做了一轮视觉降噪：主窗口标题栏改为纯图标按钮，工作区侧栏改为更窄、更轻的单行导航结构，并刷新全部实机截图与官网资源。
+
+### 界面
+- **标题栏纯图标化**：移除标题栏品牌文字「Nori」与动作文字标签，保留 20px 品牌图标、标签条与窗口控制按钮；新建标签改为 `+` / `▾` 两个无边框图标按钮（去除外层胶囊容器与分隔线），新建按钮补充 tooltip。侧栏、分屏、命令、搜索、设置、关于统一为 30×28 纯图标 `ToolButton`（14px Lucide 图标、2px 间距、圆角 6），保留原有 `tooltip` 与 `accessibilityLabel`，活动态使用柔和 `accentSoft` 底色与强调色图标。
+- **工作区侧栏降噪**：宽度 `232px → 208px`；移除「工作区」「标签与分屏」标题与顶部文案；标签行由 46px 双行卡片简化为 32px 单行（图标 + 短标签），窗格行简化为 26px（仅运行状态点 + 标签、缩进对齐），移除左侧强调条、边框、终端图标与右侧重复路径；标签/窗格标签统一优先显示短工作目录、主目录显示 Profile 名、SSH 显示主机名，完整标题、路径与 SSH 目标放入 tooltip。SSH 主机行由双行简化为 30px 单行名称（目标/备注放 tooltip），仅单分组时不再显示分组标题，空态与未安装 OpenSSH 提示收短；侧栏折叠按钮保留为顶部轻量图标。设置页「工作区侧栏」说明与 FAQ 同步更新。
+- **实机截图与官网**：`NativeShot.test.tsx` 重新生成全部 **14 张** v0.4.1 真实 Direct2D 截图，同步 `website/public/screenshots/` 与 `og-image.png`；`features` / `faq` / `roadmap` 指南中英文同步。
+
+### 测试与验证
+- `nsh check` 通过。
+- `App.test.tsx` **20 passed**（Lucide 图标回归扩展为检查标题栏 `new-tab-btn`、`new-tab-menu-btn`、`toolbar-*` 全部无可见文字，并校验侧栏已移除「标签与分屏」标题）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m25s，14 张实机截图）。
+- 官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过（24 个 HTML 页面、1052 个 href/src 属性（562 个内部目标））。
+- 本机 `condrv` 不可用，本地自动化走管道回退；真实 ConPTY 路径由 CI Windows runner 覆盖。
+
 ## [0.4.0] - 2027-01-02
 
 > 本版本聚焦日常可发现性与 Shell 体验：底部状态栏支持直接速调字号、主题、材质与终端遮罩（#65）；新增默认关闭、显式开启且绝不修改 `$PROFILE` 的 PowerShell 提示符集成（#64）；同时重新设计官网首页并刷新全部实机截图。

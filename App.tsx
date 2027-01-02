@@ -412,15 +412,9 @@ function TitleBar(props: { winId?: string }) {
     >
       <View
         desktop={{ windowDrag: true }}
-        style={{ flexDirection: "row", alignItems: "center", marginRight: 8, flexShrink: 0, height: "100%" }}
+        style={{ flexDirection: "row", alignItems: "center", marginRight: 6, flexShrink: 0, height: "100%" }}
       >
         <Image src={iconSvg} style={{ width: 20, height: 20, flexShrink: 0 }} />
-        {winWidth() >= 540 ? (
-          <Text style={{ fontSize: 13, fontWeight: "700", color: ui().text, marginLeft: 6, marginRight: 10 }}>Nori</Text>
-        ) : null}
-        {winWidth() >= 540 ? (
-          <View style={{ width: 1, height: 16, backgroundColor: ui().border, flexShrink: 0 }} />
-        ) : null}
       </View>
 
       <View
@@ -445,68 +439,51 @@ function TitleBar(props: { winId?: string }) {
       <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 6, flexShrink: 0 }}>
         <View
           ref={(r: ViewRef | null) => { newTabAnchor = r; }}
-          style={{
-            height: 30,
-            flexDirection: "row",
-            alignItems: "center",
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: ui().border,
-            backgroundColor: ui().surfaceAlt,
-            overflow: "hidden",
-            marginRight: 4,
-            flexShrink: 0,
-          }}
+          style={{ height: 28, flexDirection: "row", alignItems: "center", marginRight: 4, flexShrink: 0 }}
         >
           <Button
             testID="new-tab-btn"
+            tooltip={tip("新建标签页", "bottom")}
             accessibilityLabel="新建标签页"
             onPress={() => newTab()}
             hoverStyle={{ backgroundColor: ui().hover }}
             activeStyle={{ opacity: 0.78 }}
             focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
             style={{
+              width: 28,
               height: 28,
-              paddingLeft: 9,
-              paddingRight: 9,
-              flexDirection: "row",
+              borderRadius: 6,
               alignItems: "center",
               justifyContent: "center",
               cursor: "pointer",
             }}
           >
-            <Icon name="plus" size={14} color={ui().textSecondary} />
-            {winWidth() >= 620 ? (
-              <Text style={{ fontSize: 12, fontWeight: "600", color: ui().text, marginLeft: 4 }}>新建</Text>
-            ) : null}
+            <Icon name="plus" size={15} color={ui().textSecondary} />
           </Button>
-          {winWidth() >= 700 ? (
-            <View style={{ width: 1, height: 16, backgroundColor: ui().border, flexShrink: 0 }} />
-          ) : null}
-          {winWidth() >= 700 ? (
-            <Button
-              testID="new-tab-menu-btn"
-              accessibilityLabel="选择 Shell 配置新建标签页"
-              onPress={() => openProfileMenu()}
-              hoverStyle={{ backgroundColor: ui().hover }}
-              activeStyle={{ opacity: 0.78 }}
-              focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
-              style={{
-                width: 26,
-                height: 28,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: activePopupMenu()?.kind === "profile" ? ui().accentSoft : "transparent",
-                cursor: "pointer",
-              }}
-            >
-              <Icon
-                name={activePopupMenu()?.kind === "profile" ? "chevron-up" : "chevron-down"}
-                size={13}
-                color={activePopupMenu()?.kind === "profile" ? ui().accent : ui().textSecondary}
-              />
-            </Button>
-          ) : null}
+          <Button
+            testID="new-tab-menu-btn"
+            tooltip={tip("选择 Shell 配置新建标签页", "bottom")}
+            accessibilityLabel="选择 Shell 配置新建标签页"
+            onPress={() => openProfileMenu()}
+            hoverStyle={{ backgroundColor: ui().hover }}
+            activeStyle={{ opacity: 0.78 }}
+            focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
+            style={{
+              width: 20,
+              height: 28,
+              borderRadius: 4,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: activePopupMenu()?.kind === "profile" ? materialColor(ui().accentSoft, 0.78) : "transparent",
+              cursor: "pointer",
+            }}
+          >
+            <Icon
+              name={activePopupMenu()?.kind === "profile" ? "chevron-up" : "chevron-down"}
+              size={12}
+              color={activePopupMenu()?.kind === "profile" ? ui().accent : ui().textMuted}
+            />
+          </Button>
         </View>
 
         {winWidth() >= 860 ? (
@@ -514,7 +491,6 @@ function TitleBar(props: { winId?: string }) {
             testId="toolbar-sidebar"
             icon="panel-left"
             label="侧栏"
-            hideLabel={winWidth() < 1080}
             tooltip="显示/隐藏工作区侧栏（Ctrl+Shift+B）"
             onPress={() => toggleSidebar()}
             active={config().sidebarVisible !== false}
@@ -525,7 +501,6 @@ function TitleBar(props: { winId?: string }) {
             testId="toolbar-split"
             icon="columns-2"
             label="分屏"
-            hideLabel={winWidth() < 1080}
             tooltip="向右分屏"
             onPress={() => splitPane("row")}
           />
@@ -534,7 +509,6 @@ function TitleBar(props: { winId?: string }) {
           testId="toolbar-palette"
           icon="command"
           label="命令"
-          hideLabel={winWidth() < 1080}
           tooltip="打开命令面板"
           onPress={() => openCommandPalette()}
           active={commandOpen()}
@@ -543,7 +517,6 @@ function TitleBar(props: { winId?: string }) {
           testId="toolbar-search"
           icon="search"
           label="搜索"
-          hideLabel={winWidth() < 1080}
           tooltip="在当前终端中搜索"
           onPress={() => dispatchAction("search")}
           active={searchOpen()}
@@ -552,7 +525,6 @@ function TitleBar(props: { winId?: string }) {
           testId="toolbar-settings"
           icon="settings"
           label="设置"
-          hideLabel={winWidth() < 1080}
           tooltip="打开设置"
           onPress={() => openSettings()}
           active={viewMode() === "settings"}
@@ -562,7 +534,6 @@ function TitleBar(props: { winId?: string }) {
             testId="toolbar-about"
             icon="info"
             label="关于"
-            hideLabel={winWidth() < 1080}
             tooltip="关于 Nori 与软件更新"
             onPress={() => openAbout()}
             active={viewMode() === "about"}

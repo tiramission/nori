@@ -72,7 +72,7 @@ ext/nori-native/src/
 - **设计原语**：`src/ui.tsx` 统一封装按钮（primary / secondary / ghost / danger / dangerGhost）、图标按钮、标题栏文字按钮、Badge、Kbd、开关；所有可交互元素带悬停/按下/键盘聚焦（focusVisible）状态，并通过 `accessibilityLabel` 提供语义名称。
 - **对比度守卫**：`themes/palettes.json` 中八套主题的 UI 配色（正文、次级、弱化文字、强调色、语义色、按钮文字）由 Rust `palette.rs` 的 `every_palette_ui_meets_wcag_aa_text_contrast` 单测按 WCAG AA（弱化文字 ≥ 4.5:1，正文 ≥ 7:1）强制校验；`contrastText()` 为强调/危险按钮自动选择可读前景色。
 - **键盘可达性**：标签页选中区与关闭按钮为兄弟节点避免嵌套；标签、主题卡、编码分段控件、设置页签使用原生 `<Button role="tab|radio|option|switch">`；命令面板每次打开重置选中项并随键盘滚动，粘贴确认条支持 `Esc` 取消，关闭确认框支持点击遮罩取消。
-- **信息层级**：标题栏「分屏 / 命令 / 搜索 / 设置 / 关于」中文动作名；状态栏 26px、11px 字号并显示 `~` 家目录缩写；关于页将 `transportInfoJson` 解析为中文章节与 Badge；粘贴预览保留真实换行并展示总行数与目标 Shell。
+- **信息层级**：标题栏动作使用 30×28 纯图标按钮（悬停 tooltip 与无障碍标签提供 侧栏 / 分屏 / 命令 / 搜索 / 设置 / 关于），新建标签为 `+` / `▾` 无边框图标组；工作区侧栏固定 208px，标签 32px / 分屏 26px / SSH 主机 30px 单行列表，完整路径与目标写入 tooltip；状态栏 26px、11px 字号并显示 `~` 家目录缩写；关于页将 `transportInfoJson` 解析为中文章节与 Badge；粘贴预览保留真实换行并展示总行数与目标 Shell。
 
 ## v0.1.5 交互与更新可靠性补强
 
@@ -135,6 +135,12 @@ ext/nori-native/src/
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
 
+## v0.4.1 标题栏纯图标与侧栏降噪
+
+- **纯图标标题栏（`src/ui.tsx`、`App.tsx`）**：`ToolButton` 移除 `hideLabel` 与可见文字，固定 30×28（14px Lucide 图标、2px 间距、6px 圆角），`label` 仍作为 `accessibilityLabel` 与 tooltip；侧栏/分屏/命令/搜索/设置/关于全部改用图标按钮，活动态为柔和 `accentSoft` 底色。`TitleBar` 删除 20px 品牌图标旁的「Nori」文字与竖分隔线；新建标签组去掉圆角胶囊容器，改为 `new-tab-btn`（`+`，28×28，带 tooltip）与始终可见的 `new-tab-menu-btn`（`▾`，20×28，菜单打开时高亮）。
+- **单行侧栏（`src/Sidebar.tsx`）**：宽度 `232px → 208px`；移除「工作区」「标签与分屏」标题与 `SectionTitle`。标签行由 46px 双行卡片改为 32px 单行（`--soft` 活动底色、无左侧强调条、按 Shell 显示 terminal / square-terminal / server 图标），分屏行改为 26px 缩进单行（状态圆点 + 短标签），SSH 主机行改为 30px 单行名称；短标签在非主目录取 cwd 叶名、主目录取 Profile 名、SSH 取主机名，完整标题/路径/目标通过 `paneTooltip` / tooltip 提供。仅单分组时不渲染分组标题；空态与 OpenSSH 缺失提示收短为无边框 ghost 操作与单行提示；全部既有 `testID` 保留。
+- **验证与产物**：`App.test.tsx` 的 Lucide 回归断言 `new-tab-btn` / `new-tab-menu-btn` / `toolbar-*` 均无可见文字且侧栏不含「标签与分屏」标题；`NativeShot.test.tsx` 重新生成 14 张实机截图并同步官网 `website/public/screenshots/` 与 `og-image.png`；`README` 与 `website` 的 features / faq / roadmap 中英文同步更新（ADR-046）。
+
 ## v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计
 
 - **状态栏快捷菜单（`App.tsx`、`src/PopupMenu.tsx`、`src/menu.ts`、`src/store.ts`）**：状态栏右侧 `status-theme` / `status-font-size-label` / `status-material` / `status-more` 四个锚点通过 `ViewRef.measure()` 定位上弹菜单。`PopupMenu.tsx` 增加 `keepOpen` 模式与字号（`-` / `+` / 重置 14px）、主题（跟随系统 + 全部内置/自定义）、材质（实色 / Mica / Mica Alt，仅 `backdropSupported()` 可用；终端遮罩 0/25/50/75/100%）与更多（跳转设置页）四类条目；`keepOpen` 菜单使用 getter 实时读取标题与禁用态，并在焦点覆盖层绑定方向键，`App.tsx` 的 Escape 处理优先关闭活动菜单。
@@ -149,6 +155,6 @@ ext/nori-native/src/
 ## v0.3.0 主题热加载、工作区侧栏、快照导出与 SSH Phase 1
 
 - **动态主题注册表（`ext/nori-native/src/palette.rs`、`engine.rs`、`term.rs`）**：`bundled()` 提供 8 款只读内置主题，`reload()` 扫描 `runtime_themes_dir()/themes/*.json`（单对象或数组），校验 id 规则（小写字母数字 `-_`、≤64、不可覆盖内置或重复）、`#RRGGBB` 大写归一与 `appearance: light|dark`，坏文件隔离为 `ThemeDiagnostic`，低对比自定义主题警告；`ThemeState` 暴露 `dir/builtinIds/themes/diagnostics`，指纹由 `themes_fingerprint` 计算。TS `store.ts` 以响应式 `themeState` 取代旧静态缓存，1.8 秒 `pollThemesHotReload()` 轮询指纹；`reload_themes_json` 在当前主题失效时重置 `system` 并返回 `themeReset`。
-- **工作区侧栏与侧栏状态（`src/Sidebar.tsx`、`App.tsx`、`config.rs`）**：主窗口终端视图且宽度 ≥ 860px 时渲染 232px 侧栏，`sidebarVisible`（默认 true）与 `toggleSidebar`（默认 `ctrl+shift+b`，总默认绑定 23 项）持久化；「标签与分屏」复用 `selectTab`/`focusPane`，「远程主机」复用 `sshHosts()` 与 `newTab("ssh:<id>")`。设置/关于、窄窗口与 Quake 不渲染侧栏。
+- **工作区侧栏与侧栏状态（`src/Sidebar.tsx`、`App.tsx`、`config.rs`）**：主窗口终端视图且宽度 ≥ 860px 时渲染侧栏（v0.3.0 为 232px，v0.4.1 起为 208px 单行精简列表），`sidebarVisible`（默认 true）与 `toggleSidebar`（默认 `ctrl+shift+b`，总默认绑定 23 项）持久化；标签/窗格行复用 `selectTab`/`focusPane`，「远程主机」复用 `sshHosts()` 与 `newTab("ssh:<id>")`。设置/关于、窄窗口与 Quake 不渲染侧栏。
 - **结构化回滚导出（`engine::export_buffer_info`、`src/store.ts`）**：内部 `build_export_buffer` 共享导出逻辑，`export_buffer_info` 返回 `{path, lines, bytes}`，`export_buffer` 保持旧路径契约；终端右键菜单新增「导出回滚快照」，toast 显示文件名/行数/字节数。`PopupMenuHost` 的键盘绑定 effect 不在同步阶段读取 tabs/config 相关条目，避免后台刷新重置高亮。
 - **SSH Phase 1（`ext/nori-native/src/ssh.rs`、`config.rs`、`src/SettingsView.tsx`、`src/Overlays.tsx`）**：不内嵌 SSH 协议栈，`resolve_ssh_exe()` 定位系统 `ssh.exe`；`SshHost` 最多 64 条并经 `sanitize_hosts` 清洗/去重/端口钳制；`build_ssh_args` 支持 `sshConfigAlias` 或 `[-p port] [-i key] [user@]host`；`build_profile_with_exe` 生成 `Profile{id:"ssh:<id>", icon:"server"}` 交给 `create_session`；`parse_ssh_config` 导入静态 `Host` 块，`parse_ssh_target` 解析快速连接并拒绝危险参数，`ssh_public_key_text` 优先 `id_ed25519.pub`。TS `resolveLaunchProfile` 统一解析 SSH 标签/分屏并在缺失主机或 `ssh.exe` 时回退默认本地 Profile；会话恢复保留 SSH 语义，重启菜单显示「重新连接 SSH」。Nori 不保存密码、口令或私钥。

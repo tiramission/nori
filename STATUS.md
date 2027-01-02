@@ -6,6 +6,15 @@
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
 
+## 里程碑：v0.4.1 标题栏纯图标与侧栏降噪（验证完成，待发布）
+
+- 跟踪 issue #67，里程碑 `v0.4.1`，分支 `feat/icon-titlebar-simplified-sidebar`，基线与已发布 `v0.4.0` 的 `main` 对齐。
+- **标题栏纯图标（`src/ui.tsx`、`App.tsx`）**：`ToolButton` 移除 `hideLabel` 与可见文字，固定为 30×28 纯图标按钮（14px Lucide 图标、2px 间距、6 圆角），`label` 继续作为 `accessibilityLabel` 与 tooltip；`TitleBar` 移除 20px 品牌图标旁的「Nori」文字与竖分隔线，六个动作（侧栏/分屏/命令/搜索/设置/关于）改为纯图标；新建标签组去掉胶囊边框与分隔线，改为 `new-tab-btn`（`+`，28×28，带 tooltip）与始终可见的 `new-tab-menu-btn`（`▾`，20×28，菜单打开时高亮）。
+- **侧栏降噪（`src/Sidebar.tsx` 重写）**：宽度 232px → 208px；移除「工作区」「标签与分屏」标题与 `SectionTitle`；标签行 46px 双行卡片 → 32px 单行（无左边框/强调条，按 Shell 显示 terminal / square-terminal / server 图标），分屏行 → 26px 缩进单行（状态圆点 + 短标签），SSH 主机行 → 30px 单行名称；短标签优先取 cwd 叶名、主目录取 Profile 名、SSH 取主机名，完整标题/路径/目标通过 tooltip 展示；仅单分组时不渲染分组标题；空态与 OpenSSH 缺失提示收短；所有既有 `testID` 保留。
+- **回归与实机截图**：`App.test.tsx` 的 Lucide 回归扩展为断言 `new-tab-btn` / `new-tab-menu-btn` / `toolbar-*` 均无可见文字，并断言侧栏不包含「标签与分屏」标题；`NativeShot.test.tsx` 重新生成 14 张 v0.4.1 实机截图（`docs/screenshots/` 与 `website/public/screenshots/` 同步，`og-image.png` 复用 `01-hero-dark.png`）；`README`、`CHANGELOG`、`website` 的 features / faq / roadmap 与 `docs/ARCHITECTURE`、`docs/DECISIONS`（ADR-046）中英文同步，版本号统一为 0.4.1。
+- **本地验证（2027-01-02）**：`nsh check` 通过；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **107 passed / 0 failed / 1 ignored**；`App.test.tsx` **20 passed**（4m28s）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m27s）；官网 `npm --prefix website run build` 与 `node scripts/check-links.mjs` 通过（24 页面 / 1052 属性 / 562 内部目标）。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
+- **发布验收**：进行中（PR 与 Release workflow 完成后回填证据）。
+
 ## 里程碑：v0.4.0 状态栏快捷设置、PowerShell 提示符集成与官网重设计（已发布）
 
 - 跟踪 issue #63（Tracking）、#65（底部状态栏快捷设置）与 #64（PowerShell 提示符集成），里程碑 `v0.4.0`，分支 `feat/64-65-status-shell-integration`。

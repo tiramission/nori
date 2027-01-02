@@ -7,6 +7,21 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2027-01-02
+
+> A focused noise-reduction pass on the interface: the main-window title bar is now icon-only, the workspace sidebar is narrower and uses a lighter single-line navigation layout, and all real captures plus website assets are refreshed.
+
+### Interface
+- **Icon-only title bar**: removed the "Nori" wordmark and visible action labels from the title bar while keeping the 20px brand mark, tab strip and window controls. New tab is now plain ghost `+` / `▾` icon buttons (no pill container or divider) with a tooltip on the new-tab button. Sidebar, Split, Command, Search, Settings and About all use a 30×28 icon-only `ToolButton` (14px Lucide icon, 2px gap, 6px radius) with existing tooltip and accessibilityLabel preserved; active state uses a soft accentSoft fill and accent icon.
+- **Sidebar noise reduction**: width `232px → 208px`; removed the "工作区" and "Tabs & splits" headings; tab rows shrink from 46px two-line cards to 32px single-line rows (icon + short label), and pane rows to 26px (running dot + label only, indented), dropping the left accent bar, border, terminal icon and duplicate right-hand path. Tab/pane labels prefer the short cwd, profile name in the home directory, or SSH host, with full title, path and SSH target moved into tooltips. SSH host rows shrink from two lines to a 30px single-line name (target/note in tooltip); single-group lists omit the group heading; empty and missing-OpenSSH states are shortened; the collapse button remains a light icon at the top. The Settings sidebar description and FAQ are updated.
+- **Real captures and website**: `NativeShot.test.tsx` regenerates all **14** v0.4.1 real Direct2D captures and syncs `website/public/screenshots/` plus `og-image.png`; the `features` / `faq` / `roadmap` guides are updated in both languages.
+
+### Tests & verification
+- `nsh check` passes.
+- `App.test.tsx` **20 passed** (the Lucide icon regression now checks `new-tab-btn`, `new-tab-menu-btn` and `toolbar-*` have no visible text, and verifies the sidebar no longer contains the "标签与分屏" heading); `WorkspaceFeatures.test.tsx` 5 passed; `DesktopFeatures.test.tsx --target windows --headless` 3 passed; `NativeShot.test.tsx --target windows --headless` **8 passed** (1m25s, 14 real captures).
+- Website `npm --prefix website run build` and `node scripts/check-links.mjs` pass (24 HTML pages, 1052 href/src attributes, 562 internal targets).
+- Local `condrv` is unavailable so local automation uses pipe fallback; the real ConPTY path is covered by the CI Windows runner.
+
 ## [0.4.0] - 2027-01-02
 
 > This release focuses on everyday discoverability and Shell ergonomics: quick controls in the bottom status bar for font size, theme, material and terminal overlay (#65), plus an explicit opt-in PowerShell prompt integration that never modifies `$PROFILE` (#64). The website landing page is redesigned and all real screenshots are refreshed.

@@ -1,9 +1,11 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import type { LeafNode, SshHost, TabModel, TreeNode } from "./types";
+import { homedir } from "os";
+import type { LeafNode, SshHost, TabModel } from "./types";
 import { collectLeaves, shortCwd } from "./types";
 import {
   activeTabKey,
+  config,
   focusPane,
   isSshProfileId,
   metas,
@@ -20,39 +22,84 @@ import {
   ui,
 } from "./store";
 import { Icon } from "./Icon";
+import type { IconName } from "./Icon";
 import { materialColor, tip, withAlpha } from "./ui";
 
 interface LeafRow {
   leaf: LeafNode;
   tab: TabModel;
-  /** 1 for the first-level leaf of a multi-pane tab; 0 for single-pane tabs. */
-  indent: number;
+}
+
+function isHomePath(cwd: string | undefined): boolean {
+  if (!cwd) return false;
+  const norm = (s: string) => s.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  try {
+    return norm(cwd) === norm(homedir());
+  } catch {
+    return false;
+  }
 }
 
 function tabLeaves(tab: TabModel): LeafRow[] {
   const leaves = collectLeaves(tab.tree);
   if (leaves.length <= 1) return [];
-  return leaves.map((leaf) => ({ leaf, tab, indent: 1 }));
+  return leaves.map((leaf) => ({ leaf, tab }));
 }
 
-function paneTitle(row: LeafRow): string {
+function firstLeaf(tab: TabModel): LeafNode | undefined {
+  return collectLeaves(tab.tree)[0];
+}
+
+function tabLiveCwd(tab: TabModel): string {
+  const leaf = firstLeaf(tab);
+  const m = leaf ? metas()[leaf.sessionId] : undefined;
+  return (m && m.cwd) || tab.cwd || "";
+}
+
+function tabIconName(tab: TabModel): IconName {
+  if (isSshProfileId(tab.profileId)) return "server";
+  const prof = (config().profiles || []).find((p) => p.id === tab.profileId);
+  const hay = `${prof?.icon || ""} ${prof?.command || ""}`.toLowerCase();
+  if (hay.includes("ssh") || hay.includes("server")) return "server";
+  if (hay.includes("powershell") || hay.includes("pwsh")) return "square-terminal";
+  return "terminal";
+}
+
+function tabLabel(tab: TabModel): string {
+  if (isSshProfileId(tab.profileId)) return sshHostLabel(tab.profileId);
+  const cwd = tabLiveCwd(tab);
+  if (cwd && !isHomePath(cwd)) return shortCwd(cwd);
+  const prof = (config().profiles || []).find((p) => p.id === tab.profileId);
+  return prof?.name || tab.title || shortCwd(cwd) || "Shell";
+}
+
+function hostTarget(h: SshHost): string {
+  if (h.sshConfigAlias) return `${h.sshConfigAlias} · ~/.ssh/config`;
+  const user = h.user ? `${h.user}@` : "";
+  const port = h.port && h.port !== 22 ? `:${h.port}` : "";
+  return `${user}${h.host}${port}`;
+}
+
+function sshTabTarget(tab: TabModel): string {
+  const host = sshHostById(tab.profileId.slice(4));
+  return host ? hostTarget(host) : "SSH";
+}
+
+function paneLabel(row: LeafRow): string {
   const m = metas()[row.leaf.sessionId];
   if (isSshProfileId(row.leaf.profileId)) return sshHostLabel(row.leaf.profileId);
-  if (m && m.title) return m.title;
-  const cwd = (m && m.cwd) || row.leaf.cwd || row.tab.cwd;
-  return cwd ? shortCwd(cwd) : row.tab.title || "Shell";
+  const cwd = (m && m.cwd) || row.leaf.cwd || row.tab.cwd || "";
+  if (cwd && !isHomePath(cwd)) return shortCwd(cwd);
+  return (m && m.title) || row.tab.title || shortCwd(cwd) || "Shell";
 }
 
-function paneSubtitle(row: LeafRow): string {
+function paneTooltip(row: LeafRow): string {
   const m = metas()[row.leaf.sessionId];
   if (isSshProfileId(row.leaf.profileId)) {
-    const host = sshHostLabel(row.leaf.profileId);
-    if (m && m.cwd) return `${host} · ${m.cwd}`;
-    return "SSH";
+    return `聚焦窗格 ${sshHostLabel(row.leaf.profileId)} · ${sshTabTarget(row.tab)}`;
   }
-  const cwd = (m && m.cwd) || row.leaf.cwd || "";
-  if (cwd) return shortCwd(cwd);
-  return m && m.exists && !m.running ? "已退出" : "";
+  const detail = (m && m.cwd) || row.leaf.cwd || row.tab.cwd || "";
+  return detail ? `聚焦窗格 ${paneLabel(row)} · ${detail}` : `聚焦窗格 ${paneLabel(row)}`;
 }
 
 function paneRunning(row: LeafRow): boolean {
@@ -76,160 +123,127 @@ function groupedHosts(): HostGroup[] {
   return Array.from(map.entries()).map(([group, hosts]) => ({ group, hosts }));
 }
 
-function hostTarget(h: SshHost): string {
-  if (h.sshConfigAlias) return `${h.sshConfigAlias} · ~/.ssh/config`;
-  const user = h.user ? `${h.user}@` : "";
-  const port = h.port && h.port !== 22 ? `:${h.port}` : "";
-  return `${user}${h.host}${port}`;
-}
-
 function SidebarTabRow(props: { tab: TabModel }) {
   const active = () => activeTabKey() === props.tab.key;
   const ssh = () => isSshProfileId(props.tab.profileId);
-  const label = () => {
-    if (ssh()) return sshHostLabel(props.tab.profileId);
-    return props.tab.title || shortCwd(props.tab.cwd) || "Shell";
-  };
-  const subtitle = () => {
-    if (ssh()) {
-      const host = sshHostById(props.tab.profileId.slice(4));
-      return host ? hostTarget(host) : "SSH";
-    }
-    // Prefer the live working directory reported by the shell when present.
-    const leaf = collectLeaves(props.tab.tree)[0];
-    const m = leaf ? metas()[leaf.sessionId] : undefined;
-    const cwd = (m && m.cwd) || props.tab.cwd || "";
-    return cwd ? shortCwd(cwd) : "";
+  const tooltip = () => {
+    if (ssh()) return `切换到标签 ${tabLabel(props.tab)} · ${sshTabTarget(props.tab)}`;
+    const cwd = tabLiveCwd(props.tab);
+    return cwd ? `切换到标签 ${tabLabel(props.tab)} · ${cwd}` : `切换到标签 ${tabLabel(props.tab)}`;
   };
   return (
     <Button
       testID={`sidebar-tab-${props.tab.key}`}
-      accessibilityLabel={`切换到标签 ${label()}`}
+      accessibilityLabel={`切换到标签 ${tabLabel(props.tab)}`}
+      tooltip={tip(tooltip())}
       onPress={() => selectTab(props.tab.key)}
       hoverStyle={{ backgroundColor: materialColor(ui().hover, 0.72) }}
       activeStyle={{ opacity: 0.82 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
       style={{
-        height: 46,
-        borderRadius: 7,
+        height: 32,
+        borderRadius: 6,
         paddingLeft: 8,
         paddingRight: 8,
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: active() ? materialColor(ui().accentSoft, 0.82) : "transparent",
-        borderWidth: 1,
-        borderColor: active() ? withAlpha(ui().accent, 0.36) : "transparent",
+        backgroundColor: active() ? materialColor(ui().accentSoft, 0.78) : "transparent",
         cursor: "pointer",
         flexShrink: 0,
       }}
     >
-      <View
-        style={{
-          width: 3,
-          height: 20,
-          borderRadius: 2,
-          marginRight: 7,
-          backgroundColor: active() ? ui().accent : "transparent",
-          flexShrink: 0,
-        }}
+      <Icon
+        name={tabIconName(props.tab)}
+        size={13}
+        color={active() ? ui().accent : ui().textMuted}
+        style={{ marginRight: 7 }}
       />
-      <Icon name={ssh() ? "server" : "terminal"} size={14} color={active() ? ui().accent : ui().textMuted} style={{ marginRight: 7 }} />
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "column" }}>
-        <Text
-          style={{
-            numberOfLines: 1,
-            fontSize: 12,
-            fontWeight: active() ? "600" : "500",
-            color: active() ? ui().text : ui().textSecondary,
-          }}
-        >
-          {label()}
-        </Text>
-        {subtitle() ? (
-          <Text style={{ numberOfLines: 1, fontSize: 10, color: ui().textMuted, marginTop: 1 }}>
-            {subtitle()}
-          </Text>
-        ) : null}
-      </View>
+      <Text
+        style={{
+          flex: 1,
+          numberOfLines: 1,
+          fontSize: 12,
+          fontWeight: active() ? "600" : "500",
+          color: active() ? ui().text : ui().textSecondary,
+        }}
+      >
+        {tabLabel(props.tab)}
+      </Text>
     </Button>
   );
 }
 
 function SidebarPaneRow(props: { leaf: LeafNode; tab: TabModel }) {
-  const row = (): LeafRow => ({ leaf: props.leaf, tab: props.tab, indent: 1 });
+  const row = (): LeafRow => ({ leaf: props.leaf, tab: props.tab });
   const active = () => activeTabKey() === props.tab.key && props.tab.activePaneId === props.leaf.paneId;
-  const ssh = () => isSshProfileId(props.leaf.profileId);
   const running = () => paneRunning(row());
   return (
     <Button
       testID={`sidebar-pane-${props.leaf.paneId}`}
-      accessibilityLabel={`聚焦窗格 ${paneTitle(row())}`}
+      accessibilityLabel={`聚焦窗格 ${paneLabel(row())}`}
+      tooltip={tip(paneTooltip(row()))}
       onPress={() => focusPane(props.tab.key, props.leaf.paneId)}
       hoverStyle={{ backgroundColor: materialColor(ui().hover, 0.72) }}
       activeStyle={{ opacity: 0.82 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
       style={{
-        height: 30,
-        borderRadius: 6,
+        height: 26,
+        borderRadius: 5,
         marginLeft: 18,
         marginTop: 1,
         paddingLeft: 8,
         paddingRight: 8,
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: active() ? materialColor(ui().surfaceAlt, 0.82) : "transparent",
-        borderWidth: 1,
-        borderColor: active() ? ui().border : "transparent",
+        backgroundColor: active() ? materialColor(ui().accentSoft, 0.42) : "transparent",
         cursor: "pointer",
         flexShrink: 0,
       }}
     >
       <View
         style={{
-          width: 6,
-          height: 6,
-          borderRadius: 3,
+          width: 5,
+          height: 5,
+          borderRadius: 2.5,
           marginRight: 7,
           backgroundColor: running() ? ui().success : ui().textMuted,
-          opacity: running() ? 1 : 0.6,
+          opacity: running() ? 1 : 0.55,
           flexShrink: 0,
         }}
       />
-      <Icon name={ssh() ? "server" : "terminal"} size={12} color={active() ? ui().accent : ui().textMuted} style={{ marginRight: 6 }} />
       <Text
         style={{
-          numberOfLines: 1,
           flex: 1,
+          numberOfLines: 1,
           fontSize: 11,
           fontWeight: active() ? "600" : "400",
           color: active() ? ui().text : ui().textSecondary,
         }}
       >
-        {paneTitle(row())}
+        {paneLabel(row())}
       </Text>
-      {paneSubtitle(row()) && !ssh() ? (
-        <Text style={{ numberOfLines: 1, fontSize: 10, color: ui().textMuted, marginLeft: 6, maxWidth: 76 }}>
-          {paneSubtitle(row())}
-        </Text>
-      ) : null}
     </Button>
   );
 }
 
 function SidebarHostRow(props: { host: SshHost }) {
   const label = () => props.host.name || props.host.sshConfigAlias || (props.host.user ? `${props.host.user}@${props.host.host}` : props.host.host);
+  const tooltip = () => {
+    const target = hostTarget(props.host);
+    return props.host.note ? `${props.host.note} · ${target}` : `连接到 ${target}`;
+  };
   return (
     <Button
       testID={`sidebar-ssh-${props.host.id}`}
       accessibilityLabel={`连接 SSH 主机 ${label()}`}
-      tooltip={tip(props.host.note || `连接到 ${hostTarget(props.host)}`)}
+      tooltip={tip(tooltip())}
       onPress={() => newTab("ssh:" + props.host.id)}
       hoverStyle={{ backgroundColor: materialColor(ui().hover, 0.72) }}
       activeStyle={{ opacity: 0.82 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -2 }}
       style={{
-        height: 42,
-        borderRadius: 7,
+        height: 30,
+        borderRadius: 6,
         paddingLeft: 8,
         paddingRight: 8,
         flexDirection: "row",
@@ -238,67 +252,36 @@ function SidebarHostRow(props: { host: SshHost }) {
         flexShrink: 0,
       }}
     >
-      <Icon name="server" size={14} color={ui().accent} style={{ marginRight: 8 }} />
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "column" }}>
-        <Text style={{ numberOfLines: 1, fontSize: 12, fontWeight: "500", color: ui().text }}>{label()}</Text>
-        <Text style={{ numberOfLines: 1, fontSize: 10, color: ui().textMuted, marginTop: 1 }}>{hostTarget(props.host)}</Text>
-      </View>
+      <Icon name="server" size={13} color={ui().textMuted} style={{ marginRight: 7 }} />
+      <Text style={{ flex: 1, numberOfLines: 1, fontSize: 12, fontWeight: "500", color: ui().textSecondary }}>
+        {label()}
+      </Text>
     </Button>
-  );
-}
-
-function SectionTitle(props: { title: string; actionLabel?: string; actionTestId?: string; onAction?: () => void; actionIcon?: "plus" | "settings" }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6, paddingRight: 4, marginBottom: 4, marginTop: 2 }}>
-      <Text style={{ fontSize: 10, fontWeight: "700", color: ui().textMuted, letterSpacing: 0.6 }}>{props.title}</Text>
-      {props.actionLabel && props.onAction ? (
-        <Button
-          testID={props.actionTestId}
-          accessibilityLabel={props.actionLabel}
-          tooltip={tip(props.actionLabel)}
-          onPress={props.onAction}
-          hoverStyle={{ backgroundColor: ui().hover }}
-          activeStyle={{ opacity: 0.8 }}
-          focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
-          style={{
-            height: 22,
-            paddingLeft: 6,
-            paddingRight: 6,
-            borderRadius: 5,
-            flexDirection: "row",
-            alignItems: "center",
-            cursor: "pointer",
-          }}
-        >
-          <Icon name={props.actionIcon || "plus"} size={12} color={ui().textSecondary} />
-        </Button>
-      ) : null}
-    </View>
   );
 }
 
 export function Sidebar() {
   const sshAvailable = () => sshStateSnapshot().available;
+  const groups = () => groupedHosts();
   return (
     <View
       testID="sidebar"
       style={{
-        width: 232,
+        width: 208,
         flexShrink: 0,
         alignSelf: "stretch",
         flexDirection: "column",
         backgroundColor: materialColor(ui().surface, 0.82),
         borderRightWidth: 1,
         borderRightColor: ui().border,
-        paddingTop: 8,
+        paddingTop: 4,
         paddingBottom: 8,
-        paddingLeft: 8,
-        paddingRight: 8,
+        paddingLeft: 6,
+        paddingRight: 6,
         minHeight: 0,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6, paddingRight: 2, marginBottom: 6 }}>
-        <Text style={{ fontSize: 11, fontWeight: "700", color: ui().textSecondary }}>工作区</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", height: 26, marginBottom: 2 }}>
         <Button
           testID="sidebar-close"
           accessibilityLabel="隐藏侧栏"
@@ -314,10 +297,9 @@ export function Sidebar() {
       </View>
 
       <View style={{ flex: 1, minHeight: 0, flexDirection: "column" }}>
-        <SectionTitle title="标签与分屏" />
         {tabs().length === 0 ? (
-          <Text style={{ fontSize: 11, color: ui().textMuted, paddingLeft: 6, paddingTop: 4, paddingBottom: 8 }}>
-            当前窗口没有终端会话
+          <Text style={{ fontSize: 11, color: ui().textMuted, paddingLeft: 6, paddingTop: 4 }}>
+            暂无终端会话
           </Text>
         ) : null}
         <Each of={tabs()} key={(t) => t.key}>
@@ -331,10 +313,10 @@ export function Sidebar() {
           )}
         </Each>
 
-        <View style={{ height: 1, backgroundColor: ui().border, marginTop: 10, marginBottom: 10, flexShrink: 0 }} />
+        <View style={{ height: 1, backgroundColor: ui().border, marginTop: 8, marginBottom: 6, flexShrink: 0 }} />
 
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6, paddingRight: 2, marginBottom: 4 }}>
-          <Text style={{ fontSize: 10, fontWeight: "700", color: ui().textMuted, letterSpacing: 0.6 }}>远程主机</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6, paddingRight: 0, marginBottom: 2 }}>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: ui().textMuted, letterSpacing: 0.4 }}>远程主机</Text>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <Button
               testID="sidebar-ssh-quick"
@@ -344,7 +326,7 @@ export function Sidebar() {
               hoverStyle={{ backgroundColor: ui().hover }}
               activeStyle={{ opacity: 0.8 }}
               focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
-              style={{ width: 24, height: 22, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+              style={{ width: 22, height: 22, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
             >
               <Icon name="plus" size={12} color={ui().textSecondary} />
             </Button>
@@ -356,7 +338,7 @@ export function Sidebar() {
               hoverStyle={{ backgroundColor: ui().hover }}
               activeStyle={{ opacity: 0.8 }}
               focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
-              style={{ width: 24, height: 22, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+              style={{ width: 22, height: 22, borderRadius: 5, alignItems: "center", justifyContent: "center", cursor: "pointer" }}
             >
               <Icon name="settings" size={12} color={ui().textMuted} />
             </Button>
@@ -364,15 +346,15 @@ export function Sidebar() {
         </View>
 
         {!sshAvailable() ? (
-          <Text style={{ fontSize: 10, color: ui().warning, paddingLeft: 6, paddingRight: 4, lineHeight: 15, marginBottom: 4 }}>
-            未检测到系统 OpenSSH（ssh.exe），启用「OpenSSH 客户端」后可用
+          <Text style={{ fontSize: 10, color: ui().warning, paddingLeft: 6, paddingRight: 4, lineHeight: 15, marginBottom: 2 }}>
+            未检测到 OpenSSH（ssh.exe）
           </Text>
         ) : null}
 
         {sshHosts().length === 0 ? (
-          <View style={{ paddingLeft: 6, paddingRight: 4, paddingTop: 4 }}>
-            <Text style={{ fontSize: 11, color: ui().textMuted, lineHeight: 17 }}>
-              还没有保存 SSH 主机。可快速连接，或导入 ~/.ssh/config。
+          <View style={{ paddingLeft: 6, paddingRight: 4, paddingTop: 2 }}>
+            <Text style={{ fontSize: 11, color: ui().textMuted, lineHeight: 16 }}>
+              未配置 SSH 主机
             </Text>
             <Button
               testID="sidebar-ssh-empty-add"
@@ -381,31 +363,30 @@ export function Sidebar() {
               activeStyle={{ opacity: 0.82 }}
               focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.65), outlineOffset: -1 }}
               style={{
-                marginTop: 8,
+                marginTop: 4,
                 height: 26,
                 alignSelf: "flex-start",
-                paddingLeft: 9,
-                paddingRight: 9,
-                borderRadius: 6,
+                paddingLeft: 4,
+                paddingRight: 8,
+                borderRadius: 5,
                 flexDirection: "row",
                 alignItems: "center",
-                borderWidth: 1,
-                borderColor: ui().border,
-                backgroundColor: materialColor(ui().surfaceAlt, 0.8),
                 cursor: "pointer",
               }}
             >
-              <Icon name="server" size={12} color={ui().textSecondary} style={{ marginRight: 5 }} />
-              <Text style={{ fontSize: 11, color: ui().text, fontWeight: "500" }}>添加主机</Text>
+              <Icon name="plus" size={12} color={ui().textSecondary} style={{ marginRight: 4 }} />
+              <Text style={{ fontSize: 11, color: ui().textSecondary, fontWeight: "500" }}>添加主机</Text>
             </Button>
           </View>
         ) : (
-          <Each of={groupedHosts()} key={(g) => g.group}>
+          <Each of={groups()} key={(g) => g.group}>
             {(grp) => (
               <View style={{ flexDirection: "column", flexShrink: 0 }}>
-                <Text style={{ fontSize: 10, color: ui().textMuted, paddingLeft: 6, marginTop: 5, marginBottom: 2 }}>
-                  {grp().group} · {grp().hosts.length}
-                </Text>
+                {groups().length > 1 ? (
+                  <Text style={{ fontSize: 10, color: ui().textMuted, paddingLeft: 6, marginTop: 4, marginBottom: 1 }}>
+                    {grp().group}
+                  </Text>
+                ) : null}
                 <Each of={grp().hosts} key={(h) => h.id}>
                   {(host) => <SidebarHostRow host={host()} />}
                 </Each>

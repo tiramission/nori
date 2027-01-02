@@ -76,9 +76,10 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **标签与分屏**：多标签切换（`Ctrl+Tab` / `Ctrl+Shift+Tab`）、左右分屏（`Ctrl+Shift+D`）、上下分屏（`Alt+Shift+D`）、原生宽抓取带分隔条拖拽（横向与纵向比例实时调整并同步 PTY 网格行列、悬停显示强调色指示条、双击恢复初始比例，不重建会话）、`Alt`+方向键切焦点、活跃前台进程关闭二次确认。
 - **效率工具**：模糊搜索命令面板（`Ctrl+Shift+P`，打开即重置选中项、键盘选择自动滚动跟随）、回滚搜索高亮与上下跳转（`Ctrl+F`）、自绘终端右键菜单、智能 `Ctrl+C`（有选中复制、无选中发 `^C`）与 `Ctrl+V`、鼠标滚轮与鼠标事件上报。
 - **多行粘贴保护**：含换行的剪贴板内容默认先在内联横幅预览，预览保留真实换行、展示总行数与目标 Shell，确认后才送入 Shell，也可按 `Esc` 取消。
-- **产品级视觉与可访问性**：工具栏使用清晰的中文动作名（分屏 / 命令 / 搜索 / 设置 / 关于）；统一按钮、标签页、主题卡片、编码分段控件与开关的悬停、按下和键盘聚焦态；八款内置主题全部通过 WCAG AA 文字对比度校验（含 `Nori Aurora` 深色、`Nori Paper` 浅色与跟随系统）。
+- **产品级视觉与可访问性**：标题栏动作使用 30×28 纯图标按钮（保留悬停 tooltip 与无障碍标签：侧栏 / 分屏 / 命令 / 搜索 / 设置 / 关于），新建标签为 `+` / `▾` 无边框图标组；统一按钮、标签页、主题卡片、编码分段控件与开关的悬停、按下和键盘聚焦态；八款内置主题全部通过 WCAG AA 文字对比度校验（含 `Nori Aurora` 深色、`Nori Paper` 浅色与跟随系统）。
 - **工作台体验**：字体/字号/行距、光标样式、回滚行数、快捷键表与 JSON 编辑、工作区恢复、首次欢迎卡（键帽化快捷键提示）、关于页（版本、构建信息、开源许可、传输通道诊断、检查更新）、结构化本地日志、Shell 退出占位卡片一键重启；窄窗口（700×500）与高 DPI 下保持完整对齐。
 - **v0.3.0 工作台增强**：可折叠工作区侧栏（标签、分屏、SSH 主机与运行状态）、`themes/` 自定义主题 JSON 热加载与诊断、结构化回滚快照导出，以及基于系统 OpenSSH 的 SSH 主机簿 / `~/.ssh/config` 导入 / 快速连接 / 一键 SSH 标签与分屏会话（Phase 1，不保存密码或私钥）。
+- **v0.4.1 界面降噪**：标题栏移除品牌文字与动作文字标签、改为纯图标按钮组（新建标签为 `+` / `▾`）；工作区侧栏收窄到 208px，标签/窗格/SSH 主机改为单行轻量列表，完整路径与目标放入 tooltip，单分组不显示分组标题；14 张实机截图同步刷新。
 - **v0.4.0 状态栏快捷菜单与显式 Shell 集成**：点击状态栏右侧即可切换字号、主题、材质（实色 / Mica / Mica Alt）与终端遮罩 0–100%，无需进入设置；PowerShell 提示符集成默认关闭，开启后仅影响 Nori 新发起的本地 PowerShell 会话、绝不修改任何启动脚本，关闭开关即恢复（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-045）。
 - **v0.3.1 字号缩放与自动重排**：`Ctrl+=` 放大字体（`Ctrl+-` 缩小、`Ctrl+0` 重置），字号变化后终端网格立即按新字号重排并同步 PTY 尺寸，缩到 8px 也会填满窗格底部。
 - **可靠的签名自更新与自定义镜像**：更新请求显式接入系统原生 TLS 后端（Windows SChannel），修复「未配置 TLS 后端」导致检查更新失败的问题；关于页可配置自定义 GitHub 镜像（`https://` 前缀如 `https://ghproxy.net/`、含 `{url}` 的模板，或完整 `latest.json` 地址），检查更新与下载资产按「官方源 → 自定义镜像 → 官网镜像」依次尝试，非法地址拒绝保存，所有来源仍须通过 Ed25519 清单签名与 SHA-256 校验。
@@ -86,13 +87,13 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 
 ## 下载与安装（Windows x64）
 
-从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.4.0）：
+从 [GitHub Releases](https://github.com/tiramission/nori/releases/latest) 下载最新版本（当前 v0.4.1）：
 
 | 形态 | 带版本号资产 | 固定名别名 | 适用人群 |
 | --- | --- | --- | --- |
-| **Inno 安装版** | `Nori-0.4.0-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
-| **绿色便携版 `.zip`** | `Nori-0.4.0-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
-| **MSIX 包** | `Nori-0.4.0-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
+| **Inno 安装版** | `Nori-0.4.1-setup.exe` | `Nori-setup.exe` | 主力日常使用：安装到 `%LOCALAPPDATA%\Programs\Nori`（免管理员）、开始菜单项、资源管理器右键菜单、静默原地升级。 |
+| **绿色便携版 `.zip`** | `Nori-0.4.1-windows-x86_64.zip` | `Nori-portable.zip` | 零足迹 / 随身 U 盘：解压即运行 `Nori.exe`，配置和日志全部留在同级 `data\`。 |
+| **MSIX 包** | `Nori-0.4.1-windows-x86_64.msix`（附 `Nori.cer`） | `Nori.msix` | 需要包标识与系统包管理侧载的用户。 |
 
 ### 代码签名如实说明（安装前请阅读）
 
@@ -103,13 +104,13 @@ Nori 是开源社区项目，**未购买商业 EV/OV 代码签名证书**。
 
   ```powershell
   # 先核对哈希（与 Release 页面的 SHA256SUMS.txt 对照）
-  Get-FileHash .\Nori.cer, .\Nori-0.4.0-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.4.1-windows-x86_64.msix -Algorithm SHA256
 
   # 显式手动导入当前用户受信任人证书库（侧载所需；不需要管理员权限导入 CurrentUser）
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # 安装 MSIX（请勿手工覆盖 MSIX 沙盒目录内文件）
-  Add-AppxPackage -Path .\Nori-0.4.0-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.4.1-windows-x86_64.msix
   ```
 
 > **从 `0.1.0` MSIX 升级请注意**：`0.1.1` 起包标识统一为 `io.github.tiramission.nori`（`0.1.0` 为 `io.github.tiramission.mytermnsh`）。若你安装过 `0.1.0` MSIX，请先执行 `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` 卸载旧包，再安装 `0.2.0`。不会删除 `%APPDATA%\Nori` 配置；绿色版与 Inno 安装版原地升级不受影响。
@@ -181,7 +182,7 @@ nsh build
 
 # 2. 构建 Inno setup.exe + 便携 zip + 签名 MSIX
 .\scripts\build-windows.ps1 `
-  -Version 0.4.0 -Build 1 `
+  -Version 0.4.1 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -191,9 +192,9 @@ nsh build
 ### 本地端到端自更新测试
 
 ```powershell
-# 使用 0.1.11 与本地 0.4.0 便携包（-Version010 0.1.11 -Version011 0.4.0），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
+# 使用 0.1.11 与本地 0.4.1 便携包（-Version010 0.1.11 -Version011 0.4.1），在 127.0.0.1 临时 HTTP 服务器上跑 5 个用例：
 # 正常更新保留 data/、篡改 zip 拒更、伪造 Ed25519 签名拒更、替换失败回滚、主源 404 回退镜像。
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.4.0
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.4.1
 ```
 
 ## 仓库结构
@@ -243,7 +244,7 @@ docs/                         ARCHITECTURE.md、DECISIONS.md（ADR）、screensh
 - **CI**（`.github/workflows/ci.yml`）：PR（仅 `base=main`、非 draft，新提交自动取消旧运行）与 `main` push 先由轻量 `changes` job 按改动路径分类。仅文档/官网改动（`*.md`、`docs/`、`website/`、Issue/PR 模板等）跳过 Windows 构建，只运行 Ubuntu 上的 `docs` job（VitePress 构建 + 死链检查）；涉及代码或工作流时才并行运行 `windows-rust`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test`、强制真实 ConPTY 测试 `NORI_REQUIRE_REAL_CONPTY=1`）与 `windows-nsh`（从官方 Release 下载固定 NSH 0.12.0 与 `windows-linker` 并校验 SHA-256，不执行 `install.ps1` 或 `nsh upgrade`，运行 `nsh check`（0 错误 0 警告）、`nsh build` 与真实 ConPTY 下的 `nsh test App.test.tsx`）。各 Windows job 先复制到短路径 `C:\mt` 再恢复按依赖哈希归一化的分层缓存（`actions/cache` v6，Node 24 运行时）；PR 只读缓存、不保存缓存，缓存仅由 `main` 上的代码运行写入，`workflow_dispatch` 可强制运行全部 job。`release-cache.yml` 独立负责在依赖/打包/发布工作流变更 push 到 `main` 或手动触发时预热 release runner 缓存，PR 不再出现被跳过的 job，tag 触发的 Release 仍按相同 key 恢复 `main` 缓存。CI 不使用任何国内镜像。
 - **Release**（`.github/workflows/release.yml`，推送 `v*` tag 或 `workflow_dispatch` 指定 tag 并可选 `dry_run` 演练）：从 `main` 恢复 NSH 与 release-runner 缓存，校验 tag、`nsh.json`、`Cargo.toml` 三者版本一致，构建安装版、绿色 zip（含 `portable.flag`）、签名 MSIX（附 `Nori.cer`），用 Secrets 中的 Ed25519 私钥签名 `latest.json`，生成 `SHA256SUMS.txt` 与中文优先的 Release Notes（由 `CHANGELOG.md` 生成，附英文折叠摘要），发布正式（非 draft、非 prerelease）Release，并触发 Pages 重新部署镜像 `latest.json`。
 
-## v0.4.0 已知限制（如实披露）
+## v0.4.1 已知限制（如实披露）
 
 - **SSH Phase 1 依赖系统 OpenSSH 客户端**：Nori 不内嵌 SSH 协议栈也不捆绑 `ssh.exe`；需在 Windows「设置 → 应用 → 可选功能」启用「OpenSSH 客户端」（Windows 10 1809+ 自带）。认证、主机指纹校验、2FA 与 ProxyJump 全部由 OpenSSH 与 `~/.ssh/config` 处理，Nori 只保存主机记录与启动参数。SFTP 文件管理、端口转发 UI、内置密钥生成与 SSH 专用状态栏不在 Phase 1 范围。本机 `condrv` 不可用走管道回退时 `ssh.exe` 不会分配伪终端；真实 ConPTY 主机不受影响。
 - **自定义主题范围**：仅监听配置同级 `themes/` 目录的顶层 `*.json`（不递归），后台每 1.8 秒比对一次指纹，修改保存后最多约 2 秒生效；主题格式限于 Nori 调色板字段，不改变终端布局、字体或图标。
