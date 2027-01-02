@@ -261,12 +261,10 @@ export function ToolButton(props: {
   label: string;
   testId: string;
   icon?: IconName;
-  hideLabel?: boolean;
   onPress: () => void;
   active?: boolean;
   tooltip?: string;
 }) {
-  const showLabel = () => !!props.label && !props.hideLabel;
   return (
     <Button
       testID={props.testId}
@@ -274,38 +272,24 @@ export function ToolButton(props: {
       tooltip={tip(props.tooltip)}
       role="button"
       accessibilityLabel={props.label || props.tooltip}
-      hoverStyle={{ backgroundColor: props.active ? ui().accentSoft : ui().hover }}
+      hoverStyle={{ backgroundColor: props.active ? materialColor(ui().accentSoft, 0.72) : ui().hover }}
       activeStyle={{ opacity: 0.82 }}
       focusVisibleStyle={{ outlineWidth: 2, outlineColor: withAlpha(ui().accent, 0.6), outlineOffset: -1 }}
       style={{
+        width: 30,
         height: 28,
-        minWidth: showLabel() ? 34 : 28,
-        paddingHorizontal: showLabel() ? 9 : 7,
         borderRadius: 6,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: props.active ? ui().accentSoft : "transparent",
-        marginRight: 3,
+        backgroundColor: props.active ? materialColor(ui().accentSoft, 0.78) : "transparent",
+        marginRight: 2,
         flexShrink: 0,
         cursor: "pointer",
       }}
     >
       {props.icon ? (
-        <Icon name={props.icon} size={13} color={props.active ? ui().accent : ui().textSecondary} />
-      ) : null}
-      {showLabel() ? (
-        <Text
-          style={{
-            fontSize: 11,
-            fontWeight: "600",
-            color: props.active ? ui().accent : ui().textSecondary,
-            numberOfLines: 1,
-            marginLeft: props.icon ? 5 : 0,
-          }}
-        >
-          {props.label}
-        </Text>
+        <Icon name={props.icon} size={14} color={props.active ? ui().accent : ui().textSecondary} />
       ) : null}
     </Button>
   );

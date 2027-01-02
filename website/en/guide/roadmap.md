@@ -127,6 +127,12 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Website redesign and refreshed real captures**: the landing page is rebuilt around a centered hero, sticky category rail plus large capture showcase, hairline feature grid, download shelf, shortcuts and get-started band, fully adapted for Chinese/English, light/dark and mobile; `NativeShot.test.tsx` regenerates 14 v0.4.0 real captures (adding the status bar quick menu and Shell integration settings card), and the website syncs all 14 plus a new `og-image.png`; the `features` / `configuration` / `shell-integration` guides are updated in both languages.
 - **Verification**: Rust `cargo test` 107 passed / 1 ignored, `App.test.tsx` 20 passed, `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx` 3 passed and `NativeShot.test.tsx` 8 passed; website build and link check pass (24 pages / 1048 attributes / 562 internal targets), with real-browser desktop, mobile and light/dark checks; decisions in ADR-045.
 
+## v0.4.1 — Icon-only title bar and quieter sidebar (2027-01-02)
+
+- **Icon-only title bar**: removed the "Nori" wordmark and visible action labels, keeping the 20px brand mark, tab strip and window controls; New Tab becomes a plain `+` / `▾` pair; Sidebar, Split, Command, Search, Settings and About become 30×28 icon-only buttons (tooltips and accessible labels preserved), with a soft accent fill for active state.
+- **Sidebar noise reduction**: width `232px → 208px`; "工作区" and "Tabs & splits" headings plus card borders removed; 32px tab rows / 26px pane rows and 30px SSH host rows are single-line, single-group lists hide their group heading, and full paths, titles and SSH targets move into tooltips. Decisions in ADR-046.
+- **Verification**: `nsh check`, `App.test.tsx` 20 passed, `WorkspaceFeatures.test.tsx` 5 passed, `DesktopFeatures.test.tsx` 3 passed and `NativeShot.test.tsx` 8 passed (14 real captures regenerated and synced to the website); website build and link check pass (24 pages / 1052 attributes / 562 internal targets).
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

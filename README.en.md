@@ -76,9 +76,10 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 - **Tabs & splits**: multiple tabs (`Ctrl+Tab` / `Ctrl+Shift+Tab`), horizontal (`Ctrl+Shift+D`) and vertical (`Alt+Shift+D`) splits, native wide-band draggable dividers (real-time ratio updates and PTY grid resize, hover accent indicator, double-click reset, no session respawn), `Alt` + arrow-key pane focus navigation, close-confirmation when closing an active pane/tab.
 - **Productivity**: fuzzy command palette (`Ctrl+Shift+P`, resets selection on open and keeps the selected row visible while navigating), scrollback search with match count and prev/next (`Ctrl+F`), custom-drawn right-click context menu, smart `Ctrl+C` (copies selection or sends `^C`) and `Ctrl+V`, mouse wheel and mouse event reporting for TUI apps.
 - **Security-minded paste**: multi-line clipboard pastes preview in an inline banner (real line breaks, total line count and target shell shown) before anything is written to the shell; `Esc` cancels.
-- **Product-grade visual system & accessibility**: clear Chinese toolbar actions (Split / Command / Search / Settings / About), unified hover/active/keyboard-focus states for buttons, tabs, theme cards, encoding segmented controls and switches, and eight built-in themes checked against WCAG AA text contrast.
+- **Product-grade visual system & accessibility**: title-bar actions are 30×28 icon-only buttons (keeping hover tooltips and accessible labels: Sidebar / Split / Command / Search / Settings / About), and New Tab is a plain ghost `+` / `▾` icon pair; unified hover/active/keyboard-focus states for buttons, tabs, theme cards, encoding segmented controls and switches, and eight built-in themes checked against WCAG AA text contrast.
 - **Workbench polish**: light/dark/system appearance, font family / size / line-height, cursor style, scrollback size, keybinding table with JSON editing, session/workspace restore, Welcome card with keycap hints, About page with transport diagnostics copy and third-party licenses, structured local logs, and graceful shell-exit card (`Enter` / button to restart).
 - **v0.3.0 workbench additions**: a collapsible workspace sidebar (tabs, splits, SSH hosts and running state), hot-reloaded `themes/` JSON custom themes with diagnostics, structured scrollback snapshot export, and a system-OpenSSH SSH host book / `~/.ssh/config` import / quick connect / one-click SSH tab and split sessions (Phase 1, no stored passwords or private keys).
+- **v0.4.1 interface noise reduction**: the title bar drops the brand wordmark and visible action labels for an icon-only action group (New Tab is a plain `+` / `▾` pair); the workspace sidebar narrows to 208px with single-line tab / pane / SSH host rows, full paths and targets moved into tooltips, and single-group lists omit their group heading; 14 real captures are refreshed.
 - **v0.4.0 status bar quick menus & explicit shell integration**: click the right side of the status bar to change font size, theme, material (Solid / Mica / Mica Alt) and the 0–100% terminal overlay without opening Settings; PowerShell prompt integration is off by default, only affects local PowerShell sessions spawned by Nori when explicitly enabled, never edits startup files, and can be turned off again at any time (see [CHANGELOG.en.md](CHANGELOG.en.md) and ADR-045).
 - **v0.3.1 font zoom & grid refit**: `Ctrl+=` increases the font size (`Ctrl+-` decreases, `Ctrl+0` resets); font changes immediately refit the terminal grid and sync the PTY size, so even the 8px floor fills the pane bottom.
 - **Reliable signed self-update with custom mirrors**: update requests explicitly attach the native OS TLS backend (Windows SChannel), fixing "no TLS backend is configured" failures. The About page accepts a custom GitHub mirror (`https://` prefix such as `https://ghproxy.net/`, a template containing `{url}`, or a full `latest.json` URL); manifests and assets are tried in order official → custom mirror → official Pages mirror, invalid addresses are rejected on save, and every source still has to pass Ed25519 manifest signature and SHA-256 verification.
@@ -86,13 +87,13 @@ Nori is an independent, open-source Windows terminal emulator written from scrat
 
 ## Download & Install (Windows x64)
 
-Get the latest packages (currently v0.4.0) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
+Get the latest packages (currently v0.4.1) from [GitHub Releases](https://github.com/tiramission/nori/releases/latest):
 
 | Package | Release asset | Stable alias | Recommended for |
 | --- | --- | --- | --- |
-| **Inno Setup installer** | `Nori-0.4.0-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
-| **Portable `.zip`** | `Nori-0.4.0-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
-| **MSIX package** | `Nori-0.4.0-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
+| **Inno Setup installer** | `Nori-0.4.1-setup.exe` | `Nori-setup.exe` | Daily use: per-user install to `%LOCALAPPDATA%\Programs\Nori`, Start Menu entry, Explorer right-click menu, silent upgrades. |
+| **Portable `.zip`** | `Nori-0.4.1-windows-x86_64.zip` | `Nori-portable.zip` | USB drive / zero-footprint: unzip anywhere and run `Nori.exe`. Config/logs stay in `data\` next to the exe. |
+| **MSIX package** | `Nori-0.4.1-windows-x86_64.msix` (+ `Nori.cer`) | `Nori.msix` | Sideloading with package identity and versioned updates. |
 
 ### Code signing disclosure (read before installing)
 
@@ -103,13 +104,13 @@ Nori is an open-source community release and **has not purchased a commercial EV
 
   ```powershell
   # Verify hash first (compare with SHA256SUMS.txt from the release page)
-  Get-FileHash .\Nori.cer, .\Nori-0.4.0-windows-x86_64.msix -Algorithm SHA256
+  Get-FileHash .\Nori.cer, .\Nori-0.4.1-windows-x86_64.msix -Algorithm SHA256
 
   # Explicit user action — trust the public cert for sideloading
   Import-Certificate -FilePath .\Nori.cer -CertStoreLocation Cert:\CurrentUser\TrustedPeople
 
   # Install the package (do not extract or overwrite its files manually)
-  Add-AppxPackage -Path .\Nori-0.4.0-windows-x86_64.msix
+  Add-AppxPackage -Path .\Nori-0.4.1-windows-x86_64.msix
   ```
 
 > **Upgrading from a `0.1.0` MSIX install?** `0.1.1` unifies the package identity to `io.github.tiramission.nori` (`0.1.0` used `io.github.tiramission.mytermnsh`). If you installed the `0.1.0` MSIX, remove it once with `Get-AppxPackage io.github.tiramission.mytermnsh | Remove-AppxPackage` before installing `0.2.0`. Your `%APPDATA%\Nori` settings are not deleted. Portable `.zip` and Inno `setup.exe` upgrades are unaffected.
@@ -182,7 +183,7 @@ nsh build
 
 # 2. Build Inno setup.exe + portable zip + signed MSIX in one reproducible script
 .\scripts\build-windows.ps1 `
-  -Version 0.4.0 -Build 1 `
+  -Version 0.4.1 -Build 1 `
   -OutDir C:\dev\nori\dist\windows `
   -PfxPath $env:USERPROFILE\.nsh-keys\msix\nori-dev.pfx `
   -CerPath $env:USERPROFILE\.nsh-keys\msix\nori.cer `
@@ -192,10 +193,10 @@ nsh build
 ### Run local end-to-end self-update tests
 
 ```powershell
-# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.4.0 packages (-Version010 0.1.11 -Version011 0.4.0) and runs 5 scenarios
+# Spins up a 127.0.0.1 HTTP server with 0.1.11 + locally built 0.4.1 packages (-Version010 0.1.11 -Version011 0.4.1) and runs 5 scenarios
 # (positive swap preserving data/, tampered zip SHA256 reject, forged Ed25519 sig reject,
 #  simulated swap failure rollback, primary-404 mirror fallback).
-pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.4.0
+pwsh -NoProfile -File .\scripts\test-update-e2e.ps1 -WorkDir C:\dev\nori-update-e2e -Version010 0.1.11 -Version011 0.4.1
 ```
 
 ## Repository layout
@@ -245,7 +246,7 @@ docs/                         ARCHITECTURE.md, DECISIONS.md (ADRs), screenshots/
 - **CI** (`.github/workflows/ci.yml`): PRs (only those targeting `main`, non-draft; new pushes cancel superseded runs) and pushes to `main` first run a lightweight `changes` job that classifies changed paths. Documentation/website-only changes (`*.md`, `docs/`, `website/`, issue/PR templates, etc.) skip Windows builds and only run the Ubuntu `docs` job (VitePress build + link check); code or workflow changes run `windows-rust` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, strict real-ConPTY tests with `NORI_REQUIRE_REAL_CONPTY=1`) and `windows-nsh` (installs pinned NSH 0.12.0 + `windows-linker` from official release archives with SHA-256 verification — never `install.ps1` or `nsh upgrade` — runs `nsh check` with 0 errors / 0 warnings, `nsh build`, and `nsh test App.test.tsx` on real ConPTY) in parallel. Each Windows job copies the tree to short path `C:\mt` before restoring layered caches keyed by a version-normalized dependency hash (`actions/cache` v6 on the Node 24 runtime); PRs only restore caches and never save them, so caches are written only by code runs on `main`, while `workflow_dispatch` forces all jobs. `release-cache.yml` separately warms the release runner cache on `main` pushes touching dependency/packaging/release workflow files or manual dispatch, removing the skipped job from PRs while tag-triggered Release runs still restore the `main` caches with identical keys. No Chinese package mirrors are used in GitHub Actions.
 - **Release** (`.github/workflows/release.yml`, tag `v*` or manual dispatch with a tag and optional `dry_run`): restores the NSH and release-runner caches from `main`, validates version parity across tag, `nsh.json` and `Cargo.toml`, builds Inno setup, portable zip (with `portable.flag`) and signed MSIX (plus `Nori.cer`), signs `latest.json` with the release Ed25519 key from GitHub Actions Secrets, writes `SHA256SUMS.txt` and Chinese-first release notes generated from `CHANGELOG.md` (with a collapsed English summary), publishes a non-draft release, and triggers Pages redeployment.
 
-## Honest limitations in v0.4.0
+## Honest limitations in v0.4.1
 
 - **SSH Phase 1 depends on the system OpenSSH client**: Nori neither embeds an SSH stack nor bundles `ssh.exe`; enable "OpenSSH Client" in Windows Settings → Apps → Optional features (included since Windows 10 1809). Authentication, host-key checks, 2FA and ProxyJump are handled by OpenSSH and `~/.ssh/config`; Nori stores only host records and launch arguments. SFTP browsing, port-forwarding UI, built-in key generation and a dedicated SSH status bar are not part of Phase 1. On the local pipe-fallback host (`condrv` unavailable) `ssh.exe` does not allocate a pseudo-terminal; real ConPTY hosts are unaffected.
 - **Custom theme scope**: only top-level `*.json` files in `themes/` next to config are watched (not recursive), polled every 1.8s, so saved edits apply within roughly 2 seconds; the theme format covers Nori palette fields, not layouts, fonts or icons.

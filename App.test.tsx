@@ -1150,14 +1150,28 @@ test("Lucide icons replace character stand-ins and FontPicker selects installed 
   await bridge(app, "setViewMode", { mode: "terminal" });
   await app.wait(200);
 
-  // 1) Window and pane icon buttons contain no character stand-ins as text.
-  for (const id of ["win-min", "win-max", "win-close", "new-tab-menu-btn"]) {
-    expect(app.texts(`id:${id}`).join("").trim()).toBe("");
+  // 1) Window, title-bar and pane icon buttons contain no visible text or character stand-ins.
+  for (const id of [
+    "win-min",
+    "win-max",
+    "win-close",
+    "new-tab-btn",
+    "new-tab-menu-btn",
+    "toolbar-sidebar",
+    "toolbar-split",
+    "toolbar-palette",
+    "toolbar-search",
+    "toolbar-settings",
+    "toolbar-about",
+  ]) {
+    if (app.shows(`id:${id}`)) {
+      expect(app.texts(`id:${id}`).join("").trim()).toBe("");
+    }
   }
-  const newTabTxt = app.texts("id:new-tab-btn").join("");
-  expect(newTabTxt).toContain("新建");
-  expect(newTabTxt).not.toContain("+");
-  expect(newTabTxt).not.toContain("＋");
+  if (app.shows("id:sidebar")) {
+    const sidebarTxt = app.texts("id:sidebar").join(" ");
+    expect(sidebarTxt).not.toContain("标签与分屏");
+  }
   const paneId = activeTabOf(s0).activePaneId as string;
   for (const prefix of ["pane-split-right", "pane-split-down", "pane-menu", "pane-close"]) {
     expect(app.shows(`id:${prefix}-${paneId}`)).toBe(true);

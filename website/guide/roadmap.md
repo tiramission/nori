@@ -127,6 +127,12 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **官网重设计与实机截图刷新**：首页重做为居中 Hero、粘性分类+大图展示、hairline 特性网格、下载 shelf、快捷键与开始使用区，完整适配中英文/浅色深色/移动端；`NativeShot.test.tsx` 重新生成 14 张 v0.4.0 实机截图（新增状态栏速调菜单与 Shell 集成设置卡），官网同步 14 张与新的 `og-image.png`；`features` / `configuration` / `shell-integration` 指南中英文同步。
 - **验证**：Rust `cargo test` 107 passed / 1 ignored、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed、`NativeShot.test.tsx` 8 passed；官网构建与链接检查通过（24 页面 / 1048 属性 / 562 内部目标），并在真实浏览器验证桌面、移动端与浅/深色；决策见 ADR-045。
 
+## v0.4.1 — 标题栏纯图标与侧栏降噪（2027-01-02）
+
+- **标题栏纯图标化**：移除「Nori」品牌文字与动作文字标签，保留 20px 品牌图标、标签条与窗口控制按钮；新建标签改为 `+` / `▾` 无边框图标组；侧栏、分屏、命令、搜索、设置、关于改为 30×28 纯图标按钮（保留 tooltip 与无障碍标签），活动态使用柔和强调底色。
+- **侧栏降噪**：宽度 `232px → 208px`，移除「工作区」「标签与分屏」标题与卡片边框；标签 32px / 分屏 26px 单行列表，SSH 主机 30px 单行显示，单分组隐藏分组标题；完整路径、标题与 SSH 目标移入 tooltip。决策见 ADR-046。
+- **验证**：`nsh check`、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx` 3 passed、`NativeShot.test.tsx` 8 passed（14 张实机截图重新生成并同步官网）；官网构建与链接检查通过（24 页面 / 1052 属性 / 562 内部目标）。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。
