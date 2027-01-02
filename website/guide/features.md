@@ -1,5 +1,11 @@
 # 功能指南
 
+## PowerShell 提示符集成修复（v0.4.3）
+
+- **提示符渲染与输入完整性：** `nori-powershell.ps1` 的 `prompt` 改为返回含 `133;A`、原 prompt 文本与 `133;B` 的完整字符串交由 PSReadLine 渲染，不再直接写 `[Console]::Out` 并返回空串；Enter 钩子基于 `Parser.ParseInput` 的 `IncompleteInput` 仅在非空且完整输入提交后发送 `133;C`，多行未完成输入（如 `if ($true) {`、未闭合字符串、尾随 `|`）不会提前标记，空 Enter 与提示符重绘也不会重复发送 `133;D`。
+- **退出码准确且保留自定义 Enter：** 仅提交过命令后的下一次提示符才发送 `133;D;exit=<退出码>`；通过 `$LASTEXITCODE` / `$Error[0]` 快照区分失败 cmdlet（报 `1`）与真实原生命令退出码，上一条原生命令的旧退出码不再污染后续失败 cmdlet。仅当 Enter 仍绑定默认 `AcceptLine` 时才安装钩子，用户自定义 Enter 绑定保持不变（兼容 PSReadLine 2.0/2.4）。
+- **默认策略可用且不修改启动文件：** 启动参数改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，在默认 `Restricted` 执行策略下也能加载且不修改执行策略；PSReadLine 优先从 PowerShell 内置模块目录加载，避免 PowerShell 7 污染的 `PSModulePath` 影响 Windows PowerShell 5.1。仍然默认关闭、显式开启，且绝不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`（#74）。
+
 ## 侧栏入口、菜单高亮与截图重设计（v0.4.2）
 
 - **侧栏开关移到标题栏最左侧：** 主窗口宽度 ≥ 860px 时，标题栏最左侧是侧栏开关（Lucide `panel-left` 图标，活动态柔和强调底色，悬停提示「显示/隐藏工作区侧栏（Ctrl+Shift+B）」），紧邻 20px Nori 品牌图标、位于标签条之前；侧栏内部重复的顶部标题行与收起按钮已移除，侧栏从顶部直接开始显示标签/分屏与远程主机列表。`Ctrl+Shift+B`、`sidebarVisible` 持久化与自动隐藏规则（设置/关于页、窄窗口、Quake）保持不变。

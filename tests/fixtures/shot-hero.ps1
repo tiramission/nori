@@ -21,7 +21,7 @@ L ('   ' + (C $amber 'M') + '  ' + (C $soft 'src/Sidebar.tsx'))
 L ('   ' + (C $amber 'M') + '  ' + (C $soft 'src/ui.tsx'))
 L ''
 L '  PS C:\dev\nori> cargo test --manifest-path ext/nori-native/Cargo.toml'
-L ('      ' + (C $accent 'Compiling') + ' nori-native v0.4.2 (C:\dev\nori\ext\nori-native)')
+L ('      ' + (C $accent 'Compiling') + ' nori-native v0.4.3 (C:\dev\nori\ext\nori-native)')
 L ('       ' + (C $green 'Finished') + ' `test` profile [unoptimized + debuginfo] target(s) in 3.42s')
 L ('        ' + (C $muted 'Running') + ' unittests src\lib.rs (target\debug\deps\nori_native-3f7a2c1d.exe)')
 L ''
@@ -32,10 +32,10 @@ L ('  test surface::tests::renders_box_drawing_centerline ... ' + (C $green 'ok'
 L ('  test config::tests::recovers_corrupt_config ... ' + (C $green 'ok'))
 L ('  test updater::tests::verifies_ed25519_manifest ... ' + (C $green 'ok'))
 L ''
-L ('  ' + (C $green 'test result: ok.') + ' 107 passed; 0 failed; 1 ignored; finished in 3.81s')
+L ('  ' + (C $green 'test result: ok.') + ' 108 passed; 0 failed; 1 ignored; finished in 3.81s')
 L ''
 L '  PS C:\dev\nori> cargo clippy --manifest-path ext\nori-native\Cargo.toml --all-targets'
-L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.2')
+L ('      ' + (C $accent 'Checking') + ' nori-native v0.4.3')
 L ('       ' + (C $green 'Finished') + ' `dev` profile [unoptimized + debuginfo] target(s) in 0.84s')
 L ''
 L '  PS C:\dev\nori> nsh check'

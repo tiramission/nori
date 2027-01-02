@@ -7,13 +7,22 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.3] - 2027-01-02
+
+> This release fixes defects in the PowerShell prompt integration script and loading path: prompts are rendered by PSReadLine again, command start is emitted only for complete input, exit codes are no longer polluted by a stale `$LASTEXITCODE`, and the integration works under the default `Restricted` execution policy (#74).
 
 ### Fixed
 - **PowerShell prompt integration script fixes (#74)**: `nori-powershell.ps1` now returns a complete prompt string containing `133;A`, the original prompt text and `133;B` for PSReadLine to render instead of writing directly to `[Console]::Out` and returning an empty string. The Enter hook is installed only on the default `AcceptLine` binding (compatible with PSReadLine 2.0/2.4, leaving custom Enter bindings untouched), uses `Parser.ParseInput`'s `IncompleteInput` flag to emit `133;C` only for non-empty, complete input, and snapshots `$LASTEXITCODE` / `$Error[0]` before execution. `133;D;exit=<code>` is emitted only on the next prompt after a submitted command, so empty Enter or redraws never duplicate D, and failed cmdlets are no longer misreported with a stale `$LASTEXITCODE` from an earlier native command. The startup command now uses `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<script>') } catch { }`, which loads the script under the default `Restricted` execution policy without changing the policy; PSReadLine loading prefers `$PSHOME\Modules\PSReadLine` or the Windows PowerShell built-in module directory to avoid a `PSModulePath` polluted by PowerShell 7. Rust adds script assertions plus execution regressions for PowerShell 5.1 (`-ExecutionPolicy Restricted`) and PowerShell 7.
+
 ### Docs
-- Synchronized the website Shell Integration, Configuration and Features guides (Chinese and English), `docs/ARCHITECTURE` and ADR-048.
+- Synchronized the website Shell Integration, Configuration, Features and Roadmap guides (Chinese and English), `README` / `README.en`, `CONTRIBUTING` / `CONTRIBUTING.en`, `docs/ARCHITECTURE` and ADR-048.
 - Regenerated the Settings Shell integration capture `14-shell-integration.png` (showing the new explicit startup command) and synced it to `website/public/screenshots/`.
+
+### Tests & verification
+- Rust `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass: **108 passed / 0 failed / 1 ignored** (adds PowerShell 5.1 `-ExecutionPolicy Restricted` and PowerShell 7 regressions for script loading, prompt A/B/D marks, multiline completeness and custom Enter bindings).
+- `nsh check` and `nsh build` pass; `App.test.tsx` **20 passed**; `NativeShot.test.tsx --target windows --headless` **8 passed** (only the Settings `14-shell-integration.png` capture changed and was synced to the website).
+- Website `npm --prefix website run build` and `node scripts/check-links.mjs` pass (24 HTML pages, 1060 href/src attributes, 562 internal targets).
+- All required CI checks pass (`windows-rust` strict real ConPTY, `windows-nsh-check`, `windows-nsh-test` real ConPTY UI suite and `docs`); local `condrv` is unavailable, so local `App.test.tsx` uses pipe fallback.
 
 ## [0.4.2] - 2027-01-02
 
