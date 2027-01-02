@@ -147,6 +147,12 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **加载与兼容**：启动参数改为 `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<脚本>') } catch { }`，兼容默认 `Restricted` 执行策略且不修改执行策略；PSReadLine 优先从内置模块目录加载，避免 PowerShell 7 污染的 `PSModulePath`。仍不读写 `$PROFILE`、`Microsoft.PowerShell_profile.ps1` 或注册表 `AutoRun`，默认关闭且需显式开启；决策见 ADR-048。
 - **验证**：Rust `cargo test` 108 passed / 1 ignored（新增 PowerShell 5.1 Restricted 与 PowerShell 7 回归）、`App.test.tsx` 20 passed、`NativeShot.test.tsx` 8 passed（`14-shell-integration.png` 更新并同步官网）；`nsh check`、`nsh build` 与官网构建/链接检查通过，CI 真实 ConPTY 套件通过。
 
+## v0.4.4 — MSIX Windows 11 新式文件夹右键菜单（2027-01-02）
+
+- **MSIX 新式右键菜单（#78）**：新增独立 Rust COM 扩展 `ext/nori-context-menu`（`NoriContextMenu.dll`，`IExplorerCommand` + `IObjectWithSite`，STA），通过 MSIX 应用清单的 `windows.comServer` 与 `windows.fileExplorerContextMenus` 注册 `Directory` 与 `Directory\Background`；菜单项「在此处打开 Nori」以 `Nori.exe --cwd "<目录>"` 打开目标目录，DLL 内嵌 MSIX 身份清单资源。
+- **打包与验证**：`build-windows.ps1` 在生成未签名 MSIX 后注入 DLL 与清单扩展、重打包并用 `signtool` 签名；`verify-local-packages.ps1` 校验 DLL、扩展节点与内嵌身份清单。本机完成打包签名与结构校验，实机安装受自签名证书信任/开发者模式限制待验。
+- **HKCU 隔离**：MSIX 下设置页开关固定禁用、命令面板隐藏 HKCU 项、原生 `set_explorer_menu()` 拒绝写入；Inno 与便携版保持原行为。
+
 ## 0.2.x issue 与 PR 流程
 
 - 每个版本使用 GitHub milestone 管理，里程碑内设 `[Tracking]` issue；功能/修复按模板创建 issue，并打上 `p0` / `p1` / `p2` 与领域标签。

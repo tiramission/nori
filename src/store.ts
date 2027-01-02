@@ -1813,6 +1813,10 @@ export function exportCurrentBuffer(sessionId?: number): void {
 }
 
 export function toggleExplorerMenu(): void {
+  if (Term.isMsix()) {
+    showToast("MSIX 包已通过应用清单提供 Windows 11 右键菜单，无需注册表开关", "info");
+    return;
+  }
   if (configState().portable) {
     showToast("便携模式下不写入注册表（保持纯绿色）", "warning");
     return;
@@ -2083,8 +2087,10 @@ export function commandItems(): CommandItem[] {
     { id: "toggle-sidebar", title: "切换工作区侧栏", subtitle: "显示或隐藏标签/分屏树与远程主机侧栏", keywords: "sidebar panel workspace 侧栏 导航 标签 分屏", shortcut: shortcutDisplay(kb.toggleSidebar), group: "视图" },
     { id: "ssh-quick-connect", title: "SSH 快速连接", subtitle: "输入 user@host[:port] 并通过系统 OpenSSH 一键连接", keywords: "ssh remote connect quick 远程 连接 主机", group: "SSH 远程" },
     { id: "ssh-manage-hosts", title: "管理 SSH 主机", subtitle: "在设置中添加主机、导入 ~/.ssh/config 或查看公钥", keywords: "ssh hosts config settings 远程 主机 管理 导入", group: "SSH 远程" },
-    { id: "explorer-menu-toggle", title: "切换资源管理器右键菜单", subtitle: "在 HKCU 下注册或移除“在此处打开 Nori”（便携模式不可用）", keywords: "context menu explorer 右键 资源管理器", group: "系统" },
   ];
+  if (!Term.isMsix()) {
+    items.push({ id: "explorer-menu-toggle", title: "切换资源管理器右键菜单", subtitle: "在 HKCU 下注册或移除“在此处打开 Nori”（便携模式不可用）", keywords: "context menu explorer 右键 资源管理器", group: "系统" });
+  }
   for (const p of allPalettes()) {
     items.push({
       id: `theme:${p.id}`,
@@ -2817,7 +2823,7 @@ export function initStoreOnce(): void {
     showToast("配置文件格式无效，已备份原文件并恢复默认设置", "warning");
   }
   try {
-    explorerMenu.set(!configState().portable && Term.explorerMenuEnabled());
+    explorerMenu.set(!configState().portable && !Term.isMsix() && Term.explorerMenuEnabled());
   } catch {
     explorerMenu.set(false);
   }

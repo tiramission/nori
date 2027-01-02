@@ -1,5 +1,10 @@
 # 功能指南
 
+## MSIX Windows 11 新式文件夹右键菜单
+
+- **新式文件夹右键菜单（#78）：** MSIX 包内置独立 COM 扩展 `NoriContextMenu.dll`（`IExplorerCommand` + `IObjectWithSite`），通过 `AppxManifest.xml` 的 `windows.comServer` 与 `windows.fileExplorerContextMenus` 声明 `Directory` 与 `Directory\Background`；在 Windows 11 资源管理器右键菜单（含「显示更多选项」）中显示 **在此处打开 Nori**，以 `Nori.exe --cwd "<目录>"` 打开目标文件夹，参数正确转义空格、引号与尾部反斜杠。
+- **零注册表写入：** MSIX 渠道不写 `HKCU\Software\Classes\...`，设置页「Windows 集成」卡片显示由应用清单提供（开关固定选中且禁用），命令面板不列出 HKCU 右键菜单项；Inno 安装版与便携版标准模式仍使用原有 HKCU 注册表菜单。Windows 10 不支持新式菜单，需要右键菜单时请使用 Inno 安装版。
+
 ## PowerShell 提示符集成修复（v0.4.3）
 
 - **提示符渲染与输入完整性：** `nori-powershell.ps1` 的 `prompt` 改为返回含 `133;A`、原 prompt 文本与 `133;B` 的完整字符串交由 PSReadLine 渲染，不再直接写 `[Console]::Out` 并返回空串；Enter 钩子基于 `Parser.ParseInput` 的 `IncompleteInput` 仅在非空且完整输入提交后发送 `133;C`，多行未完成输入（如 `if ($true) {`、未闭合字符串、尾随 `|`）不会提前标记，空 Enter 与提示符重绘也不会重复发送 `133;D`。
@@ -129,7 +134,7 @@ Nori 用**二叉分屏树**（`leaf` 持有 `sessionId` + `paneId`，`split` 持
 - 向右分屏 / 向下分屏 / 关闭面板
 - 切换配色主题（全部 8 套内置主题）
 - 打开设置 / 打开关于与更新页
-- 开关资源管理器右键菜单（标准模式）
+- 开关资源管理器右键菜单（标准模式；MSIX 由应用清单提供，不显示此项）
 - 导出回滚缓冲 / 复制诊断信息
 - 检查更新
 

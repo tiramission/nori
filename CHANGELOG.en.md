@@ -7,6 +7,17 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Windows 11 modern folder context menu for the MSIX channel (#78)**: adds the standalone Rust COM extension `ext/nori-context-menu` (`NoriContextMenu.dll`, implementing `IExplorerCommand` + `IObjectWithSite`, CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`, STA) for `Directory` and `Directory\Background`. The entry is "在此处打开 Nori" and launches `Nori.exe --cwd "<folder>"` after resolving the target folder; the DLL embeds `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">` as a PE identity manifest resource.
+- **MSIX packaging injection and identity verification**: `scripts/build-windows.ps1` now builds an unsigned MSIX, unpacks it with `makeappx`, injects `NoriContextMenu.dll` plus the `windows.comServer` (`SurrogateServer`) and `windows.fileExplorerContextMenus` extensions, removes `AppxBlockMap.xml`, repacks and signs with `signtool`; the build verifies the embedded identity matches `nsh.json`. `scripts/verify-local-packages.ps1` checks the DLL, extension nodes and `mt.exe`-extracted embedded identity manifest.
+- **HKCU registry channel disabled in MSIX**: the MSIX Settings "Windows integration" card shows the manifest-provided state with the toggle checked and disabled, the command palette omits the HKCU context-menu entry, and both `toggleExplorerMenu()` and native `set_explorer_menu()` refuse registry writes; Inno and portable behavior is unchanged.
+
+### Tests & verification
+- `ext/nori-context-menu`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` **4 passed**; `ext/nori-native`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` **108 passed / 0 failed / 1 ignored**; `nsh check` passes and `App.test.tsx` **20 passed**.
+- Local `build-windows.ps1` (including Inno compilation) produced and signed all three installers, with `Nori-0.4.3-windows-x86_64.msix` at 92 files; `verify-local-packages.ps1` **9/9 passed** (MSIX extension nodes, CLSID and DLL embedded identity manifest, plus updating the portable WM_CLOSE check to the current tray behavior: closing the main window hides to the tray while the process stays alive). Local `Add-AppxPackage` installation was not run due to self-signed certificate trust/developer-mode restrictions.
+
 ## [0.4.3] - 2027-01-02
 
 > This release fixes defects in the PowerShell prompt integration script and loading path: prompts are rendered by PSReadLine again, command start is emitted only for complete input, exit codes are no longer polluted by a stale `$LASTEXITCODE`, and the integration works under the default `Restricted` execution policy (#74).

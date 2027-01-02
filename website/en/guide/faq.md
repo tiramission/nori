@@ -45,7 +45,7 @@ When the main window is at least 860px wide, the workspace sidebar is shown by d
 
 ### How do I open Nori from Windows File Explorer?
 
-If you installed via the Inno Setup installer, right-click any folder in Explorer (or inside an open folder's background) and choose **Open in Nori**. If you use Portable Mode or turned off registry integration, enable **Windows 资源管理器右键菜单 (Explorer context menu)** in **Settings** — Standard mode writes only `HKCU` keys and never requires admin elevation. Portable mode intentionally never touches the registry.
+If you installed via the Inno Setup installer, right-click any folder in Explorer (or inside an open folder's background) and choose **Open in Nori**. With the MSIX package on Windows 11, **Open in Nori** is provided by the bundled `NoriContextMenu.dll` and the package manifest in the Explorer right-click menu (including "Show more options"), with no HKCU toggle; use the Inno installer on Windows 10. If you use Portable Mode or turned off registry integration, enable **Windows 资源管理器右键菜单 (Explorer context menu)** in **Settings** — Standard mode writes only `HKCU` keys and never requires admin elevation. Portable mode intentionally never touches the registry.
 
 ### Where are logs and how do I report a bug?
 

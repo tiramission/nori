@@ -2015,13 +2015,13 @@ export function SettingsView() {
                   </View>
                 </SectionCard>
 
-                <SectionCard title="Windows 集成" subtitle="绿色便携模式绝不修改注册表；安装版默认可配置资源管理器右键菜单">
+                <SectionCard title="Windows 集成" subtitle={Term.isMsix() ? "MSIX 包通过应用清单提供 Windows 11 新式文件夹右键菜单，不写入注册表" : "绿色便携模式绝不修改注册表；安装版默认可配置资源管理器右键菜单"}>
                   <ToggleRow
                     label="资源管理器右键“在此处打开 Nori”"
-                    desc={Term.isPortable() ? "便携模式下固定关闭（不写入 HKCU）" : "写入 HKCU\\Software\\Classes\\Directory\\shell\\Nori（无需管理员）"}
-                    value={explorerMenu()}
+                    desc={Term.isMsix() ? "已随 MSIX 包提供（右键文件夹或文件夹空白处）" : Term.isPortable() ? "便携模式下固定关闭（不写入 HKCU）" : "写入 HKCU\\Software\\Classes\\Directory\\shell\\Nori（无需管理员）"}
+                    value={Term.isMsix() ? true : explorerMenu()}
                     testId="toggle-explorer-menu"
-                    disabled={Term.isPortable()}
+                    disabled={Term.isMsix() || Term.isPortable()}
                     onToggle={() => toggleExplorerMenu()}
                   />
                 </SectionCard>

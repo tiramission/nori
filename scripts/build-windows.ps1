@@ -39,6 +39,122 @@ $ProgressPreference = "SilentlyContinue"
 
 function InnoEsc([string]$s) { return ($s.Replace("'", "''")).Replace("{", "{{") }
 
+function Find-WindowsSdkTool {
+  param([string]$Name)
+  $cmd = Get-Command "$Name.exe" -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $sdkBinRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+  if (Test-Path -LiteralPath $sdkBinRoot) {
+    $sdkBins = Get-ChildItem -LiteralPath $sdkBinRoot -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending
+    foreach ($d in $sdkBins) {
+      foreach ($arch in @("x64", "x86")) {
+        $cand = Join-Path $d.FullName "$arch\$Name.exe"
+        if (Test-Path -LiteralPath $cand) { return $cand }
+      }
+    }
+  }
+  throw "$Name.exe not found; install the Windows SDK"
+}
+
+function Build-NoriContextMenuDll {
+  param([string]$RepoRoot, [string]$OutDir)
+  $crate = Join-Path $RepoRoot "ext\nori-context-menu"
+  $cargoToml = Join-Path $crate "Cargo.toml"
+  if (-not (Test-Path -LiteralPath $cargoToml)) { throw "Context menu crate missing: $cargoToml" }
+  $cargo = Get-Command "cargo.exe" -ErrorAction SilentlyContinue
+  if (-not $cargo) { throw "cargo.exe not found; install Rust to build NoriContextMenu.dll" }
+  Write-Host "=== Building NoriContextMenu.dll ==="
+  & $cargo.Source build --manifest-path $cargoToml --release | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw "cargo build for nori-context-menu failed with exit code $LASTEXITCODE" }
+  $dll = Join-Path $crate "target\release\nori_context_menu.dll"
+  if (-not (Test-Path -LiteralPath $dll)) { throw "Context menu DLL missing: $dll" }
+  return $dll
+}
+
+function Add-NoriMsixContextMenuExtensions {
+  param(
+    [string]$ManifestPath,
+    [string]$Clsid,
+    [string]$PackageName,
+    [string]$Publisher,
+    [string]$ApplicationId
+  )
+  [xml]$doc = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8
+  $root = $doc.DocumentElement
+  $identity = $doc.Package.Identity
+  if ([string]$identity.Name -ne $PackageName -or [string]$identity.Publisher -ne $Publisher) {
+    throw "MSIX identity mismatch: manifest=$($identity.Name) / $($identity.Publisher), expected=$PackageName / $Publisher"
+  }
+  $app = @($doc.Package.Applications.Application) | Where-Object { [string]$_.Id -eq $ApplicationId } | Select-Object -First 1
+  if (-not $app) { throw "MSIX Application Id '$ApplicationId' not found in $ManifestPath" }
+
+  $ns = @{
+    com = "http://schemas.microsoft.com/appx/manifest/com/windows10"
+    desktop4 = "http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+    desktop5 = "http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  }
+  foreach ($prefix in $ns.Keys) {
+    if (-not $root.GetAttribute("xmlns:$prefix")) {
+      $attr = $doc.CreateAttribute("xmlns", $prefix, "http://www.w3.org/2000/xmlns/")
+      $attr.Value = $ns[$prefix]
+      [void]$root.Attributes.Append($attr)
+    }
+  }
+  $ignorable = @(([string]$root.GetAttribute("IgnorableNamespaces")) -split '\s+' | Where-Object { $_ })
+  foreach ($token in @("com", "desktop4", "desktop5")) {
+    if ($ignorable -notcontains $token) { $ignorable += $token }
+  }
+  if ($ignorable -notcontains "uap") { $ignorable = @("uap") + $ignorable }
+  if ($ignorable -notcontains "rescap") { $ignorable += "rescap" }
+  $root.SetAttribute("IgnorableNamespaces", ($ignorable -join ' '))
+
+  $foundationNs = $root.NamespaceURI
+  $exts = @($app.ChildNodes) | Where-Object { $_.LocalName -eq "Extensions" -and $_.NamespaceURI -eq $foundationNs } | Select-Object -First 1
+  if (-not $exts) {
+    $exts = $doc.CreateElement("Extensions", $foundationNs)
+    [void]$app.AppendChild($exts)
+  }
+  foreach ($child in @($exts.ChildNodes)) {
+    $category = [string]$child.GetAttribute("Category")
+    if ($category -in @("windows.comServer", "windows.fileExplorerContextMenus")) { [void]$exts.RemoveChild($child) }
+  }
+
+  $comExt = $doc.CreateElement("com", "Extension", $ns.com)
+  $comExt.SetAttribute("Category", "windows.comServer")
+  $comServer = $doc.CreateElement("com", "ComServer", $ns.com)
+  $surrogate = $doc.CreateElement("com", "SurrogateServer", $ns.com)
+  $surrogate.SetAttribute("DisplayName", "Nori Context Menu")
+  $cls = $doc.CreateElement("com", "Class", $ns.com)
+  $cls.SetAttribute("Id", $Clsid)
+  $cls.SetAttribute("Path", "NoriContextMenu.dll")
+  $cls.SetAttribute("ThreadingModel", "STA")
+  [void]$surrogate.AppendChild($cls)
+  [void]$comServer.AppendChild($surrogate)
+  [void]$comExt.AppendChild($comServer)
+  [void]$exts.AppendChild($comExt)
+
+  $d4 = $doc.CreateElement("desktop4", "Extension", $ns.desktop4)
+  $d4.SetAttribute("Category", "windows.fileExplorerContextMenus")
+  $menus = $doc.CreateElement("desktop4", "FileExplorerContextMenus", $ns.desktop4)
+  foreach ($type in @("Directory", "Directory\Background")) {
+    $item = $doc.CreateElement("desktop5", "ItemType", $ns.desktop5)
+    $item.SetAttribute("Type", $type)
+    $verb = $doc.CreateElement("desktop5", "Verb", $ns.desktop5)
+    $verb.SetAttribute("Id", (($type -replace '\\', '') + "OpenInNori"))
+    $verb.SetAttribute("Clsid", $Clsid)
+    [void]$item.AppendChild($verb)
+    [void]$menus.AppendChild($item)
+  }
+  [void]$d4.AppendChild($menus)
+  [void]$exts.AppendChild($d4)
+
+  $settings = [System.Xml.XmlWriterSettings]::new()
+  $settings.Encoding = [System.Text.UTF8Encoding]::new($false)
+  $settings.Indent = $true
+  $writer = [System.Xml.XmlWriter]::Create($ManifestPath, $settings)
+  try { $doc.Save($writer) } finally { $writer.Close() }
+}
+
 function Build-InnoScriptText {
   param(
     [string]$AppDir, [string]$ExeName, [string]$Product, [string]$Version,
@@ -254,50 +370,61 @@ try {
   }
 
   if (-not $OnlyPortable -and -not $SkipMsix) {
-    Write-Output "=== nsh package --target windows --format msix ==="
-    # NSH invokes bare `signtool` for --format msix --sign; ensure Windows SDK x64 bin dir is on process-local PATH.
-    $oldPath = $env:PATH
-    try {
-      $hasSignTool = $false
-      if (Get-Command signtool.exe -ErrorAction SilentlyContinue) { $hasSignTool = $true }
-      if (-not $hasSignTool) {
-        $sdkBinRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
-        $sdkBins = @()
-        if (Test-Path -LiteralPath $sdkBinRoot) {
-          $sdkBins = Get-ChildItem -LiteralPath $sdkBinRoot -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending
-        }
-        $foundDir = $null
-        foreach ($d in $sdkBins) {
-          $cand = Join-Path $d.FullName "x64\signtool.exe"
-          if (Test-Path -LiteralPath $cand) { $foundDir = Split-Path -Parent $cand; break }
-        }
-        if ($foundDir) { $env:PATH = "$foundDir;$env:PATH" }
-      }
-      $stageMsix = Join-Path $OutDir "_stage_msix"
-    New-Item -ItemType Directory -Force -Path $stageMsix | Out-Null
-    $msixArgs = @("package", "--target", "windows", "--format", "msix", "--app-version", $Version, "--build", "$Build", "--id", $AppId, "--icon", (Join-Path $RepoRoot "assets\icon.svg"), "-o", $stageMsix)
-    if ($PfxPath) {
-      if (-not (Test-Path -LiteralPath $PfxPath)) { throw "MSIX signing certificate not found: $PfxPath" }
-      $msixArgs += @("--sign", (Resolve-Path -LiteralPath $PfxPath).Path)
+    Write-Output "=== Building context menu DLL and MSIX package ==="
+    $contextDll = Build-NoriContextMenuDll -RepoRoot $RepoRoot -OutDir $OutDir
+    $makeappx = Find-WindowsSdkTool "makeappx"
+    $signtool = Find-WindowsSdkTool "signtool"
+
+    $msixPackageName = if ($nshJson.windows.identityName) { [string]$nshJson.windows.identityName } else { $AppId }
+    $msixPublisher = if ($nshJson.windows.publisher) { [string]$nshJson.windows.publisher } else { "CN=Nori" }
+    $msixApplicationId = "App"
+    [xml]$embeddedManifest = Get-Content -LiteralPath (Join-Path $RepoRoot "ext\nori-context-menu\nori-context-menu.manifest") -Raw -Encoding UTF8
+    $embeddedMsix = $embeddedManifest.SelectSingleNode("//*[local-name()='msix']")
+    if (-not $embeddedMsix) { throw "NoriContextMenu.dll identity manifest is missing <msix>" }
+    if ([string]$embeddedMsix.GetAttribute("publisher") -ne $msixPublisher -or
+        [string]$embeddedMsix.GetAttribute("packageName") -ne $msixPackageName -or
+        [string]$embeddedMsix.GetAttribute("applicationId") -ne $msixApplicationId) {
+      throw "ext/nori-context-menu/nori-context-menu.manifest is out of sync with nsh.json MSIX identity ($msixPublisher / $msixPackageName / $msixApplicationId)"
     }
+
+    $stageMsix = Join-Path $OutDir "_stage_msix"
+    if (Test-Path -LiteralPath $stageMsix) { Remove-Item -LiteralPath $stageMsix -Recurse -Force -Confirm:$false }
+    New-Item -ItemType Directory -Force -Path $stageMsix | Out-Null
+    Write-Output "=== nsh package --target windows --format msix ==="
+    $msixArgs = @("package", "--target", "windows", "--format", "msix", "--app-version", $Version, "--build", "$Build", "--id", $AppId, "--icon", (Join-Path $RepoRoot "assets\icon.svg"), "-o", $stageMsix)
+    if ($PfxPath -and -not (Test-Path -LiteralPath $PfxPath)) { throw "MSIX signing certificate not found: $PfxPath" }
     $envMsixPwd = $MsixPassword
     if (-not $envMsixPwd -and $env:NSH_WINDOWS_CERT_PASSWORD) { $envMsixPwd = $env:NSH_WINDOWS_CERT_PASSWORD }
-    $oldPwd = $env:NSH_WINDOWS_CERT_PASSWORD
-    try {
-      if ($envMsixPwd) { $env:NSH_WINDOWS_CERT_PASSWORD = $envMsixPwd }
-      & $nshExe @msixArgs
-      if ($LASTEXITCODE -ne 0) { throw "nsh package --format msix failed with exit code $LASTEXITCODE" }
-    } finally {
-      $env:NSH_WINDOWS_CERT_PASSWORD = $oldPwd
-    }
+    & $nshExe @msixArgs
+    if ($LASTEXITCODE -ne 0) { throw "nsh package --format msix failed with exit code $LASTEXITCODE" }
     $msixBuilt = Join-Path $stageMsix "$Product.msix"
     if (-not (Test-Path -LiteralPath $msixBuilt)) {
       $anyMsix = Get-ChildItem -LiteralPath $stageMsix -Filter "*.msix" -File -ErrorAction SilentlyContinue | Select-Object -First 1
       if ($anyMsix) { $msixBuilt = $anyMsix.FullName }
     }
     if (-not (Test-Path -LiteralPath $msixBuilt)) { throw "MSIX package missing in $stageMsix" }
+
+    Write-Output "=== Injecting Windows 11 context menu into MSIX ==="
+    $stageMsixUnpack = Join-Path $OutDir "_stage_msix_unpack"
+    if (Test-Path -LiteralPath $stageMsixUnpack) { Remove-Item -LiteralPath $stageMsixUnpack -Recurse -Force -Confirm:$false }
+    & $makeappx unpack /p $msixBuilt /d $stageMsixUnpack /o
+    if ($LASTEXITCODE -ne 0) { throw "makeappx unpack failed with exit code $LASTEXITCODE" }
+    Copy-Item -LiteralPath $contextDll -Destination (Join-Path $stageMsixUnpack "NoriContextMenu.dll") -Force
+    Add-NoriMsixContextMenuExtensions -ManifestPath (Join-Path $stageMsixUnpack "AppxManifest.xml") -Clsid "7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71" -PackageName $msixPackageName -Publisher $msixPublisher -ApplicationId $msixApplicationId
+    $blockMap = Join-Path $stageMsixUnpack "AppxBlockMap.xml"
+    if (Test-Path -LiteralPath $blockMap) { Remove-Item -LiteralPath $blockMap -Force -Confirm:$false }
+
     $msixOut = Join-Path $OutDir "$Product-$Version-windows-x86_64.msix"
-    Copy-Item -LiteralPath $msixBuilt -Destination $msixOut -Force
+    if (Test-Path -LiteralPath $msixOut) { Remove-Item -LiteralPath $msixOut -Force -Confirm:$false }
+    & $makeappx pack /d $stageMsixUnpack /p $msixOut /o
+    if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITCODE" }
+    if ($PfxPath) {
+      $signArgs = @("sign", "/fd", "SHA256", "/f", (Resolve-Path -LiteralPath $PfxPath).Path)
+      if ($envMsixPwd) { $signArgs += @("/p", $envMsixPwd) }
+      $signArgs += $msixOut
+      & $signtool @signArgs
+      if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
+    }
     Copy-Item -LiteralPath $msixOut -Destination (Join-Path $OutDir "$Product.msix") -Force
 
     $cerOut = Join-Path $OutDir "Nori.cer"
@@ -306,9 +433,6 @@ try {
     } elseif ($PfxPath -and $envMsixPwd) {
       $certObj = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $PfxPath).Path, $envMsixPwd, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
       [System.IO.File]::WriteAllBytes($cerOut, $certObj.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
-    }
-    } finally {
-      $env:PATH = $oldPath
     }
   }
 } finally {

@@ -523,6 +523,11 @@ pub fn set_explorer_menu(enabled: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+        if is_msix_package() {
+            return Err(
+                "MSIX 包通过应用清单提供 Windows 11 新式右键菜单，不写入 HKCU 注册表".into(),
+            );
+        }
         if enabled {
             let exe = exe_path();
             let exe_quoted = format!("\"{}\"", exe.to_string_lossy());

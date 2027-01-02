@@ -87,7 +87,7 @@ Nori 是一个从零编写的独立开源 Windows 终端模拟器，基于 **Lon
 - **v0.4.0 状态栏快捷菜单与显式 Shell 集成**：点击状态栏右侧即可切换字号、主题、材质（实色 / Mica / Mica Alt）与终端遮罩 0–100%，无需进入设置；PowerShell 提示符集成默认关闭，开启后仅影响 Nori 新发起的本地 PowerShell 会话、绝不修改任何启动脚本，关闭开关即恢复（详见 [CHANGELOG](CHANGELOG.md) 与 ADR-045）。
 - **v0.3.1 字号缩放与自动重排**：`Ctrl+=` 放大字体（`Ctrl+-` 缩小、`Ctrl+0` 重置），字号变化后终端网格立即按新字号重排并同步 PTY 尺寸，缩到 8px 也会填满窗格底部。
 - **可靠的签名自更新与自定义镜像**：更新请求显式接入系统原生 TLS 后端（Windows SChannel），修复「未配置 TLS 后端」导致检查更新失败的问题；关于页可配置自定义 GitHub 镜像（`https://` 前缀如 `https://ghproxy.net/`、含 `{url}` 的模板，或完整 `latest.json` 地址），检查更新与下载资产按「官方源 → 自定义镜像 → 官网镜像」依次尝试，非法地址拒绝保存，所有来源仍须通过 Ed25519 清单签名与 SHA-256 校验。
-- **资源管理器集成**：目录与背景右键“在此处打开 Nori”（`HKCU\Software\Classes\...`，免管理员；安装版自动写入，绿色版可在设置一键开关）。
+- **资源管理器集成**：目录与背景右键“在此处打开 Nori”。Inno 安装版写入 `HKCU\Software\Classes\...`（免管理员），绿色版在标准模式（无 `portable.flag`）可在设置一键开关；MSIX 包在 Windows 11 通过应用清单提供新式文件夹右键菜单（`NoriContextMenu.dll`），不写入注册表，设置页与命令面板中的 HKCU 开关自动禁用。
 
 ## 下载与安装（Windows x64）
 

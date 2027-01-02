@@ -42,7 +42,10 @@ ext/nori-native/src/
   split_tree.rs                Pure binary split tree operations + neighbor focus navigation
   surface.rs                   #[component] TerminalSurface: Direct2D canvas renderer + 16ms generation timer
   updater.rs                   Ed25519/SHA256 manifest + per-asset verification, download, per-channel apply (portable/Inno/MSIX)
-  sys.rs                       HKCU Explorer context menu toggle, diagnostics, app version from app.json
+  sys.rs                       HKCU Explorer context menu toggle (refuses writes under MSIX), diagnostics, app version from app.json
+ext/nori-context-menu/         Standalone Rust COM cdylib: Windows 11 modern folder context menu for MSIX
+  src/lib.rs                   IExplorerCommand + IObjectWithSite, folder resolution, ShellExecuteExW launch and argument quoting
+  build.rs                     Compiles .rc with the Windows SDK rc.exe and links the MSIX identity manifest as PE RT_MANIFEST #1
 ```
 
 ## Concurrency & backpressure model
@@ -113,6 +116,15 @@ ext/nori-native/src/
 - **NSH headless tests** (`nsh test App.test.tsx --headless`): 20 end-to-end cases covering PTY/pipe sessions, bidirectional split divider dragging, VT, IME bridge, paste guard, close flow, menu/mirror persistence, command palette, throughput, narrow-window/About layout, Lucide icons / FontPicker persistence, window backdrop persistence, terminal cross-row drag selection, font zoom/grid refit, status bar quick menus and PowerShell prompt integration.
 - **Real offscreen native screenshots** (`nsh test NativeShot.test.tsx --target windows --headless`): the app runs on the real Win32 host with real `nori-native` and Direct2D composition; `app.screenshot(...)` produces 14 genuine captures in `docs/screenshots/` (including `13-status-quick-menu.png` and `14-shell-integration.png`), all 14 synced to the website (with `01-hero-dark.png` also used as `og-image.png`).
 - **Packaging & self-update E2E** (`scripts/`): `verify-local-packages.ps1` checks portable isolation, silent Inno install/uninstall and HKCU cleanup, MSIX identity `io.github.tiramission.nori`; `test-update-e2e.ps1` runs five local update scenarios over `127.0.0.1`.
+
+## v0.4.4 MSIX Windows 11 modern folder context menu
+
+- **Standalone COM extension (`ext/nori-context-menu/`)**: a Rust `cdylib` crate produces `nori_context_menu.dll` (packaged as `NoriContextMenu.dll`) implementing `IExplorerCommand` and `IObjectWithSite` (CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`, STA) and exporting `DllGetClassObject` / `DllCanUnloadNow`. `GetTitle` returns "在此处打开 Nori"; `GetState` only hides multi-selection; `Invoke` resolves the target folder and launches sibling `Nori.exe --cwd "<quoted>"` through `ShellExecuteExW` with `CommandLineToArgvW`-style argument quoting.
+- **Folder resolution**: `Directory` selections read `SIGDN_FILESYSPATH` from the single `IShellItem` (verifying `SFGAO_FOLDER|SFGAO_FILESYSTEM`); `Directory\Background` or empty/unavailable arrays fall back to the site → `IServiceProvider::QueryService(IID_IFolderView)` → `IFolderView::GetFolder()`. The module directory comes from `GetModuleHandleExW(FROM_ADDRESS)`, avoiding surrogate `GetModuleFileNameW(NULL)` paths.
+- **Embedded MSIX identity**: a PE resource (`nori-context-menu.rc`, resource ID 1 / RT_MANIFEST) embeds `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">` from `nori-context-menu.manifest`; `build.rs` compiles it with the SDK `rc.exe` and links it through `cargo:rustc-link-arg`. Explorer only loads a packaged COM class when the DLL carries this identity resource.
+- **MSIX packaging injection (`scripts/build-windows.ps1`)**: `nsh package --format msix` produces an unsigned package, then `makeappx unpack` extracts it, the DLL is copied and `AppxManifest.xml` gains `com:Extension windows.comServer` (`SurrogateServer`/`com:Class`, STA) plus `desktop4:Extension windows.fileExplorerContextMenus` (one Verb each under `desktop5:ItemType` `Directory` and `Directory\Background`); `AppxBlockMap.xml` is removed, `makeappx pack` repacks and `signtool` signs when `-PfxPath` is supplied. The build verifies the embedded identity against `nsh.json`; `verify-local-packages.ps1` checks the DLL, extension nodes and the `mt.exe`-extracted identity manifest.
+- **HKCU channel disabled in MSIX (`src/store.ts`, `src/SettingsView.tsx`, `ext/nori-native/src/sys.rs`)**: Settings → Windows integration displays the manifest-provided state with the toggle checked and disabled, the command palette omits the HKCU item, and both `toggleExplorerMenu()` and native `set_explorer_menu()` refuse to write the registry in MSIX.
+- **Verification**: `ext/nori-context-menu` `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test` (4 passed); `nsh check`, `nsh build` and `App.test.tsx` (20 passed) pass; local `build-windows.ps1` (including Inno compilation) produced and signed all three packages with a 92-file MSIX; `verify-local-packages.ps1` passed 9/9 (MSIX extension, CLSID and DLL embedded identity checks; the portable WM_CLOSE check now follows tray semantics by hiding the main window while keeping the process alive). Decisions in ADR-049.
 
 ## v0.4.3 PowerShell shell integration fixes
 

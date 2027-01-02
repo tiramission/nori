@@ -65,6 +65,8 @@ Nori 每次正式发布都在 [GitHub Releases](https://github.com/tiramission/n
 
 带版本号文件名：`Nori-<版本>-windows-x86_64.msix`。别名：`Nori.msix` 和 `Nori.cer`（公开代码签名证书）。MSIX 包标识 `io.github.tiramission.nori`，发布者 `CN=Nori`，版本号遵循 4 段数字规范（如 `0.2.0.0`）。
 
+- **Windows 11 新式文件夹右键菜单：** MSIX 包内置 `NoriContextMenu.dll` COM 扩展，通过应用清单声明 `windows.comServer` 与 `windows.fileExplorerContextMenus`（`Directory` 和 `Directory\Background`），在 Windows 11 资源管理器右键菜单（含“显示更多选项”）中显示 **在此处打开 Nori**，并以 `Nori.exe --cwd "<目录>"` 打开目标文件夹。该渠道不写入 `HKCU` 注册表，设置页与命令面板中的 HKCU 右键菜单开关在 MSIX 下固定禁用；Windows 10 不支持新式菜单，如需资源管理器右键菜单请使用 Inno 安装版。
+
 ### 证书信任与 SmartScreen 诚实说明
 
 **Nori 是个人开源项目，没有购买商业 EV/OV 代码签名证书。** Windows 要求 MSIX 包的签名证书链受系统信任才能侧载安装；没有知名 CA 信誉积累时 exe 安装包也可能触发 SmartScreen 蓝色拦截页。以下是诚实、清晰的操作步骤：
