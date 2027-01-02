@@ -4,6 +4,17 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 新增
+- **MSIX 渠道 Windows 11 新式文件夹右键菜单（#78）**：新增独立 Rust COM 扩展 `ext/nori-context-menu`（`NoriContextMenu.dll`，实现 `IExplorerCommand` + `IObjectWithSite`，CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`，STA），支持 `Directory` 与 `Directory\Background`，菜单项为「在此处打开 Nori」，解析目标目录后以 `Nori.exe --cwd "<目录>"` 启动；DLL 内嵌 `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">` 身份清单资源。
+- **MSIX 打包注入与身份校验**：`scripts/build-windows.ps1` 改为生成未签名 MSIX → `makeappx unpack` → 注入 `NoriContextMenu.dll`、`windows.comServer`（`SurrogateServer`）与 `windows.fileExplorerContextMenus` 扩展节点 → 删除 `AppxBlockMap.xml` → `makeappx pack` → `signtool` 签名；构建时校验内嵌身份清单与 `nsh.json` 同步。`scripts/verify-local-packages.ps1` 校验 DLL、扩展节点与 `mt.exe` 提取的内嵌身份清单。
+- **MSIX 下禁用 HKCU 注册表通道**：MSIX 运行时设置页「Windows 集成」卡片显示由应用清单提供（开关固定选中且禁用），命令面板不显示 HKCU 右键菜单项，`toggleExplorerMenu()` 与原生 `set_explorer_menu()` 均拒绝写注册表；Inno 与便携版行为不变。
+
+### 测试与验证
+- `ext/nori-context-menu`：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` **4 passed**；`ext/nori-native`：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` **108 passed / 0 failed / 1 ignored**；`nsh check` 通过，`App.test.tsx` **20 passed**。
+- 本地 `build-windows.ps1`（含 Inno 编译）生成并签名三种安装包，`Nori-0.4.3-windows-x86_64.msix`（92 个文件）；`verify-local-packages.ps1` **9/9 通过**（含 MSIX 扩展节点、CLSID、DLL 内嵌身份清单；并将便携版 WM_CLOSE 检查更新为当前托盘语义：关闭主窗口隐藏到托盘且进程保持存活）。本机受自签名证书链信任与开发者模式限制，未执行 `Add-AppxPackage` 实装验证。
+
 ## [0.4.3] - 2027-01-02
 
 > 本版本修复 PowerShell 提示符集成脚本与加载方式的缺陷：提示符交回 PSReadLine 正常渲染，仅在完整输入提交后标记命令开始，退出码不再被陈旧 `$LASTEXITCODE` 污染，并在默认 `Restricted` 执行策略下可用（#74）。

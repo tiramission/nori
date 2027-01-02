@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="io.github.tiramission.nori" version="1.0.0.0" processorArchitecture="amd64" />
+  <!-- Explorer only loads a packaged shell extension when the DLL carries its MSIX identity.
+       Keep publisher / packageName / applicationId in sync with nsh.json and the generated AppxManifest.xml. -->
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="CN=Nori"
+        packageName="io.github.tiramission.nori"
+        applicationId="App" />
+</assembly>

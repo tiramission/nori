@@ -147,6 +147,12 @@ The first 0.2.x milestone, delivered through GitHub issues, branches and PRs (#3
 - **Loading and compatibility**: the startup argument becomes `try { Invoke-Expression (Get-Content -Raw -LiteralPath '<script>') } catch { }`, supporting the default `Restricted` execution policy without changing it; PSReadLine is imported from built-in module directories first to avoid a PowerShell 7-polluted `PSModulePath`. Nori still never reads or writes `$PROFILE`, `Microsoft.PowerShell_profile.ps1` or the registry `AutoRun` value; the feature remains off by default and explicit opt-in. Decisions in ADR-048.
 - **Verification**: Rust `cargo test` 108 passed / 1 ignored (adds PowerShell 5.1 Restricted and PowerShell 7 regressions), `App.test.tsx` 20 passed, `NativeShot.test.tsx` 8 passed (`14-shell-integration.png` updated and synced to the website); `nsh check`, `nsh build`, website build/link checks and CI real-ConPTY suites pass.
 
+## v0.4.4 — MSIX Windows 11 modern folder context menu (2027-01-02)
+
+- **MSIX modern context menu (#78):** adds the standalone Rust COM extension `ext/nori-context-menu` (`NoriContextMenu.dll`, `IExplorerCommand` + `IObjectWithSite`, STA) registered through the MSIX manifest's `windows.comServer` and `windows.fileExplorerContextMenus` for `Directory` and `Directory\Background`; the "在此处打开 Nori" entry opens the target folder with `Nori.exe --cwd "<folder>"`, and the DLL embeds its MSIX identity manifest resource.
+- **Packaging and verification:** `build-windows.ps1` injects the DLL and manifest extensions into an unsigned MSIX, repacks and signs with `signtool`; `verify-local-packages.ps1` checks the DLL, extension nodes and embedded identity manifest. Local signing and structural checks pass; real machine installation remains untested due to self-signed certificate trust/developer-mode restrictions.
+- **HKCU isolation:** in MSIX the Settings toggle is checked and disabled, the command palette hides the HKCU item and native `set_explorer_menu()` refuses writes; Inno and portable behavior is unchanged.
+
 ## 0.2.x issue & PR workflow
 
 - Each version uses a GitHub milestone with a `[Tracking]` issue; features and fixes are filed from templates with `p0` / `p1` / `p2` and area labels.

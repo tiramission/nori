@@ -68,6 +68,8 @@ To uninstall Portable Mode: close Nori (confirm no `Nori.exe` process remains in
 
 Versioned filename: `Nori-<version>-windows-x86_64.msix`. Aliases: `Nori.msix` and `Nori.cer` (the public code-signing certificate). The MSIX identity is `io.github.tiramission.nori`, publisher `CN=Nori`, with a 4-part version (`0.2.0.0`).
 
+- **Windows 11 modern folder context menu:** the MSIX package bundles a `NoriContextMenu.dll` COM extension and declares `windows.comServer` plus `windows.fileExplorerContextMenus` (`Directory` and `Directory\Background`) in its package manifest, adding **在此处打开 Nori** to the Windows 11 File Explorer context menu (including "Show more options") and opening the target folder via `Nori.exe --cwd "<folder>"`. This channel never writes `HKCU` registry keys — the HKCU context-menu toggle in Settings and the command palette is disabled in MSIX. Windows 10 does not support the modern menu; use the Inno installer if you need an Explorer context menu there.
+
 ### Certificate trust and SmartScreen honesty note
 
 **Nori is an independent open-source project and does not purchase commercial EV/OV code-signing certificates.** MSIX requires packages to be signed by a certificate chain trusted by Windows before installation, and exe packages not signed by a widely known CA trigger SmartScreen reputation prompts. Here is the honest, step-by-step way to handle both:

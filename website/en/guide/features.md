@@ -1,5 +1,10 @@
 # Features Guide
 
+## MSIX Windows 11 modern folder context menu
+
+- **Modern folder context menu (#78):** the MSIX package bundles a standalone COM extension `NoriContextMenu.dll` (`IExplorerCommand` + `IObjectWithSite`) declared through `windows.comServer` and `windows.fileExplorerContextMenus` (`Directory` and `Directory\Background`) in `AppxManifest.xml`. It adds **在此处打开 Nori** to the Windows 11 File Explorer context menu (including "Show more options") and opens the target folder with `Nori.exe --cwd "<folder>"`, correctly quoting spaces, quotes and trailing backslashes.
+- **No registry writes:** the MSIX channel never writes `HKCU\Software\Classes\...`; Settings → Windows integration shows the manifest-provided state with the toggle checked and disabled, and the command palette omits the HKCU context-menu item. Inno installs and Standard-mode portable builds keep the existing HKCU menu. Windows 10 does not support the modern menu — use the Inno installer there.
+
 ## PowerShell prompt integration fixes (v0.4.3)
 
 - **Prompt rendering and input completeness:** `nori-powershell.ps1`'s `prompt` now returns a complete string containing `133;A`, the original prompt text and `133;B` for PSReadLine to render instead of writing directly to `[Console]::Out` and returning an empty string. The Enter hook uses `Parser.ParseInput`'s `IncompleteInput` and emits `133;C` only for non-empty, complete input, so incomplete multiline input (such as `if ($true) {`, an unclosed quote or a trailing `|`) is not marked early, and empty Enter or prompt redraws never duplicate `133;D`.
@@ -129,7 +134,7 @@ Press `Ctrl+Shift+P` to open the command palette. It fuzzy-matches command names
 - Split right / Split down / Close pane
 - Switch color theme (any of the 8 built-in themes)
 - Open Settings / Open About & Updates
-- Toggle Explorer context menu (Standard mode)
+- Toggle Explorer context menu (Standard mode; omitted in MSIX where the package manifest provides it)
 - Export scrollback buffer / Copy diagnostic information
 - Check for updates
 

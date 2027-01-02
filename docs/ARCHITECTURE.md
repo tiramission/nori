@@ -45,7 +45,10 @@ ext/nori-native/src/
   split_tree.rs                纯二叉分屏树操作与相邻焦点导航
   surface.rs                   #[component] TerminalSurface：Direct2D 画布渲染 + 16ms 代际定时器
   updater.rs                   Ed25519/SHA256 清单与逐资产校验、下载、分渠道更新（portable/Inno/MSIX）
-  sys.rs                       HKCU 资源管理器右键菜单开关、诊断信息、app.json 版本读取
+  sys.rs                       HKCU 资源管理器右键菜单开关（MSIX 下拒绝写入）、诊断信息、app.json 版本读取
+ext/nori-context-menu/         独立 Rust COM cdylib：MSIX 的 Windows 11 新式文件夹右键菜单
+  src/lib.rs                   IExplorerCommand + IObjectWithSite、目录解析、ShellExecuteExW 启动与参数转义
+  build.rs                     Windows SDK rc.exe 编译 .rc，将 MSIX 身份清单链接进 PE 资源（RT_MANIFEST #1）
 ```
 
 ## 并发与背压模型
@@ -134,6 +137,15 @@ ext/nori-native/src/
 - **打包与自更新 E2E 脚本**（`scripts/`）：
   - `verify-local-packages.ps1`：校验绿色包 `portable.flag`/`data\` 隔离与 `%APPDATA%` 零写入、Inno 静默安装/卸载与 HKCU 注册表清理、MSIX 解包身份 `io.github.tiramission.nori`。
   - `test-update-e2e.ps1`：在 `127.0.0.1` 临时 HTTP 服务器上跑 5 个自更新场景（正常升级保留 `data/`、篡改 zip、伪造签名、替换失败回滚、主源失败回退镜像）。
+
+## v0.4.4 MSIX Windows 11 新式文件夹右键菜单
+
+- **独立 COM 扩展（`ext/nori-context-menu/`）**：新增 Rust `cdylib` crate，输出 `nori_context_menu.dll`（打包为 `NoriContextMenu.dll`），实现 `IExplorerCommand` + `IObjectWithSite`（CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`，STA），导出 `DllGetClassObject` / `DllCanUnloadNow`。`GetTitle` 返回「在此处打开 Nori」；`GetState` 仅对多选返回 `ECS_HIDDEN`；`Invoke` 解析目标目录后以 `ShellExecuteExW` 启动同目录 `Nori.exe --cwd "<quoted>"`（参数按 `CommandLineToArgvW` 规则转义）。
+- **目录解析**：`Directory` 项从 `IShellItemArray` 的唯一 `IShellItem` 读取 `SIGDN_FILESYSPATH` 并校验 `SFGAO_FOLDER|SFGAO_FILESYSTEM`；`Directory\Background` 或空/不可用项数组回退到 site → `IServiceProvider::QueryService(IID_IFolderView)` → `IFolderView::GetFolder()`；模块目录用 `GetModuleHandleExW(FROM_ADDRESS)` 获取，避免 surrogate 中拿不到自身路径。
+- **PE 内嵌 MSIX 身份**：DLL 资源（`nori-context-menu.rc`，资源 ID 1 / RT_MANIFEST）内嵌 `nori-context-menu.manifest` 中的 `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">`；`build.rs` 在 Windows 下调用 SDK `rc.exe` 编译并以 `cargo:rustc-link-arg` 链接，Explorer 只有检测到该身份资源才会加载包内 COM 类。
+- **MSIX 打包注入（`scripts/build-windows.ps1`）**：先 `nsh package --format msix` 生成未签名包，再 `makeappx unpack`，复制 DLL 并向 `AppxManifest.xml` 注入 `com:Extension windows.comServer`（`SurrogateServer`/`com:Class`，STA）与 `desktop4:Extension windows.fileExplorerContextMenus`（`desktop5:ItemType` 的 `Directory` 与 `Directory\Background` 各一条 Verb），删除 `AppxBlockMap.xml` 后 `makeappx pack`，最后按 `-PfxPath` 用 `signtool` 签名。构建前校验内嵌身份清单与 `nsh.json` 一致；`verify-local-packages.ps1` 校验 DLL、扩展节点与 `mt.exe` 提取的内嵌身份。
+- **MSIX 下关闭 HKCU 通道（`src/store.ts`、`src/SettingsView.tsx`、`ext/nori-native/src/sys.rs`）**：MSIX 运行时的设置页「Windows 集成」卡片显示为应用清单提供（开关固定选中并禁用），命令面板不再列出 HKCU 右键菜单项，`toggleExplorerMenu()` 与原生 `set_explorer_menu()` 均拒绝写入注册表。
+- **验证**：`ext/nori-context-menu` `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test`（4 项通过）；`nsh check`、`nsh build`、`App.test.tsx`（20 passed）通过；本地 `build-windows.ps1`（含 Inno 编译）生成三种安装包并签名 92 文件 MSIX；`verify-local-packages.ps1` 9/9 通过（含 MSIX 扩展、CLSID、DLL 内嵌身份清单；便携版 WM_CLOSE 检查按托盘语义隐藏主窗口并保持进程存活）。决策见 ADR-049。
 
 ## v0.4.3 PowerShell shell 集成修复
 

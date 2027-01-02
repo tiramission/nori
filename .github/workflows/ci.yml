@@ -130,6 +130,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
           cargo test --manifest-path ext/nori-native/Cargo.toml --lib conpty_ -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { throw "strict ConPTY smoke tests failed" }
+          cargo fmt --manifest-path ext/nori-context-menu/Cargo.toml --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw "context menu cargo fmt check failed" }
+          cargo clippy --manifest-path ext/nori-context-menu/Cargo.toml --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw "context menu cargo clippy failed" }
+          cargo test --manifest-path ext/nori-context-menu/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "context menu cargo test failed" }
           exit 0
 
       - name: Save Cargo cache

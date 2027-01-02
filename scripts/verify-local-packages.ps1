@@ -16,10 +16,13 @@
     mode; verifies portable=true, data/ and logs under sibling data\ directory, zero writes into
     isolated APPDATA\Nori / LOCALAPPDATA\Nori, and zero leftover Nori processes afterwards; then
     launches the extracted Nori.exe normally, waits for its main window, posts WM_CLOSE and asserts
-    the process exits within 5 seconds.
+    the main window hides to the tray while the process stays alive (matching Application.setQuitMode("explicit")),
+    then terminates the test process and asserts no leftovers.
   - MSIX: unpacks with makeappx.exe, checks AppxManifest.xml identity/publisher/4-part version, Nori.exe
-    and icon resources, verifies Authenticode signature block present with expected certificate thumbprint
-    while recording signtool trust-chain status honestly (self-signed expected to lack chain trust).
+    and icon resources, verifies the Windows 11 fileExplorerContextMenus/comServer extensions and the
+    NoriContextMenu.dll embedded MSIX identity manifest, verifies Authenticode signature block present
+    with expected certificate thumbprint while recording signtool trust-chain status honestly
+    (self-signed expected to lack chain trust).
 
   Outputs results JSON to <WorkDir>\package-results.json and exits non-zero on any failure.
 #>
@@ -124,10 +127,10 @@ function Get-OurNoriProcs([string]$underDir) {
 }
 
 if (-not ("NativeNoriClose" -as [type])) {
-  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NativeNoriClose { [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam); }'
+  Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class NativeNoriClose { [DllImport("user32.dll", SetLastError=true)] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd); }'
 }
 
-function Test-NoriCloseExits {
+function Test-NoriCloseHidesToTray {
   param([string]$ExePath, [string]$Tag)
   $fakeRoaming = Join-Path $WorkDir "$Tag-close-roaming"
   $fakeLocal = Join-Path $WorkDir "$Tag-close-local"
@@ -154,9 +157,17 @@ function Test-NoriCloseExits {
     $p.Refresh()
     if ($p.HasExited) { return [pscustomobject]@{ Ok = $false; Detail = "exited before close request, exitCode=$($p.ExitCode)" } }
     [void][NativeNoriClose]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-    $exited = $p.WaitForExit(5000)
-    $code = if ($exited) { $p.ExitCode } else { "n/a" }
-    return [pscustomobject]@{ Ok = $exited; Detail = "hwnd=$hwnd, exitedWithin5s=$exited, exitCode=$code" }
+    $hidden = $false
+    $exited = $false
+    $hideDeadline = (Get-Date).AddSeconds(5)
+    while ((Get-Date) -lt $hideDeadline) {
+      $p.Refresh()
+      if ($p.HasExited) { $exited = $true; break }
+      if (-not [NativeNoriClose]::IsWindowVisible($hwnd)) { $hidden = $true; break }
+      Start-Sleep -Milliseconds 150
+    }
+    $ok = (-not $exited) -and $hidden
+    return [pscustomobject]@{ Ok = $ok; Detail = "hwnd=$hwnd, windowHidden=$hidden, processAlive=$(-not $exited), trayCloseKeepsProcessAlive=$ok" }
   } finally {
     if (-not $p.HasExited) { try { $p.Kill() } catch {} }
     $p.Dispose()
@@ -232,8 +243,8 @@ try {
   $leftover = (Get-OurNoriProcs $portDir).Count
   Add-Check "portable-flag-and-sibling-data-only" (($pm.ok -eq $true) -and ($pm.portable -eq $true) -and $flagOk -and $dataOk -and $logsInData -and $dataDirExists -and $roamingNoriAbsent -and $localNoriAbsent -and ($leftover -eq 0)) "portable=$($pm.portable), dataDir=$($pm.dataDir), noAppDataWrites=$($roamingNoriAbsent -and $localNoriAbsent), leftoverProcs=$leftover"
 
-  $closeRes = Test-NoriCloseExits -ExePath (Join-Path $portDir "Nori.exe") -Tag "portable"
-  Add-Check "portable-close-main-window-exits-process" $closeRes.Ok $closeRes.Detail
+  $closeRes = Test-NoriCloseHidesToTray -ExePath (Join-Path $portDir "Nori.exe") -Tag "portable"
+  Add-Check "portable-close-main-window-hides-to-tray" $closeRes.Ok $closeRes.Detail
 
   # ---------------------------------------------------------------------------
   # 3. MSIX structure + self-signed signature (never trust/import)
@@ -251,6 +262,37 @@ try {
   $exeInPkg = Test-Path -LiteralPath $msixExePath
   $imgs = @(Get-ChildItem -LiteralPath $unpackDir -Recurse -Include *.png, *.ico, *.svg -File -ErrorAction SilentlyContinue).Count
   Add-Check "msix-unpack-manifest-and-assets" (($mkRc -eq 0) -and (Test-Path $manifestPath) -and ($idName -eq "io.github.tiramission.nori") -and ($idPub -eq "CN=Nori") -and $ver4 -and $exeInPkg -and ($imgs -gt 0)) "makeappxExit=$mkRc, Name=$idName, Publisher=$idPub, Version=$idVer, exePresent=$exeInPkg, imageAssets=$imgs"
+
+  $ctxDll = Join-Path $unpackDir "NoriContextMenu.dll"
+  $nsm = New-Object System.Xml.XmlNamespaceManager($manifest.NameTable)
+  $nsm.AddNamespace("com", "http://schemas.microsoft.com/appx/manifest/com/windows10")
+  $nsm.AddNamespace("d4", "http://schemas.microsoft.com/appx/manifest/desktop/windows10/4")
+  $nsm.AddNamespace("d5", "http://schemas.microsoft.com/appx/manifest/desktop/windows10/5")
+  $ctxClsid = "7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71"
+  $comClass = $manifest.SelectSingleNode("//com:Class[@Path='NoriContextMenu.dll']", $nsm)
+  $menuExt = $manifest.SelectSingleNode("//d4:Extension[@Category='windows.fileExplorerContextMenus']", $nsm)
+  $dirVerb = $manifest.SelectSingleNode("//d5:ItemType[@Type='Directory']/d5:Verb", $nsm)
+  $bgVerb = $manifest.SelectSingleNode("//d5:ItemType[@Type='Directory\Background']/d5:Verb", $nsm)
+  $ctxManifestOk = (Test-Path -LiteralPath $ctxDll) -and ($null -ne $comClass) -and ($comClass.GetAttribute("Id") -eq $ctxClsid) -and ($comClass.GetAttribute("ThreadingModel") -eq "STA") -and ($null -ne $menuExt) -and ($null -ne $dirVerb) -and ($dirVerb.GetAttribute("Clsid") -eq $ctxClsid) -and ($null -ne $bgVerb) -and ($bgVerb.GetAttribute("Clsid") -eq $ctxClsid)
+  Add-Check "msix-win11-context-menu-extension" $ctxManifestOk "dllPresent=$(Test-Path -LiteralPath $ctxDll), comClass=$($null -ne $comClass), directoryVerb=$($null -ne $dirVerb), backgroundVerb=$($null -ne $bgVerb), clsid=$ctxClsid"
+
+  $mt = Join-Path $sdkBin "mt.exe"
+  $embeddedPath = Join-Path $WorkDir "context-menu-embedded.manifest"
+  $mtRc = Invoke-HiddenWait -FilePath $mt -Arguments @("-inputresource:$ctxDll;#1", "-out:$embeddedPath") -TimeoutSec 60
+  $embeddedIdentityOk = $false
+  $embeddedDetail = "mtExit=$mtRc"
+  if (($mtRc -eq 0) -and (Test-Path -LiteralPath $embeddedPath)) {
+    [xml]$embeddedDoc = Get-Content -LiteralPath $embeddedPath -Raw -Encoding UTF8
+    $embeddedMsix = $embeddedDoc.SelectSingleNode("//*[local-name()='msix']")
+    if ($embeddedMsix) {
+      $embPub = $embeddedMsix.GetAttribute("publisher")
+      $embName = $embeddedMsix.GetAttribute("packageName")
+      $embApp = $embeddedMsix.GetAttribute("applicationId")
+      $embeddedIdentityOk = ($embPub -eq $idPub) -and ($embName -eq $idName) -and ($embApp -eq "App")
+      $embeddedDetail = "publisher=$embPub, packageName=$embName, applicationId=$embApp"
+    }
+  }
+  Add-Check "msix-context-menu-dll-identity-manifest" $embeddedIdentityOk $embeddedDetail
 
   $sig = Get-AuthenticodeSignature -LiteralPath $msixPath
   $thumb = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { "" }

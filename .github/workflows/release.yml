@@ -58,6 +58,10 @@ jobs:
           if ($cargoText -notmatch "(?m)^version\s*=\s*`"$([regex]::Escape($ver))`"") {
             throw "ext/nori-native/Cargo.toml version does not match $ver"
           }
+          $contextCargo = Get-Content ext\nori-context-menu\Cargo.toml -Raw
+          if ($contextCargo -notmatch "(?m)^version\s*=\s*`"$([regex]::Escape($ver))`"") {
+            throw "ext/nori-context-menu/Cargo.toml version does not match $ver"
+          }
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "RELEASE_VERSION=$ver" >> $env:GITHUB_ENV
           Write-Output "Validated release tag $tag -> version $ver (dry_run=$env:DRY_RUN)"
