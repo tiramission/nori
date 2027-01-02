@@ -1379,18 +1379,22 @@ test("terminal delivers arrow keys and other navigation keys with modifier combi
     const leaf = leavesOf(activeTabOf(st).tree)[0];
     await bridge(app, "focusPane", { tabKey: probeTabKey, paneId: leaf.paneId });
     // Wait for the node probe to finish starting and attach its stdin listener;
-    // on slower real-ConPTY CI runners a fixed sleep can fire keys before it is ready.
-    const readyDeadline = Date.now() + 15000;
+    // on slower real-ConPTY CI runners a fixed sleep can fire keys before it is ready,
+    // and a heavily loaded runner can take more than 15s to print the first READY.
+    const readyDeadline = Date.now() + 30000;
     let probeReady = false;
+    let lastProbeBuf = "";
     while (Date.now() < readyDeadline) {
-      const buf = await getBuffer(app, sid);
-      if (/\bREADY\b/.test(buf)) {
+      lastProbeBuf = await getBuffer(app, sid);
+      if (/\bREADY\b/.test(lastProbeBuf)) {
         probeReady = true;
         break;
       }
       await app.wait(100);
     }
-    expect(probeReady).toBe(true);
+    if (!probeReady) {
+      throw new Error(`key probe did not print READY within 30s; buffer tail: ${lastProbeBuf.slice(-400)}`);
+    }
     await app.wait(150);
 
     const hexLines = async (): Promise<string[]> => {
@@ -1435,7 +1439,7 @@ test("terminal delivers arrow keys and other navigation keys with modifier combi
     await bridge(app, "setConfig", { patch: { profiles: prevProfiles } }).catch(() => {});
     await resetWorkspace(app).catch(() => {});
   }
-}, 120000);
+}, 180000);
 
 test("mouse drag selects text across multiple terminal rows and Escape clears it", async () => {
   const app = sharedApp!;

@@ -18,6 +18,7 @@
 - `nsh check` 通过（0 错误），`nsh build` 通过（`441.1 KB js`、`1.7 MB bytecode`、82 assets）；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **107 passed / 0 failed / 1 ignored**。
 - `App.test.tsx` **20 passed**（新增侧栏按钮位于标签条左侧的布局断言，弹出菜单回归覆盖打开无高亮、`↓` 高亮首个可用项、悬停与键盘单高亮）；`WorkspaceFeatures.test.tsx` 5 passed；`DesktopFeatures.test.tsx --target windows --headless` 3 passed；`NativeShot.test.tsx --target windows --headless` **8 passed**（1m22s，14 张实机截图重新生成）。
 - 官网 `npm --prefix website run build`（7.63s）与 `node scripts/check-links.mjs` 通过：24 个 HTML 页面、1056 个 href/src 属性（562 个内部目标）全部校验。
+- 稳定真实 ConPTY CI（#72）：`App.test.tsx` 键盘探针用例的 `READY` 等待窗口由 15s 放宽到 30s（用例超时 120s → 180s），超时错误附带缓冲区尾部诊断，保留全部按键字节校验断言。
 - 本机 `condrv` 不可用，本地自动化走管道回退（`0x80070006`）；真实 ConPTY 路径由 CI Windows runner 覆盖。
 
 ## [0.4.1] - 2027-01-02

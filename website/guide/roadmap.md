@@ -139,7 +139,7 @@ Nori 遵循务实、诚实的发布节奏：只有功能在真实 Windows 原生
 - **标题栏标签实时 cwd（#69）**：`TabPill` 新增 `liveCwd()`，从焦点窗格元数据读取实时 cwd，后台标签 `cd` 后顶栏标签名立即与侧栏一致，不再停留在旧目录名。
 - **实机截图示例会话重设计（#69）**：重写 `shot-hero` / `shot-splits`（6 个分屏场景）/ `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`，新增 `shot-paste` 干净背景，删除 `shot-setup-repo`；全部 14 张截图改为自然克制的工程会话内容，TUI fixture 重做为文件浏览器（选中行、详情、钉底 footer，退出后恢复主屏），移除海报式文案、彩虹块与调试标记；同步官网 14 张截图与 `og-image.png`。
 - **PopupMenu 打开不预选中（#70）**：`src/menu.ts` 新增共享 `popupMenuFocusIndex`，`openPopupMenu` / `closePopupMenu` 将其重置为 `-1`，`PopupMenu.tsx` 不再在 effect 中用定时器预选首个可用项；鼠标悬停与 `↑`/`↓` 才高亮，且任意时刻保持单高亮；`App.test.tsx` 回归覆盖打开无高亮、`↓` 进入首项、悬停切换与键盘移动。决策见 ADR-047。
-- **验证**：`nsh check`、Rust `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test`（107 passed / 1 ignored）、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed、`NativeShot.test.tsx --target windows --headless` 8 passed（1m22s，14 张实机截图）；官网 `npm --prefix website run build`（24 个 HTML 页面）与 `node scripts/check-links.mjs` 通过（1056 个 href/src 属性、562 个内部目标全部校验）。
+- **验证**：`nsh check`、Rust `cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo test`（107 passed / 1 ignored）、`App.test.tsx` 20 passed、`WorkspaceFeatures.test.tsx` 5 passed、`DesktopFeatures.test.tsx --target windows --headless` 3 passed、`NativeShot.test.tsx --target windows --headless` 8 passed（1m22s，14 张实机截图）；另稳定真实 ConPTY CI（#72）：键盘探针用例 `READY` 等待窗口 15s → 30s、超时 120s → 180s 并附缓冲区尾部诊断，按键字节断言不变。官网 `npm --prefix website run build`（24 个 HTML 页面）与 `node scripts/check-links.mjs` 通过（1056 个 href/src 属性、562 个内部目标全部校验）。
 
 ## 0.2.x issue 与 PR 流程
 

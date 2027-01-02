@@ -15,6 +15,7 @@
 - **实机截图重设计（`NativeShot.test.tsx`、`tests/fixtures/`）**：重写 `shot-hero` / `shot-splits` / `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`，新增 `shot-paste`，删除 `shot-setup-repo`；14 张 v0.4.2 实机截图重新生成并同步 `docs/screenshots/`、`website/public/screenshots/` 与 `og-image.png`（复用 `01-hero-dark.png`），`13-status-quick-menu.png` 已目视确认无预选中行。
 - **文档与版本**：`README` / `README.en`、`CHANGELOG` / `CHANGELOG.en`、`CONTRIBUTING` / `CONTRIBUTING.en`、`docs/ARCHITECTURE` / `docs/ARCHITECTURE.en`、`docs/DECISIONS`（ADR-047）/ `docs/DECISIONS.en`、官网 `features` / `faq` / `roadmap` 中英文已同步；版本号统一为 0.4.2（`nsh.json`、`nsh.lock`、`ext/nori-native/Cargo.toml`、`Cargo.lock`、`src/store.ts`、`scripts/verify-local-packages.ps1`、`website/package.json`、`package-lock.json`、`LandingPage.vue`）。
 - **本地验证**：`nsh check` 通过、`nsh build` 通过（441.1 KB js / 1.7 MB bytecode / 82 assets）；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **107 passed / 0 failed / 1 ignored**；`App.test.tsx` **20 passed**（4m13s）、`WorkspaceFeatures.test.tsx` 5 passed（18.5s）、`DesktopFeatures.test.tsx --target windows --headless` 3 passed（18.5s）、`NativeShot.test.tsx --target windows --headless` **8 passed**（1m22s）；官网构建与链接检查通过。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
+- **CI 稳定性（#72）**：合并后 main `CI` 的真实 ConPTY 键盘探针用例偶发在 15s 内未等到 node 探针输出 `READY`（PR CI 同用例通过），已将等待窗口放宽到 30s、用例超时提高到 180s，并在超时错误中附带缓冲区尾部诊断；按键字节校验断言不变，待新 PR CI 与 main `CI` 全绿后继续发布。
 - **发布验收**：待 PR 检查、合并、tag `v0.4.2`、Release 10 资产与 Pages 线上验收完成后补记。
 
 ## 里程碑：v0.4.1 标题栏纯图标与侧栏降噪（已发布）
