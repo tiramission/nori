@@ -1,7 +1,7 @@
-import { effect, keymap, signal, Text, View } from "nsh";
+import { effect, keymap, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Term } from "nori-native";
-import { activePopupMenu, closePopupMenu, openPopupMenu } from "./menu";
+import { activePopupMenu, closePopupMenu, openPopupMenu, popupMenuFocusIndex } from "./menu";
 import type { PopupMenuState } from "./menu";
 import { Icon, profileVisual } from "./Icon";
 import type { IconName } from "./Icon";
@@ -525,7 +525,7 @@ function isEnabled(entry: MenuEntry | undefined): boolean {
 }
 
 export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number }) {
-  const focusIndex = signal(-1);
+  const focusIndex = popupMenuFocusIndex;
 
   const menu = () => activePopupMenu();
   const entries = (): MenuEntry[] => {
@@ -557,20 +557,15 @@ export function PopupMenuHost(props: { boundsWidth: number; boundsHeight: number
   effect(() => {
     const m = menu();
     if (!m) return;
-    // Only the presence of a menu should (re)bind these keys. Reading the entry list
-    // synchronously here would also subscribe to tabs/config signals, so background
-    // updates (title/CWD polling, sidebar state) would re-run this effect and reset the
-    // highlight to the first row while the user is navigating.
-    const resetTimer = setTimeout(() => {
-      const list = enabledIndices();
-      focusIndex.set(list[0] ?? -1);
-    }, 0);
+    // Only the presence of a menu (re)binds these keys. openPopupMenu/closePopupMenu
+    // reset the highlight to -1 so a freshly opened menu never preselects a row;
+    // reading the entry list here would also subscribe to tabs/config signals and let
+    // background updates reset the highlight while the user is navigating.
     const c1 = keymap.bind("escape", () => closePopupMenu(), { when: "always", overFocused: true });
     const c2 = keymap.bind("up", () => moveFocus(-1), { when: "always", overFocused: true });
     const c3 = keymap.bind("down", () => moveFocus(1), { when: "always", overFocused: true });
     const c4 = keymap.bind("enter", () => activateFocused(), { when: "always", overFocused: true });
     return () => {
-      clearTimeout(resetTimer);
       c1();
       c2();
       c3();

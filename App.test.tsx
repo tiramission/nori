@@ -1172,6 +1172,12 @@ test("Lucide icons replace character stand-ins and FontPicker selects installed 
     const sidebarTxt = app.texts("id:sidebar").join(" ");
     expect(sidebarTxt).not.toContain("标签与分屏");
   }
+  // Sidebar toggle lives at the far-left edge of the title bar, before the brand mark and tabs.
+  if (app.shows("id:toolbar-sidebar") && app.shows("id:tab-strip")) {
+    const sbL = app.layout("id:toolbar-sidebar");
+    const tabsL = app.layout("id:tab-strip");
+    expect(sbL && tabsL && sbL.x + sbL.width <= tabsL.x).toBe(true);
+  }
   const paneId = activeTabOf(s0).activePaneId as string;
   for (const prefix of ["pane-split-right", "pane-split-down", "pane-menu", "pane-close"]) {
     expect(app.shows(`id:${prefix}-${paneId}`)).toBe(true);
@@ -1294,7 +1300,7 @@ test("popup menu rows highlight immediately on hover and keep a single highlight
   const paneId = activeTabOf(s0).activePaneId as string;
   const bg = (id: string): string | null => app.viewStyle(`id:${id}`)?.backgroundColor ?? null;
 
-  // Titlebar Shell dropdown: first profile focused on open, hover moves the highlight at once.
+  // Titlebar Shell dropdown: opens with no row highlighted; ↓ selects the first enabled row.
   await app.press("id:new-tab-menu-btn");
   await app.waitFor("id:popup-menu", { timeout: 5000 });
   await app.wait(200);
@@ -1303,6 +1309,10 @@ test("popup menu rows highlight immediately on hover and keep a single highlight
   const secondId = `menu-profile-${profiles[1].id}`;
   expect(app.shows(`id:${firstId}`)).toBe(true);
   expect(app.shows(`id:${secondId}`)).toBe(true);
+  expect(bg(firstId)).toBeNull();
+  expect(bg(secondId)).toBeNull();
+  await app.keyboard.press("down");
+  await app.wait(100);
   expect(bg(firstId)).toBeTruthy();
   await app.hover(`id:${secondId}`);
   await app.wait(100);
@@ -1312,10 +1322,15 @@ test("popup menu rows highlight immediately on hover and keep a single highlight
   await app.wait(150);
   expect(app.shows("id:popup-menu")).toBe(false);
 
-  // Terminal context menu: the hovered row stays visibly highlighted while the pointer rests on it.
+  // Terminal context menu opens clean with no preselection; the hovered row stays
+  // visibly highlighted while the pointer rests on it.
   await app.rightClick(`id:term-input-${paneId}`);
   await app.waitFor("id:popup-menu", { timeout: 5000 });
   await app.wait(200);
+  expect(bg("menu-terminal-copy")).toBeNull();
+  expect(bg("menu-terminal-paste")).toBeNull();
+  await app.keyboard.press("down");
+  await app.wait(100);
   expect(bg("menu-terminal-paste")).toBeTruthy();
   await app.hover("id:menu-terminal-select-all");
   await app.wait(100);

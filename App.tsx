@@ -145,17 +145,26 @@ function TabPill(props: {
   const isDragging = () => props.dragging?.() === props.tabKey;
   const dropSide = signal<"before" | "after" | null>(null);
 
+  const liveCwd = () => {
+    const t = tab();
+    if (!t) return "";
+    const leaf = collectLeaves(t.tree)[0];
+    const meta = leaf ? metas()[leaf.sessionId] : undefined;
+    return (meta && meta.cwd) || t.cwd || "";
+  };
+
   const label = () => {
     const t = tab();
     if (!t) return "";
     if (isSshProfileId(t.profileId)) return sshHostLabel(t.profileId);
     // At the home directory every tab would otherwise read as the username; use the
     // profile name there, and the concise cwd leaf elsewhere.
-    if (t.cwd && isHomePath(t.cwd)) {
+    const cwd = liveCwd();
+    if (cwd && isHomePath(cwd)) {
       const prof = (config().profiles || []).find((p) => p.id === t.profileId);
-      return prof?.name || t.title || shortCwd(t.cwd);
+      return prof?.name || t.title || shortCwd(cwd);
     }
-    if (t.cwd) return shortCwd(t.cwd);
+    if (cwd) return shortCwd(cwd);
     return t.title || "Shell";
   };
 
@@ -170,7 +179,8 @@ function TabPill(props: {
       return `${label()} · SSH${target ? ` · ${target}` : ""}`;
     }
     const prof = (config().profiles || []).find((p) => p.id === t.profileId);
-    return `${prof?.name || t.title || "Shell"}${t.cwd ? ` · ${t.cwd}` : ""}`;
+    const cwd = liveCwd();
+    return `${prof?.name || t.title || "Shell"}${cwd ? ` · ${cwd}` : ""}`;
   };
 
   const tabIcon = (): IconName => {
@@ -414,7 +424,17 @@ function TitleBar(props: { winId?: string }) {
         desktop={{ windowDrag: true }}
         style={{ flexDirection: "row", alignItems: "center", marginRight: 6, flexShrink: 0, height: "100%" }}
       >
-        <Image src={iconSvg} style={{ width: 20, height: 20, flexShrink: 0 }} />
+        {winWidth() >= 860 ? (
+          <ToolButton
+            testId="toolbar-sidebar"
+            icon="panel-left"
+            label="侧栏"
+            tooltip="显示/隐藏工作区侧栏（Ctrl+Shift+B）"
+            onPress={() => toggleSidebar()}
+            active={config().sidebarVisible !== false}
+          />
+        ) : null}
+        <Image src={iconSvg} style={{ width: 20, height: 20, flexShrink: 0, marginLeft: winWidth() >= 860 ? 6 : 0 }} />
       </View>
 
       <View
@@ -486,16 +506,6 @@ function TitleBar(props: { winId?: string }) {
           </Button>
         </View>
 
-        {winWidth() >= 860 ? (
-          <ToolButton
-            testId="toolbar-sidebar"
-            icon="panel-left"
-            label="侧栏"
-            tooltip="显示/隐藏工作区侧栏（Ctrl+Shift+B）"
-            onPress={() => toggleSidebar()}
-            active={config().sidebarVisible !== false}
-          />
-        ) : null}
         {winWidth() >= 780 ? (
           <ToolButton
             testId="toolbar-split"

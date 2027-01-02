@@ -41,7 +41,7 @@ Nori's SSH Phase 1 uses the Windows optional feature "OpenSSH Client" (`ssh.exe`
 
 ### How do I hide the sidebar, and what is its shortcut?
 
-When the main window is at least 860px wide, the workspace sidebar is shown by default. Click the sidebar icon button in the title bar (tooltip "Sidebar") or press `Ctrl+Shift+B` to toggle it; the state persists as `sidebarVisible` in `config.json`. It lists tabs and split panes as single-line rows, followed by the "Remote hosts" list. Narrow windows, Settings/About and the Quake panel hide it automatically to keep terminal space.
+When the main window is at least 860px wide, the workspace sidebar is shown by default. Click the sidebar icon button at the far left of the title bar (tooltip "显示/隐藏工作区侧栏（Ctrl+Shift+B）") or press `Ctrl+Shift+B` to toggle it; the state persists as `sidebarVisible` in `config.json`. It lists tabs and split panes as single-line rows, followed by the "Remote hosts" list. Narrow windows, Settings/About and the Quake panel hide it automatically to keep terminal space.
 
 ### How do I open Nori from Windows File Explorer?
 

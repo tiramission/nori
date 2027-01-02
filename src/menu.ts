@@ -11,11 +11,15 @@ export type PopupMenuState =
 
 /** Single active custom popup/context menu, rendered above the app shell. */
 export const activePopupMenu = signal<PopupMenuState | null>(null);
+/** Highlighted row index inside the active popup menu; -1 means no row is preselected. */
+export const popupMenuFocusIndex = signal(-1);
 
 export function openPopupMenu(state: PopupMenuState): void {
+  popupMenuFocusIndex.set(-1);
   activePopupMenu.set(state);
 }
 
 export function closePopupMenu(): void {
+  popupMenuFocusIndex.set(-1);
   activePopupMenu.set(null);
 }

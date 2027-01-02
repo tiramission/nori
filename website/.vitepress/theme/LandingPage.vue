@@ -279,7 +279,7 @@ const keyGroups = computed(() => {
           <div class="nori-stage-frame">
             <img
               :src="withBase('/screenshots/01-hero-dark.png')"
-              :alt="isZh ? 'Nori v0.4.1 深色主界面实机截图，含工作区侧栏与状态栏快捷按钮' : 'Nori v0.4.1 dark workspace screenshot with sidebar and status-bar quick controls'"
+              :alt="isZh ? 'Nori v0.4.2 深色主界面实机截图，含工作区侧栏与状态栏快捷按钮' : 'Nori v0.4.2 dark workspace screenshot with sidebar and status-bar quick controls'"
               width="1240"
               height="780"
               fetchpriority="high"
@@ -307,8 +307,8 @@ const keyGroups = computed(() => {
           <h2 id="nori-shots-title">{{ isZh ? '每一张，都是真实运行的 Nori' : 'Every frame is Nori, actually running' }}</h2>
           <p class="nori-sub">
             {{ isZh
-              ? '以下画面全部来自 Windows 11 上真实的 Win32 + Direct2D / DirectWrite 窗口，随 v0.4.1 重新生成，没有示意图，也没有合成贴图。'
-              : 'Every image below is captured from the real Win32 + Direct2D / DirectWrite window on Windows 11, regenerated for v0.4.1 — no mockups, no composited screenshots.' }}
+              ? '以下画面全部来自 Windows 11 上真实的 Win32 + Direct2D / DirectWrite 窗口，随 v0.4.2 重新生成，没有示意图，也没有合成贴图。'
+              : 'Every image below is captured from the real Win32 + Direct2D / DirectWrite window on Windows 11, regenerated for v0.4.2 — no mockups, no composited screenshots.' }}
           </p>
         </header>
 

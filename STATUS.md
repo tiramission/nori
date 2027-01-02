@@ -6,6 +6,17 @@
 
 > 中文为主版本；英文次要版见 [STATUS.en.md](STATUS.en.md)。
 
+## 里程碑：v0.4.2 侧栏入口重排、菜单高亮与截图重设计（进行中）
+
+- 跟踪 issue #69（侧栏按钮移至标题栏最左侧、标签实时 cwd、实机截图示例内容重设计）与 #70（PopupMenu 打开时不预选中第一项），里程碑 `v0.4.2`，分支 `feat/69-sidebar-toggle-and-screenshots`，基于已发布 `v0.4.1` 的 `main`。
+- **标题栏与侧栏（`App.tsx`、`src/Sidebar.tsx`）**：主窗口宽度 ≥ 860px 时 `TitleBar` 左侧品牌区先渲染 `toolbar-sidebar`（`panel-left` 纯图标按钮，活动态 `sidebarVisible !== false`，调用 `toggleSidebar()`），再渲染 20px 品牌图标，位于标签条之前；右侧动作区移除重复的侧栏按钮（`toolbar-split` 阈值仍 ≥ 780）。侧栏删除顶部 26px 标题行与 `sidebar-close` 按钮，`paddingTop=8`，唯一开关为标题栏最左侧按钮；`Ctrl+Shift+B` 与 `sidebarVisible` 持久化不变。
+- **标签页实时 cwd（`App.tsx`）**：`TabPill` 新增 `liveCwd()`，从 `collectLeaves(t.tree)[0]` 的窗格元数据 `cwd` 取值并回退 `t.cwd`，`label()` / `fullLabel()` 均使用它，后台标签 `cd` 后顶栏标签与侧栏一致。`App.test.tsx` Lucide 回归断言 `toolbar-sidebar` 位于 `tab-strip` 左侧。
+- **PopupMenu 无预选中（`src/menu.ts`、`src/PopupMenu.tsx`、`App.test.tsx`）**：共享 `popupMenuFocusIndex`（默认 -1）由 `openPopupMenu()` / `closePopupMenu()` 重置；effect 只绑定 `Esc`/`↑`/`↓`/`Enter`，不再以定时器预选首个可用项；悬停或方向键才高亮，`↓` 进入首个可用项、`↑` 进入最后一个可用项，单高亮保持。回归覆盖打开无高亮、`↓` 高亮首项、悬停切换与键盘单高亮。
+- **实机截图重设计（`NativeShot.test.tsx`、`tests/fixtures/`）**：重写 `shot-hero` / `shot-splits` / `shot-cjk` / `shot-logs` / `shot-narrow` / `nori-tui-demo`，新增 `shot-paste`，删除 `shot-setup-repo`；14 张 v0.4.2 实机截图重新生成并同步 `docs/screenshots/`、`website/public/screenshots/` 与 `og-image.png`（复用 `01-hero-dark.png`），`13-status-quick-menu.png` 已目视确认无预选中行。
+- **文档与版本**：`README` / `README.en`、`CHANGELOG` / `CHANGELOG.en`、`CONTRIBUTING` / `CONTRIBUTING.en`、`docs/ARCHITECTURE` / `docs/ARCHITECTURE.en`、`docs/DECISIONS`（ADR-047）/ `docs/DECISIONS.en`、官网 `features` / `faq` / `roadmap` 中英文已同步；版本号统一为 0.4.2（`nsh.json`、`nsh.lock`、`ext/nori-native/Cargo.toml`、`Cargo.lock`、`src/store.ts`、`scripts/verify-local-packages.ps1`、`website/package.json`、`package-lock.json`、`LandingPage.vue`）。
+- **本地验证**：`nsh check` 通过、`nsh build` 通过（441.1 KB js / 1.7 MB bytecode / 82 assets）；Rust `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过，`cargo test` **107 passed / 0 failed / 1 ignored**；`App.test.tsx` **20 passed**（4m13s）、`WorkspaceFeatures.test.tsx` 5 passed（18.5s）、`DesktopFeatures.test.tsx --target windows --headless` 3 passed（18.5s）、`NativeShot.test.tsx --target windows --headless` **8 passed**（1m22s）；官网构建与链接检查通过。本机 `condrv` 不可用，本地自动化走管道回退，真实 ConPTY 由 CI `NORI_REQUIRE_REAL_CONPTY=1` 覆盖。
+- **发布验收**：待 PR 检查、合并、tag `v0.4.2`、Release 10 资产与 Pages 线上验收完成后补记。
+
 ## 里程碑：v0.4.1 标题栏纯图标与侧栏降噪（已发布）
 
 - 跟踪 issue #67，里程碑 `v0.4.1`，分支 `feat/icon-titlebar-simplified-sidebar`，基线与已发布 `v0.4.0` 的 `main` 对齐。
