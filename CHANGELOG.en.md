@@ -7,7 +7,9 @@ All notable changes to **Nori** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.4] - 2027-01-02
+
+> This release adds the Windows 11 modern folder context menu to the MSIX channel: the standalone COM extension `NoriContextMenu.dll` is injected into the MSIX package instead of relying on the HKCU registry menu, while Inno and portable builds keep their existing behavior (#78).
 
 ### Added
 - **Windows 11 modern folder context menu for the MSIX channel (#78)**: adds the standalone Rust COM extension `ext/nori-context-menu` (`NoriContextMenu.dll`, implementing `IExplorerCommand` + `IObjectWithSite`, CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`, STA) for `Directory` and `Directory\Background`. The entry is "在此处打开 Nori" and launches `Nori.exe --cwd "<folder>"` after resolving the target folder; the DLL embeds `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">` as a PE identity manifest resource.
@@ -16,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests & verification
 - `ext/nori-context-menu`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` **4 passed**; `ext/nori-native`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` **108 passed / 0 failed / 1 ignored**; `nsh check` passes and `App.test.tsx` **20 passed**.
-- Local `build-windows.ps1` (including Inno compilation) produced and signed all three installers, with `Nori-0.4.3-windows-x86_64.msix` at 92 files; `verify-local-packages.ps1` **9/9 passed** (MSIX extension nodes, CLSID and DLL embedded identity manifest, plus updating the portable WM_CLOSE check to the current tray behavior: closing the main window hides to the tray while the process stays alive). Local `Add-AppxPackage` installation was not run due to self-signed certificate trust/developer-mode restrictions.
+- Local `build-windows.ps1` (including Inno compilation) produced and signed all three installers (the MSIX package contains 92 files); `verify-local-packages.ps1` **9/9 passed** (MSIX extension nodes, CLSID and DLL embedded identity manifest, plus updating the portable WM_CLOSE check to the current tray behavior: closing the main window hides to the tray while the process stays alive). Local `Add-AppxPackage` installation was not run due to self-signed certificate trust/developer-mode restrictions.
+
+### Docs
+- Synced the version and release notes in `README` / `README.en`, `CONTRIBUTING` / `CONTRIBUTING.en`, `STATUS` / `STATUS.en` and the website landing page; all versions are unified at 0.4.4 (including the `ext/nori-context-menu` crate).
 
 ## [0.4.3] - 2027-01-02
 

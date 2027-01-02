@@ -4,7 +4,9 @@
 
 本文档记录 **Nori** 的全部重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.4.4] - 2027-01-02
+
+> 本版本为 MSIX 渠道接入 Windows 11 新式文件夹右键菜单：独立 COM 扩展 `NoriContextMenu.dll` 随 MSIX 打包注入，不再依赖 HKCU 注册表菜单，Inno 与便携版保持原行为（#78）。
 
 ### 新增
 - **MSIX 渠道 Windows 11 新式文件夹右键菜单（#78）**：新增独立 Rust COM 扩展 `ext/nori-context-menu`（`NoriContextMenu.dll`，实现 `IExplorerCommand` + `IObjectWithSite`，CLSID `7B3E2A6C-5D4F-4C8A-9E21-B6A0D83F4C71`，STA），支持 `Directory` 与 `Directory\Background`，菜单项为「在此处打开 Nori」，解析目标目录后以 `Nori.exe --cwd "<目录>"` 启动；DLL 内嵌 `<msix publisher="CN=Nori" packageName="io.github.tiramission.nori" applicationId="App">` 身份清单资源。
@@ -13,7 +15,10 @@
 
 ### 测试与验证
 - `ext/nori-context-menu`：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` **4 passed**；`ext/nori-native`：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test` **108 passed / 0 failed / 1 ignored**；`nsh check` 通过，`App.test.tsx` **20 passed**。
-- 本地 `build-windows.ps1`（含 Inno 编译）生成并签名三种安装包，`Nori-0.4.3-windows-x86_64.msix`（92 个文件）；`verify-local-packages.ps1` **9/9 通过**（含 MSIX 扩展节点、CLSID、DLL 内嵌身份清单；并将便携版 WM_CLOSE 检查更新为当前托盘语义：关闭主窗口隐藏到托盘且进程保持存活）。本机受自签名证书链信任与开发者模式限制，未执行 `Add-AppxPackage` 实装验证。
+- 本地 `build-windows.ps1`（含 Inno 编译）生成并签名三种安装包（MSIX 含 92 个文件）；`verify-local-packages.ps1` **9/9 通过**（含 MSIX 扩展节点、CLSID、DLL 内嵌身份清单；并将便携版 WM_CLOSE 检查更新为当前托盘语义：关闭主窗口隐藏到托盘且进程保持存活）。本机受自签名证书链信任与开发者模式限制，未执行 `Add-AppxPackage` 实装验证。
+
+### 文档
+- 同步更新 `README` / `README.en`、`CONTRIBUTING` / `CONTRIBUTING.en`、`STATUS` / `STATUS.en` 与官网首页的版本号和发布说明，版本号统一为 0.4.4（含 `ext/nori-context-menu` crate）。
 
 ## [0.4.3] - 2027-01-02
 
